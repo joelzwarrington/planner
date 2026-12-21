@@ -295,7 +295,7 @@ func skipOccurrence(cmd *cobra.Command, events []calendartxt.Event, i int, date 
 }
 
 func logEvent(cmd *cobra.Command, message string, events []calendartxt.Event, i int) {
-	log.FromContext(cmd.Context()).Info(message, "number", i+1, "event", events[i].Raw())
+	log.FromContext(cmd.Context()).Info(message, "number", i+1, "event", planner.EventText(events[i]))
 }
 
 // flagError is [cli.FlagError] with advice on which flags to use.

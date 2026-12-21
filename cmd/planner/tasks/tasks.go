@@ -141,7 +141,7 @@ func newListCommand() *cobra.Command {
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, i := range found {
-				fmt.Fprintf(w, "%d\t%s\n", i+1, strings.ReplaceAll(tasks[i].Raw(), "\t", " "))
+				fmt.Fprintf(w, "%d\t%s\n", i+1, strings.ReplaceAll(planner.TaskText(tasks[i]), "\t", " "))
 			}
 			return w.Flush()
 		},
@@ -296,7 +296,7 @@ func newRemoveCommand() *cobra.Command {
 }
 
 func logTask(cmd *cobra.Command, message string, tasks []todotxt.Task, i int) {
-	log.FromContext(cmd.Context()).Info(message, "number", i+1, "task", tasks[i].Raw())
+	log.FromContext(cmd.Context()).Info(message, "number", i+1, "task", planner.TaskText(tasks[i]))
 }
 
 type taskJSON struct {
