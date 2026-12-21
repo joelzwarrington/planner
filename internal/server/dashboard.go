@@ -91,7 +91,7 @@ func (p *dashboardPage) fill(eventsText, tasksText string, now time.Time) error 
 	}
 
 	// Two weeks from Monday, which has today and the 7 days after it.
-	start := weekStart(now)
+	start := planner.WeekStart(now)
 	p.Days = layoutDays(events, tasks, p.Space.ID, start, 14, now)
 	for _, d := range p.Days[:7] {
 		p.Weekdays = append(p.Weekdays, d.Label[:3])

@@ -176,7 +176,7 @@ func (p *itemsPage) addTasks(text string, now time.Time) error {
 			title = "Priority " + row.Priority
 		}
 		if due, ok := planner.Due(t); ok {
-			row.When, row.Late = dueLabel(due, now)
+			row.When, row.Late = planner.DueLabel(due, now)
 		}
 		if row.Late {
 			late++
@@ -200,10 +200,8 @@ func (p *itemsPage) addTasks(text string, now time.Time) error {
 }
 
 func taskRow(t todotxt.Task) itemRow {
-	row := itemRow{ID: t.Tags["id"], Done: t.Done, Title: t.Description, Details: names(t.Projects, t.Contexts)}
-	if row.Title == "" {
-		row.Title, row.Details = row.Details, ""
-	}
+	row := itemRow{ID: t.Tags["id"], Done: t.Done}
+	row.Title, row.Details = planner.TaskTitle(t)
 	return row
 }
 
@@ -242,17 +240,10 @@ func (p *itemsPage) addEvents(text string, now time.Time, added string) error {
 			days = slices.Insert(days, i, day{number: n})
 		}
 		row := itemRow{
-			Title:   o.Description,
-			Details: names(o.Projects, o.Contexts),
-			When:    eventLabel(start, end, o.AllDay, today, now),
-			Struck:  o.Status == calendartxt.Cancelled,
+			When:   planner.EventLabel(start, end, o.AllDay, today, now),
+			Struck: o.Status == calendartxt.Cancelled,
 		}
-		if o.Location != "" {
-			row.Details = join(strings.Join(strings.Fields(o.Location), " "), row.Details)
-		}
-		if o.Status == calendartxt.Cancelled || o.Status == calendartxt.Tentative {
-			row.Details = join(string(o.Status), row.Details)
-		}
+		row.Title, row.Details = planner.EventTitle(o.Event)
 		days[i].rows = append(days[i].rows, row)
 	}
 	for _, d := range days {
@@ -279,59 +270,5 @@ func (p *itemsPage) add(title string, row itemRow) {
 	g.Rows = append(g.Rows, row)
 }
 
-func dueLabel(due, now time.Time) (label string, late bool) {
-	switch days := planner.DaysBetween(now, due); {
-	case days < 0:
-		return "Late · " + formatDate(due, now), true
-	case days == 0:
-		return "Today", false
-	case days <= 7:
-		return due.Format(dayDate), false
-	}
-	return formatDate(due, now), false
-}
-
-// eventLabel says when an event is, on the day that it's listed under.
-func eventLabel(start, end time.Time, allDay bool, today, now time.Time) string {
-	began := planner.DaysBetween(start, today) > 0
-	lasts := !end.IsZero() && planner.DaysBetween(start, end) > 0
-	switch {
-	case allDay && lasts:
-		return "Until " + formatDate(end, now)
-	case allDay:
-		return "All day"
-	case began:
-		return "Until " + formatDate(end, now) + " " + end.Format(clockTime)
-	case lasts:
-		return start.Format(clockTime) + " – " + formatDate(end, now) + " " + end.Format(clockTime)
-	case end.IsZero():
-		return start.Format(clockTime)
-	}
-	return start.Format(clockTime) + "–" + end.Format(clockTime)
-}
-
 // formatDate leaves out the year if it's this one.
-func formatDate(date, now time.Time) string {
-	if date.Year() == now.Year() {
-		return date.Format(shortDate)
-	}
-	return date.Format(fullDate)
-}
-
-func names(projects, contexts []string) string {
-	var words []string
-	for _, name := range projects {
-		words = append(words, "+"+name)
-	}
-	for _, name := range contexts {
-		words = append(words, "@"+name)
-	}
-	return strings.Join(words, " ")
-}
-
-func join(a, b string) string {
-	if b == "" {
-		return a
-	}
-	return a + " · " + b
-}
+func formatDate(date, now time.Time) string { return planner.ShortDate(date, now) }

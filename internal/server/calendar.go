@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
@@ -54,8 +53,6 @@ type calendarItem struct {
 	Details  string
 	Late     bool
 	Struck   bool
-
-	rank int // all-day events, then tasks, then events with a time
 }
 
 func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
@@ -101,10 +98,9 @@ func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time) 
 	p.Next = first.AddDate(0, 1, 0).Format(monthParam)
 	p.ThisMonth = first.Year() == now.Year() && first.Month() == now.Month()
 
-	start := weekStart(first)
+	start, n := planner.MonthWeeks(first)
 	last := first.AddDate(0, 1, -1)
-	n := planner.DaysBetween(start, last) + 1
-	days := layoutDays(events, tasks, p.Space.ID, start, (n+6)/7*7, now)
+	days := layoutDays(events, tasks, p.Space.ID, start, n, now)
 	for i := range days {
 		days[i].Outside = days[i].Date < planner.FormatDate(first) || days[i].Date > planner.FormatDate(last)
 	}
@@ -114,7 +110,7 @@ func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time) 
 
 	inMonth := 0
 	for _, o := range calendartxt.Between(events, start, start.AddDate(0, 0, len(days))) {
-		begin, _, lastDay := occurrenceSpan(o, loc)
+		begin, _, lastDay := planner.OccurrenceSpan(o, loc)
 		if planner.DaysBetween(first, lastDay) >= 0 && planner.DaysBetween(begin, last) >= 0 {
 			inMonth++
 		}
@@ -147,100 +143,35 @@ func parseItems(eventsText, tasksText string, loc *time.Location) ([]calendartxt
 	return events, tasks, err
 }
 
-// weekStart returns the Monday on or before a date, at midnight.
-func weekStart(date time.Time) time.Time {
-	y, m, d := date.Date()
-	return time.Date(y, m, d-(int(date.Weekday())+6)%7, 0, 0, 0, 0, date.Location())
-}
-
-// occurrenceSpan returns when an occurrence begins and ends in the time zone
-// loc, and the last day it's on. All-day events end on that day, and others
-// just before the time they end.
-func occurrenceSpan(o calendartxt.Occurrence, loc *time.Location) (begin, end, lastDay time.Time) {
-	begin, end = o.Start, o.End
-	if !o.AllDay {
-		begin = begin.In(loc)
-	}
-	lastDay = begin
-	switch {
-	case o.AllDay && !end.IsZero():
-		lastDay = end
-	case !o.AllDay && end.After(begin):
-		end = end.In(loc)
-		lastDay = end.Add(-time.Nanosecond)
-	}
-	if !o.AllDay && end.IsZero() {
-		end = begin
-	}
-	return begin, end, lastDay
-}
-
 // layoutDays returns n days from start, with the events on them and the tasks due
 // on them, in the time zone of now.
 func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string, start time.Time, n int, now time.Time) []calendarDay {
-	days := make([]calendarDay, n)
-	for i := range days {
-		date := start.AddDate(0, 0, i)
-		days[i] = calendarDay{
-			Date:   date.Format(time.DateOnly),
-			Number: date.Day(),
-			Label:  date.Format(dayDate),
-			Today:  planner.DaysBetween(date, now) == 0,
+	var days []calendarDay
+	for _, d := range planner.Days(events, tasks, start.In(now.Location()), n) {
+		day := calendarDay{
+			Date:   d.Date.Format(time.DateOnly),
+			Number: d.Date.Day(),
+			Label:  d.Date.Format(dayDate),
+			Today:  planner.DaysBetween(d.Date, now) == 0,
 		}
-	}
-	add := func(i int, item calendarItem) {
-		if i >= 0 && i < len(days) {
-			days[i].Items = append(days[i].Items, item)
-		}
-	}
-
-	for _, o := range calendartxt.Between(events, start, start.AddDate(0, 0, n)) {
-		begin, end, lastDay := occurrenceSpan(o, now.Location())
-		from, to := planner.DaysBetween(start, begin), planner.DaysBetween(start, lastDay)
-		item := eventItem(o)
-		for i := max(from, 0); i <= min(to, len(days)-1); i++ {
-			day := item
-			switch {
-			case o.AllDay:
-			case i == from && from == to && !end.Equal(begin):
-				day.Time, day.rank = begin.Format(clockTime)+"–"+end.Format(clockTime), 2
-			case i == from:
-				day.Time, day.rank = begin.Format(clockTime), 2
-			case i == to:
-				day.Time = "until " + end.Format(clockTime)
+		for _, item := range d.Items {
+			if item.Task != nil {
+				day.Items = append(day.Items, taskItem(*item.Task, d.Date, now, spaceID))
+				continue
 			}
-			add(i, day)
+			c := eventItem(*item.Event)
+			c.Time = item.Time
+			day.Items = append(day.Items, c)
 		}
-	}
-	for _, t := range tasks {
-		if date, ok := planner.Due(t); ok {
-			add(planner.DaysBetween(start, date), taskItem(t, date, now, spaceID))
-		}
-	}
-
-	for i := range days {
-		slices.SortStableFunc(days[i].Items, func(a, b calendarItem) int { return cmp.Compare(a.rank, b.rank) })
+		days = append(days, day)
 	}
 	return days
 }
 
 // eventItem returns an occurrence of an event, without its time.
 func eventItem(o calendartxt.Occurrence) calendarItem {
-	item := calendarItem{
-		Title:   o.Description,
-		Details: names(o.Projects, o.Contexts),
-		Struck:  o.Status == calendartxt.Cancelled,
-	}
-	if item.Title == "" {
-		item.Title, item.Details = item.Details, ""
-	}
-	if o.Location != "" {
-		item.Details = join(strings.Join(strings.Fields(o.Location), " "), item.Details)
-	}
-	if o.Status == calendartxt.Cancelled || o.Status == calendartxt.Tentative {
-		item.Details = join(string(o.Status), item.Details)
-	}
-	return item
+	title, details := planner.EventTitle(o.Event)
+	return calendarItem{Title: title, Details: details, Struck: o.Status == calendartxt.Cancelled}
 }
 
 // taskItem returns a task that's due on a date.
@@ -252,7 +183,6 @@ func taskItem(t todotxt.Task, due, now time.Time, spaceID string) calendarItem {
 		Details: row.Details,
 		Late:    !t.Done && planner.DaysBetween(now, due) < 0,
 		Struck:  t.Done,
-		rank:    1,
 	}
 	if t.Priority != todotxt.NoPriority {
 		item.Priority = string(rune(t.Priority))

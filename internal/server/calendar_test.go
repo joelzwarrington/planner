@@ -68,7 +68,6 @@ func TestCalendarFill(t *testing.T) {
 					t.Errorf("%s: %s outside = %v", zone, d.Date, d.Outside)
 				}
 				for _, item := range d.Items {
-					item.rank = 0
 					got[d.Date] = append(got[d.Date], item)
 				}
 			}
