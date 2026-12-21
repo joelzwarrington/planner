@@ -1,0 +1,100 @@
+package planner
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"joelw.dev/planner/todotxt"
+)
+
+var errEmpty = errors.New("can't be empty")
+
+// TaskFields are values for a task's fields, as written by the user. Those that
+// are nil are left as they are, and empty ones are removed.
+type TaskFields struct {
+	Description *string
+	Priority    *string // a letter
+	Projects    []string
+	Contexts    []string
+	Due         *string // a date
+}
+
+// NewTask returns a task created today, with text in the todo.txt format and
+// with fields. Projects and contexts are added to those in the text.
+func NewTask(text string, fields TaskFields) (todotxt.Task, error) {
+	t := todotxt.ParseTask(text)
+	if t.CreatedOn.IsZero() {
+		t.CreatedOn = Today()
+	}
+	err := setTaskFields(&t, fields, AddNames)
+	return t, err
+}
+
+// EditTask changes the fields of a task, which may be partly changed if there is
+// an error.
+func EditTask(t *todotxt.Task, fields TaskFields) error {
+	return setTaskFields(t, fields, ReplaceNames)
+}
+
+func setTaskFields(t *todotxt.Task, fields TaskFields, mergeNames func(old, given []string) []string) error {
+	if fields.Description != nil {
+		if t.Description = strings.Join(strings.Fields(*fields.Description), " "); t.Description == "" {
+			return &FieldError{"description", errEmpty}
+		}
+	}
+	if fields.Priority != nil {
+		t.Priority = todotxt.NoPriority
+		if *fields.Priority != "" {
+			p, err := ParsePriority(*fields.Priority)
+			if err != nil {
+				return &FieldError{"priority", err}
+			}
+			t.Priority = p
+		}
+	}
+	if err := setNames(&t.Projects, &t.Contexts, fields.Projects, fields.Contexts, mergeNames); err != nil {
+		return err
+	}
+	if fields.Due != nil {
+		if *fields.Due == "" {
+			delete(t.Tags, "due")
+			return nil
+		}
+		date, err := ParseDate(*fields.Due)
+		if err != nil {
+			return &FieldError{"due", err}
+		}
+		t.Tags["due"] = FormatDate(date)
+	}
+	return nil
+}
+
+// SetDone marks a task as done today, or as not done. It reports whether that
+// changed the task.
+func SetDone(t *todotxt.Task, done bool) bool {
+	if t.Done == done {
+		return false
+	}
+	t.Done, t.CompletedOn = done, time.Time{}
+	if done {
+		t.CompletedOn = Today()
+	}
+	return true
+}
+
+// Due returns the date a task is due. It reports false if there isn't a valid
+// one.
+func Due(t todotxt.Task) (time.Time, bool) {
+	date, err := time.Parse(time.DateOnly, t.Tags["due"])
+	return date, err == nil
+}
+
+// ParsePriority parses a letter from A to Z, in either case.
+func ParsePriority(s string) (todotxt.Priority, error) {
+	if p := strings.ToUpper(s); len(p) == 1 && p[0] >= 'A' && p[0] <= 'Z' {
+		return todotxt.Priority(p[0]), nil
+	}
+	return 0, fmt.Errorf("invalid priority %q, want a letter from A to Z", s)
+}

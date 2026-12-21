@@ -4,7 +4,6 @@ package events
 import (
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -15,9 +14,8 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/cmd/planner/internal/cli"
+	"joelw.dev/planner/internal/planner"
 )
-
-const file = "calendar.txt"
 
 // NewCommand returns the "events" command.
 func NewCommand() *cobra.Command {
@@ -39,16 +37,6 @@ func NewCommand() *cobra.Command {
 	return cmd
 }
 
-func load() ([]calendartxt.Event, error) {
-	return cli.Load(file, func(r io.Reader) ([]calendartxt.Event, error) {
-		return calendartxt.Parse(r, time.Local)
-	})
-}
-
-func save(events []calendartxt.Event) error {
-	return cli.Save(file, events, calendartxt.Write)
-}
-
 func newAddCommand() *cobra.Command {
 	var start, end, location, every, until, notes string
 	var projects, contexts []string
@@ -63,50 +51,25 @@ such as remind:1d or tz:America/Toronto.`,
   planner events add "Team sync" -s "2027-01-05 10:30" --every tue --until 2027-06-30`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			events, err := load()
+			events, err := planner.LoadEvents()
 			if err != nil {
 				return err
 			}
-			startAt, err := parseWhen(start)
+			e, err := planner.NewEvent(strings.Join(args, " "), planner.EventFields{
+				Start:    &start,
+				End:      &end,
+				Projects: projects,
+				Contexts: contexts,
+				Location: cli.NonEmpty(location),
+				Notes:    cli.NonEmpty(notes),
+				Every:    cli.NonEmpty(every),
+				Until:    cli.NonEmpty(until),
+			})
 			if err != nil {
-				return fmt.Errorf("--start: %w", err)
-			}
-			endAt, err := parseEnd(end)
-			if err != nil {
-				return fmt.Errorf("--end: %w", err)
-			}
-			e, err := parseEvent(startAt, endAt, strings.Join(args, " "))
-			if err != nil {
-				return err
-			}
-
-			names, err := cli.ParseNames("+", projects)
-			if err != nil {
-				return fmt.Errorf("--project: %w", err)
-			}
-			e.Projects = cli.AddNames(e.Projects, names)
-			if names, err = cli.ParseNames("@", contexts); err != nil {
-				return fmt.Errorf("--context: %w", err)
-			}
-			e.Contexts = cli.AddNames(e.Contexts, names)
-			if location != "" {
-				e.Location = location
-			}
-			if notes != "" {
-				e.Notes = notes
-			}
-			if every != "" {
-				if err := setEvery(&e, every); err != nil {
-					return err
-				}
-			}
-			if until != "" {
-				if err := setUntil(&e, until); err != nil {
-					return err
-				}
+				return flagError(err)
 			}
 			events = append(events, e)
-			if err := save(events); err != nil {
+			if err := planner.SaveEvents(events); err != nil {
 				return err
 			}
 			logEvent(cmd, "added", events, len(events)-1)
@@ -138,35 +101,35 @@ func newListCommand() *cobra.Command {
 		Short:   "List upcoming events, including repeats",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			first, err := cli.ParseDate(from)
+			first, err := planner.ParseDate(from)
 			if err != nil {
 				return fmt.Errorf("--from: %w", err)
 			}
 			last := first.AddDate(0, 0, 6)
 			if to != "" {
-				if last, err = cli.ParseDate(to); err != nil {
+				if last, err = planner.ParseDate(to); err != nil {
 					return fmt.Errorf("--to: %w", err)
 				}
 				if last.Before(first) {
 					return errors.New("--to can't be before --from")
 				}
 			}
-			wantProjects, err := cli.ParseNames("+", projects)
+			wantProjects, err := planner.ParseNames("+", projects)
 			if err != nil {
 				return fmt.Errorf("--project: %w", err)
 			}
-			wantContexts, err := cli.ParseNames("@", contexts)
+			wantContexts, err := planner.ParseNames("@", contexts)
 			if err != nil {
 				return fmt.Errorf("--context: %w", err)
 			}
 
-			events, err := load()
+			events, err := planner.LoadEvents()
 			if err != nil {
 				return err
 			}
-			found := calendartxt.Between(events, midnight(first), midnight(last.AddDate(0, 0, 1)))
+			found := planner.Occurrences(events, first, last)
 			found = slices.DeleteFunc(found, func(o calendartxt.Occurrence) bool {
-				return !cli.MatchesAny(o.Projects, wantProjects) || !cli.MatchesAny(o.Contexts, wantContexts)
+				return !planner.MatchesAny(o.Projects, wantProjects) || !planner.MatchesAny(o.Contexts, wantContexts)
 			})
 
 			if asJSON {
@@ -208,7 +171,7 @@ If only the start changes, the event keeps its duration.`,
 			if cmd.Flags().NFlag() == 0 {
 				return errors.New("nothing to change, use flags to say what to edit")
 			}
-			events, err := load()
+			events, err := planner.LoadEvents()
 			if err != nil {
 				return err
 			}
@@ -216,57 +179,33 @@ If only the start changes, the event keeps its duration.`,
 			if err != nil {
 				return err
 			}
-			e := &events[indexes[0]]
-
-			changed := cmd.Flags().Changed
-			var newStart, newEnd *string
-			if changed("start") {
-				newStart = &start
-			}
-			if changed("end") {
-				newEnd = &end
-			}
-			if newStart != nil || newEnd != nil {
-				if *e, err = reschedule(*e, newStart, newEnd); err != nil {
-					return err
+			var fields planner.EventFields
+			for name, field := range map[string]struct {
+				value *string
+				dst   **string
+			}{
+				"description": {&description, &fields.Description},
+				"start":       {&start, &fields.Start},
+				"end":         {&end, &fields.End},
+				"location":    {&location, &fields.Location},
+				"notes":       {&notes, &fields.Notes},
+				"every":       {&every, &fields.Every},
+				"until":       {&until, &fields.Until},
+			} {
+				if cmd.Flags().Changed(name) {
+					*field.dst = field.value
 				}
 			}
-			if changed("description") {
-				if e.Description = strings.Join(strings.Fields(description), " "); e.Description == "" {
-					return errors.New("--description: can't be empty")
-				}
+			if cmd.Flags().Changed("project") {
+				fields.Projects = projects
 			}
-			if changed("location") {
-				e.Location = location
+			if cmd.Flags().Changed("context") {
+				fields.Contexts = contexts
 			}
-			if changed("notes") {
-				e.Notes = notes
+			if err := planner.EditEvent(&events[indexes[0]], fields); err != nil {
+				return flagError(err)
 			}
-			if changed("project") {
-				names, err := cli.ParseNames("+", projects)
-				if err != nil {
-					return fmt.Errorf("--project: %w", err)
-				}
-				e.Projects = cli.ReplaceNames(e.Projects, names)
-			}
-			if changed("context") {
-				names, err := cli.ParseNames("@", contexts)
-				if err != nil {
-					return fmt.Errorf("--context: %w", err)
-				}
-				e.Contexts = cli.ReplaceNames(e.Contexts, names)
-			}
-			if changed("every") {
-				if err := setEvery(e, every); err != nil {
-					return err
-				}
-			}
-			if changed("until") {
-				if err := setUntil(e, until); err != nil {
-					return err
-				}
-			}
-			if err := save(events); err != nil {
+			if err := planner.SaveEvents(events); err != nil {
 				return err
 			}
 			logEvent(cmd, "edited", events, indexes[0])
@@ -299,7 +238,7 @@ func newRemoveCommand() *cobra.Command {
 			if skip && len(args) > 1 {
 				return errors.New("--date can only be used with one event")
 			}
-			events, err := load()
+			events, err := planner.LoadEvents()
 			if err != nil {
 				return err
 			}
@@ -311,28 +250,8 @@ func newRemoveCommand() *cobra.Command {
 				return skipOccurrence(cmd, events, indexes[0], date)
 			}
 
-			// Without the event they belong to, replaced occurrences would be
-			// left behind as events of their own.
-			for _, i := range indexes {
-				if events[i].ID == "" || !events[i].Replaces.IsZero() {
-					continue
-				}
-				for j, e := range events {
-					if e.ID == events[i].ID && !e.Replaces.IsZero() {
-						indexes = append(indexes, j)
-					}
-				}
-			}
-			slices.Sort(indexes)
-			indexes = slices.Compact(indexes)
-
-			var kept []calendartxt.Event
-			for i, e := range events {
-				if !slices.Contains(indexes, i) {
-					kept = append(kept, e)
-				}
-			}
-			if err := save(kept); err != nil {
+			indexes = planner.WithReplacements(events, indexes)
+			if err := planner.SaveEvents(planner.Remove(events, indexes)); err != nil {
 				return err
 			}
 			for _, i := range indexes {
@@ -347,30 +266,22 @@ func newRemoveCommand() *cobra.Command {
 
 // skipOccurrence makes a repeating event skip its occurrence on a date.
 func skipOccurrence(cmd *cobra.Command, events []calendartxt.Event, i int, date string) error {
-	day, err := cli.ParseDate(date)
+	day, err := planner.ParseDate(date)
 	if err != nil {
 		return fmt.Errorf("--date: %w", err)
 	}
-	e := &events[i]
-	if e.Repeat == nil && len(e.Also) == 0 {
+	switch err := planner.SkipOccurrence(events, i, day); {
+	case errors.Is(err, planner.ErrNotRepeating):
 		return fmt.Errorf("event %d doesn't repeat, remove it without --date", i+1)
-	}
-	from, to := midnight(day), midnight(day.AddDate(0, 0, 1))
-	found := false
-	for _, o := range calendartxt.Between(events, from, to) {
-		if o.Index == i && !o.Start.Before(from) {
-			// Except has dates in the event's own time zone.
-			e.Except = append(e.Except, utcDate(o.Start))
-			found = true
-		}
-	}
-	if !found {
-		return fmt.Errorf("event %d has no occurrence on %s", i+1, cli.FormatDate(day))
-	}
-	if err := save(events); err != nil {
+	case errors.Is(err, planner.ErrNoOccurrence):
+		return fmt.Errorf("event %d has no occurrence on %s", i+1, planner.FormatDate(day))
+	case err != nil:
 		return err
 	}
-	logEvent(cmd, "skipped "+cli.FormatDate(day), events, i)
+	if err := planner.SaveEvents(events); err != nil {
+		return err
+	}
+	logEvent(cmd, "skipped "+planner.FormatDate(day), events, i)
 	return nil
 }
 
@@ -378,52 +289,15 @@ func logEvent(cmd *cobra.Command, message string, events []calendartxt.Event, i 
 	log.FromContext(cmd.Context()).Info(message, "number", i+1, "event", events[i].Raw())
 }
 
-// setEvery replaces the rule that e repeats by, but keeps when it ends.
-func setEvery(e *calendartxt.Event, every string) error {
-	if every == "" {
-		e.Repeat = nil
-		return nil
+// flagError is [cli.FlagError] with advice on which flags to use.
+func flagError(err error) error {
+	switch {
+	case errors.Is(err, planner.ErrStartsWithTime):
+		return fmt.Errorf("%w, use --start and --end", err)
+	case errors.Is(err, planner.ErrNotRepeating):
+		return fmt.Errorf("%w, use --every as well", cli.FlagError(err))
 	}
-	if strings.ContainsAny(every, " \t\n\"") {
-		return fmt.Errorf("--every: invalid rule %q, want one like week, 2weeks or mon,wed", every)
-	}
-	parsed, err := calendartxt.ParseEvent("2000-01-01 event every:"+every, time.Local)
-	if err != nil {
-		return fmt.Errorf("--every: %w", err)
-	}
-	if e.Repeat != nil {
-		parsed.Repeat.Count, parsed.Repeat.Until = e.Repeat.Count, e.Repeat.Until
-	}
-	e.Repeat = parsed.Repeat
-	return nil
-}
-
-func setUntil(e *calendartxt.Event, until string) error {
-	if e.Repeat == nil {
-		if until == "" {
-			return nil
-		}
-		return errors.New("--until: the event doesn't repeat, use --every as well")
-	}
-	e.Repeat.Count, e.Repeat.Until = 0, time.Time{}
-	if until == "" {
-		return nil
-	}
-	date, err := cli.ParseDate(until)
-	if err != nil {
-		return fmt.Errorf("--until: %w", err)
-	}
-	if date.Before(utcDate(e.Start)) {
-		return errors.New("--until: can't be before the event starts")
-	}
-	e.Repeat.Until = date
-	return nil
-}
-
-// midnight returns the start of a date in local time.
-func midnight(date time.Time) time.Time {
-	y, m, d := date.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	return cli.FlagError(err)
 }
 
 // formatWhen formats an occurrence's date and time of day, in local time.
@@ -441,7 +315,7 @@ func formatWhen(e calendartxt.Event) (date, clock string) {
 	if !e.End.IsZero() {
 		end := e.End.Local()
 		clock += "-" + end.Format("15:04")
-		if days := int(utcDate(end).Sub(utcDate(start)).Hours() / 24); days > 0 {
+		if days := planner.DaysBetween(start, end); days > 0 {
 			clock += fmt.Sprintf(" (+%dd)", days)
 		}
 	}

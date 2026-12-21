@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"charm.land/log/v2"
+
+	"joelw.dev/planner/internal/planner"
 )
 
 func run(t *testing.T, args ...string) (string, error) {
@@ -28,7 +30,7 @@ func setup(t *testing.T, content string) {
 	time.Local = time.UTC
 	t.Cleanup(func() { time.Local = local })
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(planner.EventsFile, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -74,7 +76,7 @@ func TestChanges(t *testing.T) {
 			if _, err := run(t, tt.args...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := os.ReadFile(file)
+			got, err := os.ReadFile(planner.EventsFile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -110,7 +112,7 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 			if _, err := run(t, args...); err == nil {
 				t.Error("got no error")
 			}
-			if got, _ := os.ReadFile(file); string(got) != content {
+			if got, _ := os.ReadFile(planner.EventsFile); string(got) != content {
 				t.Errorf("file changed to\n%s", got)
 			}
 		})

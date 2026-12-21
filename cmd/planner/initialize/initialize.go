@@ -6,14 +6,15 @@ package initialize
 import (
 	"errors"
 	"io/fs"
-	"os"
 
 	"charm.land/log/v2"
 	"github.com/spf13/cobra"
+
+	"joelw.dev/planner/internal/planner"
 )
 
 // files are the files created by "planner init".
-var files = []string{"todo.txt", "calendar.txt"}
+var files = []string{planner.TasksFile, planner.EventsFile}
 
 // NewCommand returns the "init" command.
 func NewCommand() *cobra.Command {
@@ -24,7 +25,7 @@ func NewCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := log.FromContext(cmd.Context())
 			for _, name := range files {
-				err := create(name)
+				err := planner.Create(name)
 				switch {
 				case errors.Is(err, fs.ErrExist):
 					logger.Info("already exists, skipping", "file", name)
@@ -37,14 +38,4 @@ func NewCommand() *cobra.Command {
 			return nil
 		},
 	}
-}
-
-// create creates an empty file. If name already exists, it's left unchanged
-// and the error matches [fs.ErrExist].
-func create(name string) error {
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	return f.Close()
 }

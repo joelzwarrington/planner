@@ -1,0 +1,202 @@
+package planner
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"joelw.dev/planner/calendartxt"
+)
+
+var (
+	// ErrStartsWithTime means that a new event's text starts with a time, which
+	// would be read as the event's own.
+	ErrStartsWithTime = errors.New("the text can't start with a time")
+	// ErrNotRepeating means that the event has to repeat for the change to apply.
+	ErrNotRepeating = errors.New("the event doesn't repeat")
+	// ErrNoOccurrence means that the event has no occurrence on the given date.
+	ErrNoOccurrence = errors.New("the event has no occurrence on that date")
+)
+
+// EventFields are values for an event's fields, as written by the user. Those
+// that are nil are left as they are, and empty ones are removed.
+type EventFields struct {
+	Description *string
+	Start       *string // "date" or "date HH:MM"
+	End         *string // like Start, or HH:MM on the start date
+	Location    *string
+	Notes       *string
+	Projects    []string
+	Contexts    []string
+	Every       *string // such as day, 2weeks or mon,wed
+	Until       *string // a date
+}
+
+// NewEvent returns an event with text in the calendar.txt format, but without a
+// time, and with fields. Start is required, and projects and contexts are added
+// to those in the text.
+func NewEvent(text string, fields EventFields) (calendartxt.Event, error) {
+	var start, end string
+	var err error
+	if fields.Start != nil {
+		start = *fields.Start
+	}
+	if start, err = parseWhen(start); err != nil {
+		return calendartxt.Event{}, &FieldError{"start", err}
+	}
+	if fields.End != nil {
+		if end, err = parseEnd(*fields.End); err != nil {
+			return calendartxt.Event{}, &FieldError{"end", err}
+		}
+	}
+	e, err := parseEvent(start, end, text)
+	if err != nil {
+		return calendartxt.Event{}, err
+	}
+	fields.Start, fields.End = nil, nil
+	err = setEventFields(&e, fields, AddNames)
+	return e, err
+}
+
+// EditEvent changes the fields of an event, including all of its repeats. If
+// only the start changes, the event keeps its duration, or loses its end when it
+// changes between lasting all day and having a time.
+//
+// The event may be partly changed if there is an error.
+func EditEvent(e *calendartxt.Event, fields EventFields) error {
+	return setEventFields(e, fields, ReplaceNames)
+}
+
+func setEventFields(e *calendartxt.Event, fields EventFields, mergeNames func(old, given []string) []string) error {
+	if fields.Start != nil || fields.End != nil {
+		moved, err := reschedule(*e, fields.Start, fields.End)
+		if err != nil {
+			return err
+		}
+		*e = moved
+	}
+	if fields.Description != nil {
+		if e.Description = strings.Join(strings.Fields(*fields.Description), " "); e.Description == "" {
+			return &FieldError{"description", errEmpty}
+		}
+	}
+	if fields.Location != nil {
+		e.Location = *fields.Location
+	}
+	if fields.Notes != nil {
+		e.Notes = *fields.Notes
+	}
+	if err := setNames(&e.Projects, &e.Contexts, fields.Projects, fields.Contexts, mergeNames); err != nil {
+		return err
+	}
+	if fields.Every != nil {
+		if err := setEvery(e, *fields.Every); err != nil {
+			return err
+		}
+	}
+	if fields.Until != nil {
+		return setUntil(e, *fields.Until)
+	}
+	return nil
+}
+
+// Occurrences returns the occurrences of events from the first date to the last,
+// inclusive, in local time.
+func Occurrences(events []calendartxt.Event, first, last time.Time) []calendartxt.Occurrence {
+	return calendartxt.Between(events, midnight(first), midnight(last.AddDate(0, 0, 1)))
+}
+
+// WithReplacements returns the indexes of events along with those of the events
+// that replace one of their occurrences, in order. Without the event they belong
+// to, these would be left behind as events of their own.
+func WithReplacements(events []calendartxt.Event, indexes []int) []int {
+	all := slices.Clone(indexes)
+	for _, i := range indexes {
+		if events[i].ID == "" || !events[i].Replaces.IsZero() {
+			continue
+		}
+		for j, e := range events {
+			if e.ID == events[i].ID && !e.Replaces.IsZero() {
+				all = append(all, j)
+			}
+		}
+	}
+	slices.Sort(all)
+	return slices.Compact(all)
+}
+
+// SkipOccurrence makes the repeating event at index i skip its occurrence on a
+// date in local time.
+func SkipOccurrence(events []calendartxt.Event, i int, date time.Time) error {
+	e := &events[i]
+	if e.Repeat == nil && len(e.Also) == 0 {
+		return ErrNotRepeating
+	}
+	found := false
+	for _, o := range Occurrences(events, date, date) {
+		if o.Index == i && !o.Start.Before(midnight(date)) {
+			// Except has dates in the event's own time zone.
+			e.Except = append(e.Except, utcDate(o.Start))
+			found = true
+		}
+	}
+	if !found {
+		return ErrNoOccurrence
+	}
+	return nil
+}
+
+// setEvery replaces the rule that e repeats by, but keeps when it ends.
+func setEvery(e *calendartxt.Event, every string) error {
+	if every == "" {
+		e.Repeat = nil
+		return nil
+	}
+	if strings.ContainsAny(every, " \t\n\"") {
+		return &FieldError{"every", fmt.Errorf("invalid rule %q, want one like week, 2weeks or mon,wed", every)}
+	}
+	parsed, err := calendartxt.ParseEvent("2000-01-01 event every:"+every, time.Local)
+	if err != nil {
+		return &FieldError{"every", err}
+	}
+	if e.Repeat != nil {
+		parsed.Repeat.Count, parsed.Repeat.Until = e.Repeat.Count, e.Repeat.Until
+	}
+	e.Repeat = parsed.Repeat
+	return nil
+}
+
+func setUntil(e *calendartxt.Event, until string) error {
+	if e.Repeat == nil {
+		if until == "" {
+			return nil
+		}
+		return &FieldError{"until", ErrNotRepeating}
+	}
+	e.Repeat.Count, e.Repeat.Until = 0, time.Time{}
+	if until == "" {
+		return nil
+	}
+	date, err := ParseDate(until)
+	if err != nil {
+		return &FieldError{"until", err}
+	}
+	if date.Before(utcDate(e.Start)) {
+		return &FieldError{"until", errors.New("can't be before the event starts")}
+	}
+	e.Repeat.Until = date
+	return nil
+}
+
+// midnight returns the start of a date in local time.
+func midnight(date time.Time) time.Time {
+	y, m, d := date.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+}
+
+// DaysBetween returns the number of days from the date of a to that of b.
+func DaysBetween(a, b time.Time) int {
+	return int(utcDate(b).Sub(utcDate(a)) / (24 * time.Hour))
+}

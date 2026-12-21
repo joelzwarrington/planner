@@ -4,7 +4,6 @@ package tasks
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -13,10 +12,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/cmd/planner/internal/cli"
+	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/todotxt"
 )
-
-const file = "todo.txt"
 
 // NewCommand returns the "tasks" command.
 func NewCommand() *cobra.Command {
@@ -40,9 +38,6 @@ func NewCommand() *cobra.Command {
 	return cmd
 }
 
-func load() ([]todotxt.Task, error)   { return cli.Load(file, todotxt.Parse) }
-func save(tasks []todotxt.Task) error { return cli.Save(file, tasks, todotxt.Write) }
-
 func newAddCommand() *cobra.Command {
 	var priority, due string
 	var projects, contexts []string
@@ -55,35 +50,21 @@ The text can include +projects, @contexts and key:value tags.`,
 		Example: `  planner tasks add "Call Mom +Family @phone" -p A --due 2026-12-24`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			tasks, err := load()
+			tasks, err := planner.LoadTasks()
 			if err != nil {
 				return err
 			}
-			t := todotxt.ParseTask(strings.Join(args, " "))
-			if t.CreatedOn.IsZero() {
-				t.CreatedOn = cli.Today()
-			}
-			if priority != "" {
-				if t.Priority, err = parsePriority(priority); err != nil {
-					return err
-				}
-			}
-			names, err := cli.ParseNames("+", projects)
+			t, err := planner.NewTask(strings.Join(args, " "), planner.TaskFields{
+				Priority: cli.NonEmpty(priority),
+				Projects: projects,
+				Contexts: contexts,
+				Due:      cli.NonEmpty(due),
+			})
 			if err != nil {
-				return fmt.Errorf("--project: %w", err)
-			}
-			t.Projects = cli.AddNames(t.Projects, names)
-			if names, err = cli.ParseNames("@", contexts); err != nil {
-				return fmt.Errorf("--context: %w", err)
-			}
-			t.Contexts = cli.AddNames(t.Contexts, names)
-			if due != "" {
-				if err := setDue(&t, due); err != nil {
-					return err
-				}
+				return cli.FlagError(err)
 			}
 			tasks = append(tasks, t)
-			if err := save(tasks); err != nil {
+			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
 			logTask(cmd, "added", tasks, len(tasks)-1)
@@ -111,26 +92,26 @@ func newListCommand() *cobra.Command {
 			wantPriority := todotxt.NoPriority
 			var err error
 			if priority != "" {
-				if wantPriority, err = parsePriority(priority); err != nil {
-					return err
+				if wantPriority, err = planner.ParsePriority(priority); err != nil {
+					return fmt.Errorf("--priority: %w", err)
 				}
 			}
 			var dueBy time.Time
 			if due != "" {
-				if dueBy, err = cli.ParseDate(due); err != nil {
+				if dueBy, err = planner.ParseDate(due); err != nil {
 					return fmt.Errorf("--due: %w", err)
 				}
 			}
-			wantProjects, err := cli.ParseNames("+", projects)
+			wantProjects, err := planner.ParseNames("+", projects)
 			if err != nil {
 				return fmt.Errorf("--project: %w", err)
 			}
-			wantContexts, err := cli.ParseNames("@", contexts)
+			wantContexts, err := planner.ParseNames("@", contexts)
 			if err != nil {
 				return fmt.Errorf("--context: %w", err)
 			}
 
-			tasks, err := load()
+			tasks, err := planner.LoadTasks()
 			if err != nil {
 				return err
 			}
@@ -138,13 +119,13 @@ func newListCommand() *cobra.Command {
 			for i, t := range tasks {
 				if !all && t.Done != done ||
 					wantPriority != todotxt.NoPriority && t.Priority != wantPriority ||
-					!cli.MatchesAny(t.Projects, wantProjects) ||
-					!cli.MatchesAny(t.Contexts, wantContexts) {
+					!planner.MatchesAny(t.Projects, wantProjects) ||
+					!planner.MatchesAny(t.Contexts, wantContexts) {
 					continue
 				}
 				if !dueBy.IsZero() {
-					date, err := time.Parse(time.DateOnly, t.Tags["due"])
-					if err != nil || date.After(dueBy) {
+					date, ok := planner.Due(t)
+					if !ok || date.After(dueBy) {
 						continue
 					}
 				}
@@ -189,7 +170,7 @@ func newEditCommand() *cobra.Command {
 			if cmd.Flags().NFlag() == 0 {
 				return errors.New("nothing to change, use flags to say what to edit")
 			}
-			tasks, err := load()
+			tasks, err := planner.LoadTasks()
 			if err != nil {
 				return err
 			}
@@ -197,44 +178,27 @@ func newEditCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			t := &tasks[indexes[0]]
-
+			var fields planner.TaskFields
 			changed := cmd.Flags().Changed
 			if changed("description") {
-				if t.Description = strings.Join(strings.Fields(description), " "); t.Description == "" {
-					return errors.New("--description: can't be empty")
-				}
+				fields.Description = &description
 			}
 			if changed("priority") {
-				t.Priority = todotxt.NoPriority
-				if priority != "" {
-					if t.Priority, err = parsePriority(priority); err != nil {
-						return err
-					}
-				}
+				fields.Priority = &priority
 			}
 			if changed("project") {
-				names, err := cli.ParseNames("+", projects)
-				if err != nil {
-					return fmt.Errorf("--project: %w", err)
-				}
-				t.Projects = cli.ReplaceNames(t.Projects, names)
+				fields.Projects = projects
 			}
 			if changed("context") {
-				names, err := cli.ParseNames("@", contexts)
-				if err != nil {
-					return fmt.Errorf("--context: %w", err)
-				}
-				t.Contexts = cli.ReplaceNames(t.Contexts, names)
+				fields.Contexts = contexts
 			}
 			if changed("due") {
-				if due == "" {
-					delete(t.Tags, "due")
-				} else if err := setDue(t, due); err != nil {
-					return err
-				}
+				fields.Due = &due
 			}
-			if err := save(tasks); err != nil {
+			if err := planner.EditTask(&tasks[indexes[0]], fields); err != nil {
+				return cli.FlagError(err)
+			}
+			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
 			logTask(cmd, "edited", tasks, indexes[0])
@@ -273,7 +237,7 @@ func newUndoCommand() *cobra.Command {
 }
 
 func setDone(cmd *cobra.Command, args []string, done bool) error {
-	tasks, err := load()
+	tasks, err := planner.LoadTasks()
 	if err != nil {
 		return err
 	}
@@ -287,21 +251,16 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 	}
 	var changed []int
 	for _, i := range indexes {
-		t := &tasks[i]
-		if t.Done == done {
+		if !planner.SetDone(&tasks[i], done) {
 			logTask(cmd, unchanged, tasks, i)
 			continue
-		}
-		t.Done, t.CompletedOn = done, time.Time{}
-		if done {
-			t.CompletedOn = cli.Today()
 		}
 		changed = append(changed, i)
 	}
 	if len(changed) == 0 {
 		return nil
 	}
-	if err := save(tasks); err != nil {
+	if err := planner.SaveTasks(tasks); err != nil {
 		return err
 	}
 	for _, i := range changed {
@@ -317,7 +276,7 @@ func newRemoveCommand() *cobra.Command {
 		Short:   "Remove tasks",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			tasks, err := load()
+			tasks, err := planner.LoadTasks()
 			if err != nil {
 				return err
 			}
@@ -325,13 +284,7 @@ func newRemoveCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var kept []todotxt.Task
-			for i, t := range tasks {
-				if !slices.Contains(indexes, i) {
-					kept = append(kept, t)
-				}
-			}
-			if err := save(kept); err != nil {
+			if err := planner.SaveTasks(planner.Remove(tasks, indexes)); err != nil {
 				return err
 			}
 			for _, i := range indexes {
@@ -344,22 +297,6 @@ func newRemoveCommand() *cobra.Command {
 
 func logTask(cmd *cobra.Command, message string, tasks []todotxt.Task, i int) {
 	log.FromContext(cmd.Context()).Info(message, "number", i+1, "task", tasks[i].Raw())
-}
-
-func parsePriority(s string) (todotxt.Priority, error) {
-	if p := strings.ToUpper(s); len(p) == 1 && p[0] >= 'A' && p[0] <= 'Z' {
-		return todotxt.Priority(p[0]), nil
-	}
-	return 0, fmt.Errorf("--priority: invalid priority %q, want a letter from A to Z", s)
-}
-
-func setDue(t *todotxt.Task, due string) error {
-	date, err := cli.ParseDate(due)
-	if err != nil {
-		return fmt.Errorf("--due: %w", err)
-	}
-	t.Tags["due"] = cli.FormatDate(date)
-	return nil
 }
 
 type taskJSON struct {
@@ -379,8 +316,8 @@ func newTaskJSON(i int, t todotxt.Task) taskJSON {
 	item := taskJSON{
 		Number:      i + 1,
 		Done:        t.Done,
-		CompletedOn: cli.FormatDate(t.CompletedOn),
-		CreatedOn:   cli.FormatDate(t.CreatedOn),
+		CompletedOn: planner.FormatDate(t.CompletedOn),
+		CreatedOn:   planner.FormatDate(t.CreatedOn),
 		Description: t.Description,
 		Projects:    t.Projects,
 		Contexts:    t.Contexts,

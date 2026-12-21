@@ -1,4 +1,4 @@
-package events
+package planner
 
 import (
 	"errors"
@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/cmd/planner/internal/cli"
 )
 
 const dateTime = time.DateOnly + " 15:04:05"
@@ -19,11 +18,11 @@ func parseWhen(s string) (string, error) {
 	if len(fields) == 0 || len(fields) > 2 {
 		return "", fmt.Errorf(`invalid time %q, want "date" or "date HH:MM"`, s)
 	}
-	date, err := cli.ParseDate(fields[0])
+	date, err := ParseDate(fields[0])
 	if err != nil {
 		return "", err
 	}
-	fields[0] = cli.FormatDate(date)
+	fields[0] = FormatDate(date)
 	if len(fields) == 2 && !strings.Contains(fields[1], ":") {
 		return "", fmt.Errorf("invalid time %q, want HH:MM", fields[1])
 	}
@@ -60,7 +59,7 @@ func parseEvent(start, end, text string) (calendartxt.Event, error) {
 		return calendartxt.Event{}, err
 	}
 	if e.AllDay && hasClock(start) || !e.AllDay && !hasClock(start) {
-		return calendartxt.Event{}, errors.New("the text can't start with a time, use --start and --end")
+		return calendartxt.Event{}, ErrStartsWithTime
 	}
 	return e, nil
 }
@@ -98,12 +97,12 @@ func reschedule(e calendartxt.Event, newStart, newEnd *string) (calendartxt.Even
 	var err error
 	if newStart != nil {
 		if start, err = parseWhen(*newStart); err != nil {
-			return e, fmt.Errorf("--start: %w", err)
+			return e, &FieldError{"start", err}
 		}
 	}
 	if newEnd != nil {
 		if end, err = parseEnd(*newEnd); err != nil {
-			return e, fmt.Errorf("--end: %w", err)
+			return e, &FieldError{"end", err}
 		}
 		return parseEvent(start, end, text)
 	}
@@ -116,11 +115,11 @@ func reschedule(e calendartxt.Event, newStart, newEnd *string) (calendartxt.Even
 	}
 	if e.AllDay {
 		first, last := utcDate(e.Start), utcDate(e.End)
-		date, err := cli.ParseDate(start)
+		date, err := ParseDate(start)
 		if err != nil {
 			return e, err
 		}
-		return parseEvent(start, cli.FormatDate(date.Add(last.Sub(first))), text)
+		return parseEvent(start, FormatDate(date.Add(last.Sub(first))), text)
 	}
 	padded := start
 	if strings.Count(start, ":") == 1 {
@@ -128,7 +127,7 @@ func reschedule(e calendartxt.Event, newStart, newEnd *string) (calendartxt.Even
 	}
 	at, err := time.ParseInLocation(dateTime, padded, e.Start.Location())
 	if err != nil {
-		return e, fmt.Errorf("--start: invalid time %q, want HH:MM", start)
+		return e, &FieldError{"start", fmt.Errorf("invalid time %q, want HH:MM", start)}
 	}
 	duration := e.End.Sub(e.Start)
 	last := at.Add(duration).In(e.End.Location())

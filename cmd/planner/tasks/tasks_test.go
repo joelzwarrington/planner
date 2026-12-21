@@ -9,7 +9,7 @@ import (
 
 	"charm.land/log/v2"
 
-	"joelw.dev/planner/cmd/planner/internal/cli"
+	"joelw.dev/planner/internal/planner"
 )
 
 func run(t *testing.T, args ...string) (string, error) {
@@ -32,13 +32,13 @@ x 2026-12-19 2026-12-01 Water the plants @home
 func setup(t *testing.T, content string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(planner.TasksFile, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestChanges(t *testing.T) {
-	today := cli.FormatDate(cli.Today())
+	today := planner.FormatDate(planner.Today())
 	const (
 		email = "(A) 2026-12-01 Email @bob about +Launch plans due:2026-12-24\n"
 		call  = "Call Mom +Family @phone\n"
@@ -75,7 +75,7 @@ func TestChanges(t *testing.T) {
 			if _, err := run(t, tt.args...); err != nil {
 				t.Fatal(err)
 			}
-			got, err := os.ReadFile(file)
+			got, err := os.ReadFile(planner.TasksFile)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,7 +104,7 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 			if _, err := run(t, args...); err == nil {
 				t.Error("got no error")
 			}
-			if got, _ := os.ReadFile(file); string(got) != sample {
+			if got, _ := os.ReadFile(planner.TasksFile); string(got) != sample {
 				t.Errorf("file changed to\n%s", got)
 			}
 		})
@@ -159,23 +159,23 @@ func TestMissingFile(t *testing.T) {
 	if _, err := run(t, "add", "a"); err == nil || !strings.Contains(err.Error(), "planner init") {
 		t.Errorf("got error %v, want one suggesting planner init", err)
 	}
-	if _, err := os.Stat(file); err == nil {
+	if _, err := os.Stat(planner.TasksFile); err == nil {
 		t.Error("add created the file")
 	}
 }
 
 func TestSaveKeepsLinkAndMode(t *testing.T) {
 	setup(t, sample)
-	if err := os.Rename(file, "real.txt"); err != nil {
+	if err := os.Rename(planner.TasksFile, "real.txt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("real.txt", file); err != nil {
+	if err := os.Symlink("real.txt", planner.TasksFile); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "rm", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Lstat(file); err != nil || info.Mode()&os.ModeSymlink == 0 {
+	if info, err := os.Lstat(planner.TasksFile); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("link was replaced: %v, %v", info, err)
 	}
 	if info, err := os.Stat("real.txt"); err != nil || info.Mode().Perm() != 0o600 {
