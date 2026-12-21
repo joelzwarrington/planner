@@ -1,45 +1,61 @@
+{{define "side"}}
+    <nav class="side" aria-labelledby="side-h">
+      <h2 id="side-h">Account</h2>
+      <a href="#passkeys">Passkeys <span>{{len .Data.Passkeys}}</span></a>
+      <a href="#computers">Computers <span>{{len .Data.Computers}}</span></a>
+      <a href="#recovery-codes">Recovery codes <span>{{.Data.RecoveryCodes}}</span></a>
+    </nav>
+{{- end}}
+{{define "summary"}}
+        <p>Signed in as <strong>{{.Data.Account}}</strong></p>
+{{- end}}
 {{define "content"}}
 {{- $only := eq (len .Data.Passkeys) 1}}
-<p>Signed in as <strong>{{.Data.Account}}</strong>.</p>
-
-<h2>Passkeys</h2>
-<ul>
-  {{- range .Data.Passkeys}}
-  <li>
-    <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
-    {{- if not $only}}
-    <form method="post" action="/settings/passkeys/remove" data-verify>
-      <input type="hidden" name="id" value="{{.ID}}">
-      <button class="secondary" aria-label="Remove passkey {{.Name}}">Remove</button>
-    </form>
+<section id="passkeys">
+  <h2>Passkeys · {{len .Data.Passkeys}}</h2>
+  <ul class="rows">
+    {{- range .Data.Passkeys}}
+    <li>
+      <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
+      {{- if not $only}}
+      <form method="post" action="/settings/passkeys/remove" data-verify>
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button class="secondary" aria-label="Remove passkey {{.Name}}">Remove</button>
+      </form>
+      {{- end}}
+    </li>
     {{- end}}
-  </li>
-  {{- end}}
-</ul>
-<form data-passkey="add">
-  <button>Add a passkey</button>
-</form>
+  </ul>
+  <form data-passkey="add">
+    <button>Add a passkey</button>
+  </form>
+</section>
 
-<h2>Computers</h2>
-{{- if .Data.Computers}}
-<ul>
-  {{- range .Data.Computers}}
-  <li>
-    <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
-    <form method="post" action="/settings/computers/remove">
-      <input type="hidden" name="id" value="{{.ID}}">
-      <button class="secondary" aria-label="Remove computer {{.Name}}">Remove</button>
+<section id="computers">
+  <h2>Computers · {{len .Data.Computers}}</h2>
+  <ul class="rows">
+    {{- range .Data.Computers}}
+    <li>
+      <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
+      <form method="post" action="/settings/computers/remove">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button class="secondary" aria-label="Remove computer {{.Name}}">Remove</button>
+      </form>
+    </li>
+    {{- else}}
+    <li><p>None yet. Run <code>planner sync login</code> on a computer to add it.</p></li>
+    {{- end}}
+  </ul>
+</section>
+
+<section id="recovery-codes">
+  <h2>Recovery codes · {{.Data.RecoveryCodes}}</h2>
+  <div class="rows">
+    <p>{{if .Data.RecoveryCodes}}You have {{.Data.RecoveryCodes}} left.{{else}}You have none, so you'd lose your account if you lost your passkeys.{{end}} New codes replace the old ones.</p>
+    <form method="post" action="/settings/recovery-codes" data-verify>
+      <input type="hidden" name="next" value="{{.Next}}">
+      <button>Make new recovery codes</button>
     </form>
-  </li>
-  {{- end}}
-</ul>
-{{- else}}
-<p>None yet. Run <code>planner sync login</code> on a computer to add it.</p>
-{{- end}}
-
-<h2>Recovery codes</h2>
-<p>{{if .Data.RecoveryCodes}}You have {{.Data.RecoveryCodes}} left.{{else}}You have none, so you'd lose your account if you lost your passkeys.{{end}} New codes replace the old ones.</p>
-<form method="post" action="/settings/recovery-codes" data-verify>
-  <button>Make new recovery codes</button>
-</form>
+  </div>
+</section>
 {{end}}

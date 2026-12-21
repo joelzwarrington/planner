@@ -9,8 +9,11 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
+
+	"joelw.dev/planner/internal/planner"
 )
 
 //go:embed web
@@ -28,7 +31,7 @@ var pages = func() map[string]*template.Template {
 		},
 	}).ParseFS(webFiles, "web/layout.html"))
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message"} {
+	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message", "spaces", "items"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -48,12 +51,22 @@ func (s *Server) handleWeb() {
 	if err != nil {
 		panic(err) // the files are embedded
 	}
-	s.mux.Handle("GET /static/", secureHeaders(http.StripPrefix("/static/", http.FileServerFS(static))))
+	files := secureHeaders(http.StripPrefix("/static/", http.FileServerFS(static)))
+	s.mux.Handle("GET /static/", files)
+	s.mux.HandleFunc("GET /static/fonts/", func(w http.ResponseWriter, r *http.Request) {
+		// Otherwise the text would change fonts each time a page loads.
+		w.Header().Set("Cache-Control", "public, max-age=2592000")
+		files.ServeHTTP(w, r)
+	})
 
 	page("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
-		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		http.Redirect(w, r, "/spaces", http.StatusSeeOther)
 		return nil
 	})
+	page("GET /spaces", s.signedIn(s.spacesPage))
+	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
+		page("GET /spaces/{space}/"+kind, s.inSpace(s.itemsPage(kind)))
+	}
 	page("GET /signin", s.signInPage)
 	page("GET /recover", s.recoverPage)
 	page("POST /recover", s.limit(s.limiter, s.useRecoveryCode))
@@ -79,7 +92,7 @@ func (s *Server) handleWeb() {
 func secureHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
-		header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "+
+		header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; "+
 			"form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Content-Type-Options", "nosniff")
@@ -203,16 +216,24 @@ func redirect(w http.ResponseWriter, r *http.Request, path, next string) {
 	http.Redirect(w, r, path+"?"+url.Values{"next": {safeNext(next)}}.Encode(), http.StatusSeeOther)
 }
 
-// safeNext returns where to go next, which is the settings unless it's the page to
-// approve a computer. It never returns the address of another site.
+// safeNext returns where to go next, which is the list of spaces unless it's
+// another known page. It never returns the address of another site.
 func safeNext(next string) string {
-	if u, err := url.Parse(next); err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/approve" {
+	const home = "/spaces"
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" {
+		return home
+	}
+	switch {
+	case u.Path == "/approve":
 		if code := normalizeCode(u.Query().Get("code")); code != "" {
 			return "/approve?" + url.Values{"code": {code}}.Encode()
 		}
 		return "/approve"
+	case u.Path == "/settings", strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
+		return (&url.URL{Path: u.Path}).String()
 	}
-	return "/settings"
+	return home
 }
 
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) error {

@@ -33,7 +33,7 @@ async function get(path) {
   await post(`${path}/finish`, credential.toJSON());
 }
 
-const next = () => location.assign(document.body.dataset.next || "/settings");
+const next = () => location.assign(document.body.dataset.next || "/");
 
 const actions = {
   async signin() {

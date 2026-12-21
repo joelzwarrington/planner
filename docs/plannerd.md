@@ -39,6 +39,8 @@ cd ~/work && planner init && planner sync link work && planner sync
 - If something was changed in two places, both versions are kept.
 - `planner sync --dry-run` shows what would change.
 
+The website shows the open and completed tasks of each space, and its events for the next 30 days. They can't be changed there.
+
 ## Accounts
 
 On the website, you can add and remove passkeys, remove computers and make new recovery codes. Removing a passkey also signs out the browsers that used it, but not computers.
@@ -77,7 +79,8 @@ planner sync login http://localhost:8080
 1. Sign up, save the recovery codes, and check that the code matches before approving. The terminal should say that you're logged in.
 2. In a private window, open <http://localhost:8080> and sign in with the passkey.
 3. Sign out, use a recovery code, and check that you have to add a passkey before anything else.
-4. In the settings, remove the computer. `planner sync` should then say that you're not logged in.
+4. Run `planner sync link` and `planner sync`, and check that the website shows your tasks and events.
+5. In the settings, remove the computer. `planner sync` should then say that you're not logged in.
 
 ## Telemetry
 

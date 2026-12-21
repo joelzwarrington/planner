@@ -304,10 +304,13 @@ func (s *Server) user(h userHandler) handler {
 
 type memberHandler func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error
 
-// member is for requests about a space. All of them go through here, which is
-// what keeps users out of each other's spaces.
-func (s *Server) member(h memberHandler) handler {
-	return s.user(func(w http.ResponseWriter, r *http.Request, userID string) error {
+// member is for API requests about a space.
+func (s *Server) member(h memberHandler) handler { return s.user(s.owned(h)) }
+
+// owned is for requests about a space. All of them go through here, which is what
+// keeps users out of each other's spaces.
+func (s *Server) owned(h memberHandler) userHandler {
+	return func(w http.ResponseWriter, r *http.Request, userID string) error {
 		spaceID := r.PathValue("space")
 		role, err := s.store.role(r.Context(), spaceID, userID)
 		if err != nil {
@@ -319,7 +322,7 @@ func (s *Server) member(h memberHandler) handler {
 		}
 		trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("plannerd.space.id", spaceID))
 		return h(w, r, userID, spaceID)
-	})
+	}
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,42 @@
+{{define "side"}}
+    <nav class="side" aria-labelledby="side-h">
+      <h2 id="side-h">Spaces</h2>
+      {{- range .Data.Spaces}}
+      <a href="/spaces/{{.ID}}/{{$.Data.Kind}}"{{if eq .ID $.Data.Space.ID}} aria-current="page"{{end}}>{{.Name}}</a>
+      {{- end}}
+    </nav>
+{{- end}}
+{{define "summary"}}
+        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}}</p>
+{{- end}}
+{{define "content"}}
+<nav class="switch" aria-label="Show">
+  <a href="/spaces/{{.Data.Space.ID}}/tasks"{{if eq .Data.Kind "tasks"}} aria-current="page"{{end}}>Tasks</a>
+  <a href="/spaces/{{.Data.Space.ID}}/events"{{if eq .Data.Kind "events"}} aria-current="page"{{end}}>Events</a>
+</nav>
+{{- range .Data.Groups}}
+<section class="group">
+  <h2>{{.Title}} · {{len .Rows}}</h2>
+  {{template "rows" .Rows}}
+</section>
+{{- else}}
+<p>{{.Data.Empty}}</p>
+{{- end}}
+{{- with .Data.Done}}
+<details>
+  <summary>Completed · {{len .}}</summary>
+  {{template "rows" .}}
+</details>
+{{- end}}
+{{end}}
+{{define "rows"}}
+  <ul class="rows items">
+    {{- range .}}
+    <li>
+      {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
+      <div>{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{with .Details}} <span class="details">{{.}}</span>{{end}}</div>
+      {{- if .When}}<span class="when{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
+    </li>
+    {{- end}}
+  </ul>
+{{- end}}

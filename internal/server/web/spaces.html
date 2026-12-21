@@ -1,0 +1,14 @@
+{{define "content"}}
+<ul class="rows">
+  {{- range .Data}}
+  <li>
+    <div>{{.Name}}</div>
+    <span class="links">
+      <a href="/spaces/{{.ID}}/tasks" aria-label="Tasks in {{.Name}}">Tasks</a>
+      <a href="/spaces/{{.ID}}/events" aria-label="Events in {{.Name}}">Events</a>
+    </span>
+  </li>
+  {{- end}}
+</ul>
+<p>To add one, run <code>planner sync link</code> with its name in a new directory.</p>
+{{end}}

@@ -4,8 +4,9 @@
 </form>
 <p><a href="/recover?next={{.Next}}">Lost your passkeys?</a></p>
 
+<section>
 <h2>New here?</h2>
-<form data-passkey="signup">
+<form class="rows" data-passkey="signup">
   <label>Account name
     <input name="name" required maxlength="100" autocomplete="username">
     <small>Shown in your list of passkeys</small>
@@ -18,6 +19,7 @@
   {{- end}}
   <button>Sign up with a passkey</button>
 </form>
+</section>
 
 {{- /* Submitted after signing up. */}}
 <form id="codes" method="post" action="/settings/recovery-codes" hidden>

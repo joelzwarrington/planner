@@ -90,7 +90,10 @@ func TestSignUp(t *testing.T) {
 	if err := b.SignUp(t.Context(), "<b>joel", "secret"); err != nil {
 		t.Fatal(err)
 	}
-	if res := get(t, b, "/"); res.Path != "/settings" || !strings.Contains(res.Body, "&lt;b&gt;joel") || !strings.Contains(res.Body, "Safari on Mac") {
+	if res := get(t, b, "/"); res.Path != "/spaces" || !strings.Contains(res.Body, "personal") {
+		t.Errorf("got %+v", res)
+	}
+	if res := get(t, b, "/settings"); res.Path != "/settings" || !strings.Contains(res.Body, "&lt;b&gt;joel") || !strings.Contains(res.Body, "Safari on Mac") {
 		t.Errorf("got %+v", res)
 	}
 	wantError(t, "too many users", newBrowser(t, url).SignUp(t.Context(), "bob", "secret"), "new accounts")
@@ -390,12 +393,16 @@ func TestWebSecurity(t *testing.T) {
 	for next, want := range map[string]string{
 		"/approve?code=bcdfghjk&x=y":       "/approve?code=BCDF-GHJK",
 		"/approve":                         "/approve",
-		"":                                 "/settings",
-		"/signout":                         "/settings",
-		"//evil.example.com/approve":       "/settings",
-		"https://evil.example.com/approve": "/settings",
-		`/\evil.example.com/approve`:       "/settings",
-		"javascript:alert(1)":              "/settings",
+		"/settings":                        "/settings",
+		"/spaces/A/tasks":                  "/spaces/A/tasks",
+		"/spaces/..//evil.example.com":     "/spaces",
+		"":                                 "/spaces",
+		"/signout":                         "/spaces",
+		"//evil.example.com/approve":       "/spaces",
+		"https://evil.example.com/approve": "/spaces",
+		"//evil.example.com/spaces/A":      "/spaces",
+		`/\evil.example.com/approve`:       "/spaces",
+		"javascript:alert(1)":              "/spaces",
 	} {
 		if got := safeNext(next); got != want {
 			t.Errorf("next %q: got %q, want %q", next, got, want)
