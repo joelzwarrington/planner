@@ -81,7 +81,7 @@ func TestDashboardPage(t *testing.T) {
 	if res.Status != http.StatusOK {
 		t.Fatalf("got %+v", res)
 	}
-	for _, want := range []string{"&lt;b&gt;Task", `data-interval="5"`, `class="progress"`, "/static/dashboard.js"} {
+	for _, want := range []string{"&lt;b&gt;Task", `data-interval="5"`, `class="progress"`, "/static/dashboard.js", `data-exit="/spaces/` + spaces[0].ID + `"`} {
 		if !strings.Contains(res.Body, want) {
 			t.Errorf("the dashboard doesn't have %q", want)
 		}

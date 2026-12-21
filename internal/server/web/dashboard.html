@@ -12,7 +12,7 @@
   <script src="/static/dashboard.js" defer></script>
 </head>
 {{- with .Data}}
-<body data-interval="{{.Interval}}">
+<body data-interval="{{.Interval}}" data-exit="/spaces/{{.Space.ID}}">
   <div class="progress" role="progressbar" aria-label="Time until the next page"><div></div></div>
 
   <section class="view on" data-view="today" aria-label="Today">

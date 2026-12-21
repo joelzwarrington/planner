@@ -4,7 +4,8 @@
 // as the bar at the top fills. The open tasks are split into as many pages as
 // they need. After the last page, it loads again for anything new.
 //
-// → and ← go to the next and previous pages, and the space bar pauses.
+// → and ← go to the next and previous pages, the space bar pauses, and Escape
+// goes back to the space.
 
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const views = $$(".view");
@@ -149,6 +150,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowRight") move(1);
   else if (event.key === "ArrowLeft") move(-1);
   else if (event.key === " ") document.body.classList.toggle("paused");
+  else if (event.key === "Escape") location.assign(document.body.dataset.exit);
   else return;
   event.preventDefault();
 });
