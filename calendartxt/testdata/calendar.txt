@@ -1,0 +1,9 @@
+2026-12-21 17:00 Jogging
+2026-12-21 09:00-12:00 Roadmap review with @maria about +Launch   loc:"Room 4, 2nd floor"
+2026-12-24..2026-12-26 Christmas in Montreal +Family loc:"123 Main St, Montreal" geo:45.5017,-73.5673
+2026-12-31 22:00-02:00 New Year's party show:free remind:1d,2h
+2027-01-05 10:30-11:00 Team sync +Launch every:tue until:2027-06-30 except:2027-02-02 id:team-sync tz:America/Toronto
+2027-02-09 14:00-14:30 Team sync, moved id:team-sync replaces:2027-02-09 tz:America/Toronto
+2027-01-29 Pay rent every:month on:-1fri
+2027-03-01 18:30..2027-03-02 07:45 Fly to Paris tz:America/Toronto endtz:Europe/Paris status:confirmed
+2027-03-10 13:00-14:00 Interview organizer:"Jane Doe <jane@example.com>" with:"Bob <bob@example.com>;accepted;optional" notes:"Bring:\n- laptop\n- \"the\" badge" url:https://example.com/interview
