@@ -54,7 +54,7 @@ func formError(err error) (string, bool) {
 		return fmt.Sprintf("Check the %s: %v.", e.Field, e.Err), true
 	}
 	if e, ok := errors.AsType[*statusError](err); ok {
-		return "That task can't be saved: " + e.message + ".", true
+		return "That can't be saved: " + e.message + ".", true
 	}
 	return "", false
 }
@@ -87,23 +87,30 @@ func (s *Server) createTask(r *http.Request, userID, spaceID string, form taskFo
 	if err != nil {
 		return err
 	}
-	id := make([]byte, 8)
-	rand.Read(id) // never fails
-	t.Tags["id"] = fmt.Sprintf("%x", id)
+	t.Tags["id"] = newItemID()
 	return s.writeTask(r, userID, spaceID, "", t)
 }
 
-// writeTask replaces the revision of a task, which is empty for a new one.
+func newItemID() string {
+	id := make([]byte, 8)
+	rand.Read(id) // never fails
+	return fmt.Sprintf("%x", id)
+}
+
 func (s *Server) writeTask(r *http.Request, userID, spaceID, revision string, t todotxt.Task) error {
-	id, text := t.Tags["id"], t.Raw()
-	if err := checkItem(planner.KindTasks, id, text); err != nil {
+	return s.writeItem(r, userID, spaceID, planner.KindTasks, t.Tags["id"], revision, t.Raw())
+}
+
+// writeItem replaces the revision of an item, which is empty for a new one.
+func (s *Server) writeItem(r *http.Request, userID, spaceID, kind, id, revision, text string) error {
+	if err := checkItem(kind, id, text); err != nil {
 		return err
 	}
 	op := syncer.Update
 	if revision == "" {
 		op = syncer.Create
 	}
-	_, err := s.write(r.Context(), userID, spaceID, planner.KindTasks, id, revision, &text, op)
+	_, err := s.write(r.Context(), userID, spaceID, kind, id, revision, &text, op)
 	return err
 }
 

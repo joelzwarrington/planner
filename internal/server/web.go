@@ -29,7 +29,7 @@ var pages = func() map[string]*template.Template {
 			}
 			return t.Format("2 Jan 2006")
 		},
-	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html"))
+	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html"))
 	pages := make(map[string]*template.Template)
 	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message", "spaces", "items", "task"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
@@ -71,6 +71,7 @@ func (s *Server) handleWeb() {
 	page("GET /spaces/{space}/tasks/edit", s.inSpace(s.editTaskPage))
 	page("POST /spaces/{space}/tasks/edit", s.inSpace(s.editTask))
 	page("POST /spaces/{space}/tasks/done", s.inSpace(s.setTaskDone))
+	page("POST /spaces/{space}/events", s.inSpace(s.addEvent))
 	page("GET /signin", s.signInPage)
 	page("GET /recover", s.recoverPage)
 	page("POST /recover", s.limit(s.limiter, s.useRecoveryCode))

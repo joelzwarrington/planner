@@ -102,6 +102,23 @@ func setEventFields(e *calendartxt.Event, fields EventFields, mergeNames func(ol
 	return nil
 }
 
+// RepeatChoice is a common rule for how often an event repeats.
+type RepeatChoice struct {
+	Name  string
+	Every string // see [EventFields]
+}
+
+// RepeatChoices are what to offer the user, starting with not repeating.
+var RepeatChoices = []RepeatChoice{
+	{"Doesn't repeat", ""},
+	{"Every day", "day"},
+	{"Every weekday", "mon,tue,wed,thu,fri"},
+	{"Every week", "week"},
+	{"Every 2 weeks", "2weeks"},
+	{"Every month", "month"},
+	{"Every year", "year"},
+}
+
 // EventInput has the fields of an event for the user to edit as a whole.
 type EventInput struct {
 	Text     string // the description, projects, contexts and tags

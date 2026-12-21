@@ -1,0 +1,37 @@
+{{define "eventfields"}}
+  <div class="fields">
+    <label>Event
+      <input name="text" value="{{.Text}}" required autocomplete="off" placeholder="Team sync +Launch @office">
+    </label>
+    <label>Date
+      <input name="date" value="{{.Date}}" type="date" required>
+    </label>
+    <label>Starts
+      <input name="start" value="{{.Start}}" type="time" title="Leave this empty if it lasts all day">
+    </label>
+    <label>Ends
+      <input name="end" value="{{.End}}" type="time">
+    </label>
+  </div>
+  <details{{if .More}} open{{end}}>
+    <summary>Location, repeats and last day</summary>
+    <div class="fields">
+      <label>Location
+        <input name="location" value="{{.Location}}" autocomplete="off">
+      </label>
+      <label>Last day
+        <input name="enddate" value="{{.EndDate}}" type="date" title="If it lasts for more than a day">
+      </label>
+      <label>Repeats
+        <select name="every">
+          {{- range .Repeats}}
+          <option value="{{.Every}}"{{if eq .Every $.Every}} selected{{end}}>{{.Name}}</option>
+          {{- end}}
+        </select>
+      </label>
+      <label>Repeats until
+        <input name="until" value="{{.Until}}" type="date">
+      </label>
+    </div>
+  </details>
+{{- end}}

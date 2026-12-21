@@ -25,7 +25,7 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; color: var(--ink); background: var(--paper); font: 14.5px/1.5 var(--sans); }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
-code, input, .code, .codes { font-family: var(--mono); font-variant-ligatures: none; }
+code, input, select, .code, .codes { font-family: var(--mono); font-variant-ligatures: none; }
 code { font-size: .9em; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -73,13 +73,16 @@ summary { font-size: 13.5px; font-weight: 600; text-decoration: underline; text-
 summary + .rows { margin-top: 12px; }
 .links { display: flex; gap: 16px; }
 
-/* Changing tasks */
+/* Changing tasks and events */
 .fields { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .fields label { flex: 0 0 auto; }
 .fields label:first-child { flex: 1 1 260px; }
 .fields .letter { width: 72px; text-transform: uppercase; }
 .fields [type=date] { width: 170px; }
+.fields [type=time] { width: 160px; }
 .add { margin-bottom: 28px; }
+.add details { margin-bottom: 16px; }
+.add summary { margin-bottom: 12px; }
 .rows li .check { justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--ink); background: transparent; font: 700 13px/1 var(--mono); }
 .rows li .check:hover { box-shadow: inset 0 0 0 2px var(--ink); }
 .edit { font-size: 13px; }
@@ -91,7 +94,7 @@ summary + .rows { margin-top: 12px; }
 
 /* Forms */
 label { display: block; margin-bottom: 16px; font-weight: 500; }
-input { display: block; width: 100%; height: 46px; margin: 6px 0; padding: 0 14px; border: 2px solid var(--ink); border-radius: 0; color: inherit; background: transparent; font-size: 16px; }
+input, select { display: block; width: 100%; height: 46px; margin: 6px 0; padding: 0 14px; border: 2px solid var(--ink); border-radius: 0; color: inherit; background: transparent; font-size: 16px; }
 button, .button {
   display: inline-flex;
   align-items: center;

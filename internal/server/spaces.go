@@ -34,7 +34,8 @@ type itemsPage struct {
 	Groups  []itemGroup
 	Done    []itemRow // tasks
 	Empty   string    // shown if there are no groups
-	Form    taskForm  // to add a task
+	Form    any       // to add an item, a taskForm or eventForm
+	Notice  string
 }
 
 type itemGroup struct {
@@ -71,13 +72,13 @@ func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *sessio
 
 func (s *Server) itemsPage(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-		return s.renderItems(w, r, userID, spaceID, kind, http.StatusOK, taskForm{}, "")
+		return s.renderItems(w, r, userID, spaceID, kind, http.StatusOK, nil, "")
 	}
 }
 
-// renderItems shows the items of a space. The form is for adding a task, and
-// message is an error with it, if any.
-func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spaceID, kind string, status int, form taskForm, message string) error {
+// renderItems shows the items of a space. The form is for adding one, or nil for an
+// empty one, and message is an error with it, if any.
+func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spaceID, kind string, status int, form any, message string) error {
 	spaces, err := s.store.spaces(r.Context(), userID)
 	if err != nil {
 		return err
@@ -100,8 +101,14 @@ func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spa
 	title := "Tasks"
 	if kind == planner.KindEvents {
 		title = "Events"
-		err = data.addEvents(strings.Join(texts, "\n"), now)
+		if form == nil {
+			data.Form = eventForm{Date: planner.FormatDate(planner.DateOf(now))}
+		}
+		err = data.addEvents(strings.Join(texts, "\n"), now, r.FormValue("added"))
 	} else {
+		if form == nil {
+			data.Form = taskForm{}
+		}
 		err = data.addTasks(strings.Join(texts, "\n"), now)
 	}
 	if err != nil {
@@ -182,8 +189,8 @@ func taskRow(t todotxt.Task) itemRow {
 }
 
 // addEvents groups upcoming events by day. Those that began earlier are under
-// today.
-func (p *itemsPage) addEvents(text string, now time.Time) error {
+// today. If the event with the ID added isn't shown, there's a notice about it.
+func (p *itemsPage) addEvents(text string, now time.Time, added string) error {
 	events, err := calendartxt.Parse(strings.NewReader(text), now.Location())
 	if err != nil {
 		return err
@@ -191,6 +198,11 @@ func (p *itemsPage) addEvents(text string, now time.Time) error {
 	y, m, d := now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
 	occurrences := calendartxt.Between(events, today, today.AddDate(0, 0, eventDays))
+
+	if i := slices.IndexFunc(events, func(e calendartxt.Event) bool { return added != "" && e.ID == added }); i >= 0 &&
+		!slices.ContainsFunc(occurrences, func(o calendartxt.Occurrence) bool { return o.Index == i }) {
+		p.Notice = fmt.Sprintf("Added %s on %s, which isn't in the next %d days.", events[i].Summary(), events[i].Start.Format(fullDate), eventDays)
+	}
 
 	type day struct {
 		number int // from today

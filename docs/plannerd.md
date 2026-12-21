@@ -39,7 +39,7 @@ cd ~/work && planner init && planner sync link work && planner sync
 - If something was changed in two places, both versions are kept.
 - `planner sync --dry-run` shows what would change.
 
-The website shows the open and completed tasks of each space, and its events for the next 30 days. You can add and edit tasks there, and mark them as done. Computers get the changes when they next sync.
+The website shows the open and completed tasks of each space, and its events for the next 30 days. You can add and edit tasks there, mark them as done, and add events. Computers get the changes when they next sync.
 
 ## Accounts
 

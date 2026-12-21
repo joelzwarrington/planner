@@ -109,7 +109,7 @@ func TestAddEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 		var p itemsPage
-		if err := p.addEvents(text, time.Date(2026, 12, 21, 23, 0, 0, 0, loc)); err != nil {
+		if err := p.addEvents(text, time.Date(2026, 12, 21, 23, 0, 0, 0, loc), ""); err != nil {
 			t.Fatal(err)
 		}
 		want := []itemGroup{
@@ -132,7 +132,7 @@ func TestAddEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	var p itemsPage
-	if err := p.addEvents("2026-12-22 01:00 Call tz:Europe/Paris", time.Date(2026, 12, 21, 9, 0, 0, 0, loc)); err != nil {
+	if err := p.addEvents("2026-12-22 01:00 Call tz:Europe/Paris", time.Date(2026, 12, 21, 9, 0, 0, 0, loc), ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []itemGroup{{"Today · Mon, Dec 21", []itemRow{{Title: "Call", When: "19:00"}}}}

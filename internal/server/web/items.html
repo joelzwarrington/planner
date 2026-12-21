@@ -19,6 +19,14 @@
   {{- template "taskfields" .Data.Form}}
   <button>Add task</button>
 </form>
+{{- else}}
+<form class="add" method="post" action="events">
+  {{- template "eventfields" .Data.Form}}
+  <button>Add event</button>
+</form>
+{{- end}}
+{{- with .Data.Notice}}
+<p role="status">{{.}}</p>
 {{- end}}
 {{- range .Data.Groups}}
 <section class="group">

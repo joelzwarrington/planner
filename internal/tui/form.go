@@ -324,14 +324,9 @@ func (f *eventForm) title() string {
 }
 
 func (f *eventForm) groups() []*huh.Group {
-	repeats := []huh.Option[string]{
-		huh.NewOption("Doesn't repeat", ""),
-		huh.NewOption("Every day", "day"),
-		huh.NewOption("Every weekday", "mon,tue,wed,thu,fri"),
-		huh.NewOption("Every week", "week"),
-		huh.NewOption("Every 2 weeks", "2weeks"),
-		huh.NewOption("Every month", "month"),
-		huh.NewOption("Every year", "year"),
+	var repeats []huh.Option[string]
+	for _, c := range planner.RepeatChoices {
+		repeats = append(repeats, huh.NewOption(c.Name, c.Every))
 	}
 	if f.editing != nil {
 		// The second is different if the event was changed elsewhere.
