@@ -1,0 +1,11 @@
+# Created by running planner and plannerd here
+/.planner/
+/calendar.txt
+/todo.txt
+/*.db
+/*.db-shm
+/*.db-wal
+
+# Created by go build
+/planner
+/plannerd
