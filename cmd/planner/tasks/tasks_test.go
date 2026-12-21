@@ -1,0 +1,184 @@
+package tasks
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"strings"
+	"testing"
+
+	"charm.land/log/v2"
+
+	"joelw.dev/planner/cmd/planner/internal/cli"
+)
+
+func run(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	cmd := NewCommand()
+	cmd.SetArgs(args)
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(io.Discard)))
+	return out.String(), err
+}
+
+const sample = `(A) 2026-12-01 Email @bob about +Launch plans due:2026-12-24
+Call Mom +Family @phone
+
+x 2026-12-19 2026-12-01 Water the plants @home
+`
+
+func setup(t *testing.T, content string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChanges(t *testing.T) {
+	today := cli.FormatDate(cli.Today())
+	const (
+		email = "(A) 2026-12-01 Email @bob about +Launch plans due:2026-12-24\n"
+		call  = "Call Mom +Family @phone\n"
+		water = "x 2026-12-19 2026-12-01 Water the plants @home\n"
+	)
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"add", []string{"add", "Buy", "milk"}, email + call + water + today + " Buy milk\n"},
+		{
+			"add with flags",
+			[]string{"add", "Ask @bob for +Launch notes", "-p", "b", "-P", "Launch", "-P", "+Work", "-c", "desk", "-d", "2026-12-30"},
+			email + call + water + "(B) " + today + " Ask @bob for +Launch notes +Work @desk due:2026-12-30\n",
+		},
+		{
+			"edit in place",
+			[]string{"edit", "1", "-p", "", "-P", "Work", "-P", "Launch", "--due", "2026-12-25"},
+			"2026-12-01 Email @bob about +Launch plans due:2026-12-25 +Work\n" + call + water,
+		},
+		{
+			"edit to remove",
+			[]string{"edit", "1", "-P", "", "-c", "", "--due", ""},
+			"(A) 2026-12-01 Email about plans\n" + call + water,
+		},
+		{"done", []string{"done", "2", "3", "2"}, email + "x " + today + " Call Mom +Family @phone\n" + water},
+		{"undo", []string{"undo", "3"}, email + call + "2026-12-01 Water the plants @home\n"},
+		{"remove", []string{"rm", "3", "1"}, call},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t, sample)
+			if _, err := run(t, tt.args...); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestErrorsLeaveFileUnchanged(t *testing.T) {
+	for _, args := range [][]string{
+		{"add", " "},
+		{"add", "a", "-p", "AB"},
+		{"add", "a", "-P", "two words"},
+		{"add", "a", "--due", "soon"},
+		{"edit", "1"},
+		{"edit", "1", "--description", ""},
+		{"done", "1", "4"},
+		{"remove", "0"},
+		{"undo", "one"},
+		{"list", "--all", "--done"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			setup(t, sample)
+			if _, err := run(t, args...); err == nil {
+				t.Error("got no error")
+			}
+			if got, _ := os.ReadFile(file); string(got) != sample {
+				t.Errorf("file changed to\n%s", got)
+			}
+		})
+	}
+}
+
+func TestList(t *testing.T) {
+	tests := []struct {
+		args string
+		want string // numbers of the listed tasks
+	}{
+		{"list", "1 2"},
+		{"list --all", "1 2 3"},
+		{"list --done", "3"},
+		{"list -p a", "1"},
+		{"list -P Launch -P Family", "1 2"},
+		{"list -c @phone", "2"},
+		{"list --due 2026-12-24", "1"},
+		{"list --due 2026-12-23", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.args, func(t *testing.T) {
+			setup(t, sample)
+			out, err := run(t, strings.Fields(tt.args)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var numbers []string
+			for line := range strings.Lines(out) {
+				numbers = append(numbers, strings.Fields(line)[0])
+			}
+			if got := strings.Join(numbers, " "); got != tt.want {
+				t.Errorf("listed %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestListJSONEmpty(t *testing.T) {
+	setup(t, "")
+	out, err := run(t, "list", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "[]\n" {
+		t.Errorf("got %q, want an empty array", out)
+	}
+}
+
+func TestMissingFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if _, err := run(t, "add", "a"); err == nil || !strings.Contains(err.Error(), "planner init") {
+		t.Errorf("got error %v, want one suggesting planner init", err)
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Error("add created the file")
+	}
+}
+
+func TestSaveKeepsLinkAndMode(t *testing.T) {
+	setup(t, sample)
+	if err := os.Rename(file, "real.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.txt", file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "rm", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(file); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("link was replaced: %v, %v", info, err)
+	}
+	if info, err := os.Stat("real.txt"); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("mode changed: %v, %v", info, err)
+	}
+}
