@@ -2,17 +2,25 @@
 package main
 
 import (
+	"context"
 	"os"
 
+	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/cmd/planner/events"
+	"joelw.dev/planner/cmd/planner/initialize"
 	"joelw.dev/planner/cmd/planner/serve"
 	"joelw.dev/planner/cmd/planner/tasks"
 )
 
 func main() {
-	if err := newCommand().Execute(); err != nil {
+	// Commands get the logger with log.FromContext. It writes to stderr, leaving
+	// stdout for command output.
+	logger := log.New(os.Stderr)
+	ctx := log.WithContext(context.Background(), logger)
+	if err := newCommand().ExecuteContext(ctx); err != nil {
+		logger.Error(err)
 		os.Exit(1)
 	}
 }
@@ -23,6 +31,8 @@ func newCommand() *cobra.Command {
 		Short:        "Manage tasks and calendar events",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
+		// main logs the error instead.
+		SilenceErrors: true,
 		// TODO: open the TUI when run in a terminal.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
@@ -33,6 +43,7 @@ func newCommand() *cobra.Command {
 	group := &cobra.Group{ID: "planner", Title: "Commands:"}
 	cmd.AddGroup(group)
 	for _, sub := range []*cobra.Command{
+		initialize.NewCommand(),
 		tasks.NewCommand(),
 		events.NewCommand(),
 		serve.NewCommand(),
