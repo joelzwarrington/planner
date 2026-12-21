@@ -72,6 +72,9 @@ events, err := calendartxt.Parse(file, time.Local)
 now := time.Now()
 upcoming := calendartxt.Between(events, now, now.AddDate(0, 0, 7))
 
+// Each occurrence has the index of the event it came from
+original := events[upcoming[0].Index]
+
 events[0].Location = "Mount Royal"
 err = calendartxt.Write(out, events)
 ```

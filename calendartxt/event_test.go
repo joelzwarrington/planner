@@ -845,10 +845,19 @@ func TestBetween(t *testing.T) {
 		parse(t, "2027-01-12 Rent"),
 		parse(t, "2027-01-12 10:30 Unrelated id:other"),
 	}
-	got := starts(calendartxt.Between(events, date(2027, 1, 1), date(2027, 1, 20)))
+	var found []calendartxt.Event
+	var indexes []int
+	for _, o := range calendartxt.Between(events, date(2027, 1, 1), date(2027, 1, 20)) {
+		found = append(found, o.Event)
+		indexes = append(indexes, o.Index)
+	}
+	got := starts(found)
 	want := []string{"2027-01-05 10:30", "2027-01-12", "2027-01-12 10:30", "2027-01-13 14:00", "2027-01-19 10:30"}
 	if !slices.Equal(got, want) {
 		t.Errorf("Between\n got %v\nwant %v", got, want)
+	}
+	if want := []int{0, 2, 3, 1, 0}; !slices.Equal(indexes, want) {
+		t.Errorf("Between indexes = %v, want %v", indexes, want)
 	}
 }
 

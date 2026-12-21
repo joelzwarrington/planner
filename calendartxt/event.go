@@ -1240,24 +1240,32 @@ func (e Event) Occurrences(from, to time.Time) iter.Seq[Event] {
 	}
 }
 
+// Occurrence is a single occurrence of one of a list of events.
+type Occurrence struct {
+	Event     // with its own Start and End, and without Repeat, Also and Except
+	Index int // index in the list of the event that this is an occurrence of
+}
+
 // Between returns the occurrences of all events that overlap the time from from
 // up to but not including to, ordered by start. An event with Replaces set takes
 // the place of that occurrence of the event with the same ID.
-func Between(events []Event, from, to time.Time) []Event {
+func Between(events []Event, from, to time.Time) []Occurrence {
 	replaced := make(map[string][]time.Time)
 	for _, e := range events {
 		if !e.Replaces.IsZero() {
 			replaced[e.ID] = append(replaced[e.ID], e.Replaces)
 		}
 	}
-	var found []Event
-	for _, e := range events {
+	var found []Occurrence
+	for i, e := range events {
 		if e.ID != "" && e.Replaces.IsZero() {
 			e.Except = slices.Concat(e.Except, replaced[e.ID])
 		}
-		found = slices.AppendSeq(found, e.Occurrences(from, to))
+		for o := range e.Occurrences(from, to) {
+			found = append(found, Occurrence{Event: o, Index: i})
+		}
 	}
-	slices.SortStableFunc(found, func(a, b Event) int { return a.Start.Compare(b.Start) })
+	slices.SortStableFunc(found, func(a, b Occurrence) int { return a.Start.Compare(b.Start) })
 	return found
 }
 
