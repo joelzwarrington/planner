@@ -171,6 +171,40 @@ func SkipOccurrence(events []calendartxt.Event, i int, date time.Time) error {
 	return nil
 }
 
+// FormatWhen formats an occurrence's date and time of day, in local time.
+func FormatWhen(e calendartxt.Event) (date, clock string) {
+	const day = "Mon 2006-01-02"
+	if e.AllDay {
+		date = e.Start.Format(day)
+		if !e.End.IsZero() && !e.End.Equal(e.Start) {
+			date += " to " + e.End.Format(day)
+		}
+		return date, "all day"
+	}
+	start := e.Start.Local()
+	date, clock = start.Format(day), start.Format("15:04")
+	if !e.End.IsZero() {
+		end := e.End.Local()
+		clock += "-" + end.Format("15:04")
+		if days := DaysBetween(start, end); days > 0 {
+			clock += fmt.Sprintf(" (+%dd)", days)
+		}
+	}
+	return date, clock
+}
+
+// EventSummary describes an event on one line, without its less common attributes.
+func EventSummary(e calendartxt.Event) string {
+	words := []string{e.Summary()}
+	if e.Location != "" {
+		words = append(words, "("+strings.Join(strings.Fields(e.Location), " ")+")")
+	}
+	if e.Status == calendartxt.Tentative || e.Status == calendartxt.Cancelled {
+		words = append(words, "["+string(e.Status)+"]")
+	}
+	return strings.Join(words, " ")
+}
+
 // setEvery replaces the rule that e repeats by, but keeps when it ends.
 func setEvery(e *calendartxt.Event, every string) error {
 	if every == "" {

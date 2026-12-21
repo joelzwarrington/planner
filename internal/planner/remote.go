@@ -306,6 +306,25 @@ type SyncedChange struct {
 	syncer.Change
 }
 
+// Sync syncs the tasks and events in the current directory with the space that
+// it's linked to. The link and changes are returned even if there is an error, if
+// it got that far. A dry run only finds the changes.
+func Sync(ctx context.Context, dryRun bool) (*Link, []SyncedChange, error) {
+	link, err := LoadLink()
+	if err != nil {
+		return nil, nil, err
+	}
+	client, _, err := Connect(link.Server)
+	if err != nil {
+		return link, nil, err
+	}
+	changes, err := link.Sync(ctx, client, dryRun)
+	if errors.Is(err, api.ErrUnauthorized) {
+		err = ErrNotLoggedIn
+	}
+	return link, changes, err
+}
+
 // Sync syncs the tasks and events in the current directory. It returns what
 // changed even if there is an error. A dry run only finds the changes.
 func (l *Link) Sync(ctx context.Context, client *api.Client, dryRun bool) ([]SyncedChange, error) {

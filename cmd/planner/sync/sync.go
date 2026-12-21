@@ -28,15 +28,7 @@ elsewhere, both versions are kept.`,
   planner sync`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			link, err := planner.LoadLink()
-			if err != nil {
-				return err
-			}
-			client, _, err := planner.Connect(link.Server)
-			if err != nil {
-				return err
-			}
-			changes, err := link.Sync(cmd.Context(), client, dryRun)
+			link, changes, err := planner.Sync(cmd.Context(), dryRun)
 			logger := log.FromContext(cmd.Context())
 			for _, c := range changes {
 				text := planner.ItemText(c.Kind, c.Item.Text)
@@ -51,7 +43,7 @@ elsewhere, both versions are kept.`,
 				logger.Info(direction, "change", string(c.Op), c.Kind, text)
 			}
 			if err != nil {
-				return loginError(err)
+				return err
 			}
 			message := "synced"
 			if dryRun {
