@@ -15,6 +15,8 @@ planner events export -o calendar.ics
 planner events import calendar.ics
 ```
 
+To sync between computers, run your own [plannerd](docs/plannerd.md) server.
+
 ## Packages
 
 | Package                    | Purpose                            |
