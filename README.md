@@ -12,6 +12,7 @@ planner tasks done 1
 planner events add "Team sync" --start "tomorrow 10:30" --every week
 planner events list
 planner events export -o calendar.ics
+planner events import calendar.ics
 ```
 
 ## Packages

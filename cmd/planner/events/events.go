@@ -34,6 +34,7 @@ func NewCommand() *cobra.Command {
 		newEditCommand(),
 		newRemoveCommand(),
 		newExportCommand(),
+		newImportCommand(),
 	)
 	return cmd
 }

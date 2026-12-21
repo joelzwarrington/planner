@@ -31,7 +31,6 @@ func Write(w io.Writer, events []calendartxt.Event) error {
 	wr := &writer{
 		now:     time.Now().UTC(),
 		masters: make(map[string]calendartxt.Event),
-		uids:    make(map[string]bool),
 		zones:   make(map[string][2]time.Time),
 	}
 	for i, e := range events {
@@ -48,8 +47,9 @@ func Write(w io.Writer, events []calendartxt.Event) error {
 	set(cal.Component, ical.PropVersion, "2.0")
 	set(cal.Component, ical.PropProductID, "-//joelw.dev//planner//EN")
 	var comps []*ical.Component
-	for _, e := range events {
-		comps = append(comps, wr.event(e))
+	uids := UIDs(events)
+	for i, e := range events {
+		comps = append(comps, wr.event(e, uids[i]))
 	}
 	for _, name := range slices.Sorted(maps.Keys(wr.zones)) {
 		cal.Children = append(cal.Children, wr.timezone(name))
@@ -67,10 +67,28 @@ func Write(w io.Writer, events []calendartxt.Event) error {
 	return err
 }
 
+// UIDs returns the UID that [Write] gives each of the events. For one without an
+// ID, that's how to recognize it in a file that was written earlier.
+func UIDs(events []calendartxt.Event) []string {
+	uids := make([]string, len(events))
+	made := make(map[string]bool)
+	for i, e := range events {
+		uids[i] = e.ID
+		// Events that are the same get different ones.
+		for n := 0; uids[i] == ""; n++ {
+			sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d", e.Raw(), n))
+			if uid := fmt.Sprintf("%x@calendartxt", sum[:12]); !made[uid] {
+				made[uid] = true
+				uids[i] = uid
+			}
+		}
+	}
+	return uids
+}
+
 type writer struct {
 	now     time.Time
 	masters map[string]calendartxt.Event // by ID, without replaced occurrences
-	uids    map[string]bool              // that were made for events without an ID
 	zones   map[string][2]time.Time      // first and last times used in each zone
 }
 
@@ -86,12 +104,8 @@ func setText(comp *ical.Component, name, value string) {
 	}
 }
 
-func (w *writer) event(e calendartxt.Event) *ical.Component {
+func (w *writer) event(e calendartxt.Event, uid string) *ical.Component {
 	comp := ical.NewComponent(ical.CompEvent)
-	uid := e.ID
-	if uid == "" {
-		uid = w.newUID(e)
-	}
 	setText(comp, ical.PropUID, uid)
 	set(comp, ical.PropDateTimeStamp, w.now.Format(dateTimeLayout)+"Z")
 
@@ -172,19 +186,6 @@ func (w *writer) event(e calendartxt.Event) *ical.Component {
 		comp.Children = append(comp.Children, alarm)
 	}
 	return comp
-}
-
-// newUID returns a UID made from the event's contents. Events that are the same
-// get different ones.
-func (w *writer) newUID(e calendartxt.Event) string {
-	for n := 0; ; n++ {
-		sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d", e.Raw(), n))
-		uid := fmt.Sprintf("%x@calendartxt", sum[:12])
-		if !w.uids[uid] {
-			w.uids[uid] = true
-			return uid
-		}
-	}
 }
 
 // zone returns t in the zone that it should be written in and the zone's name.
