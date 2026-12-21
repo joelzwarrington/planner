@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" class="dashboard">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{.Title}} · Dashboard · planner</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <script src="/static/timezone.js" defer></script>
+  <script src="/static/dashboard.js" defer></script>
+</head>
+{{- with .Data}}
+<body data-interval="{{.Interval}}">
+  <div class="progress" role="progressbar" aria-label="Time until the next page"><div></div></div>
+
+  <section class="view on" data-view="today" aria-label="Today">
+    <header class="top">
+      <h1>{{.Date}}</h1>
+      <p><strong>{{.Space.Name}}</strong> · {{.Summary}}</p>
+    </header>
+    <div class="today">
+      <div class="lists" data-fit>
+        <h2>Late &amp; today<span data-more></span></h2>
+        {{- template "agenda" .Now}}
+        {{- if not .Now}}<p class="none">Nothing late or on today.</p>{{end}}
+        <h2>Next 7 days<span data-more></span></h2>
+        {{- template "agenda" .Soon}}
+        {{- if not .Soon}}<p class="none">Nothing in the next 7 days.</p>{{end}}
+      </div>
+      <aside>
+        <h2>{{.Month.Month}}</h2>
+        <div class="mini">
+          {{- range .Month.Weekdays}}<b>{{slice . 0 1}}</b>{{end}}
+          {{- range .Month.Weeks}}{{range .}}
+          <span class="{{if .Outside}}outside{{end}}{{if .Today}} now{{else if .Items}} busy{{end}}">{{if not .Outside}}{{.Number}}{{end}}</span>
+          {{- end}}{{end}}
+        </div>
+        <p class="note">Underlined days have something on</p>
+        <dl class="stats">
+          <div><dt>Done this week</dt><dd>{{.DoneThisWeek}}</dd></div>
+          <div><dt>Priority A</dt><dd>{{.PriorityA}}</dd></div>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" data-view="tasks" data-paged aria-label="Open tasks">
+    <header class="top">
+      <h1>Open tasks</h1>
+      <p><strong>{{.Space.Name}}</strong> · {{.Summary}}</p>
+    </header>
+    <div class="list" data-page-list>
+      <h2 data-cont hidden></h2>
+      {{- range $group := .Tasks}}
+      <h2 data-title="{{.Title}}">{{.Title}} · {{len .Rows}}</h2>
+      {{- range .Rows}}
+      <div class="row" data-title="{{$group.Title}}">
+        <span class="priority {{.Priority}}">{{or .Priority "–"}}</span>
+        <span class="title">{{.Title}}</span>
+        {{- with .Details}}<span class="details">{{.}}</span>{{end}}
+        {{- if .When}}<span class="due{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
+      </div>
+      {{- end}}
+      {{- else}}
+      <p class="none">No open tasks.</p>
+      {{- end}}
+    </div>
+    <footer class="foot"><span data-page-label></span></footer>
+  </section>
+
+  <section class="view" data-view="calendar" aria-label="This week and next">
+    <header class="top">
+      <h1>{{.Range}}</h1>
+      <p><strong>{{.Space.Name}}</strong> · This week and next</p>
+    </header>
+    <div class="weeks">
+      {{- range .Weekdays}}<b>{{.}}</b>{{end}}
+      {{- range .Days}}
+      <div class="day{{if .Today}} now{{end}}" data-cell>
+        <span class="number">{{.Number}}</span>
+        {{- range .Items}}
+        <span class="item{{if .Task}} task{{else}} event{{end}}{{if .Late}} late{{end}}">
+          {{- if .Task}}<span class="box">{{if .Struck}}✓{{end}}</span>{{end}}
+          {{- with .Time}}<span class="time">{{.}}</span>{{end}}
+          <span class="title">{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}</span>
+        </span>
+        {{- end}}
+        <span class="more" hidden></span>
+      </div>
+      {{- end}}
+    </div>
+  </section>
+</body>
+{{- end}}
+</html>
+{{define "agenda"}}
+{{- with .}}
+<div class="agenda" data-fit-list>
+  {{- range .}}
+  <div class="row">
+    <span class="when">{{.When}}</span>
+    {{- if .Task}}<span class="priority {{.Priority}}">{{or .Priority "–"}}</span>{{else}}<span class="priority"></span>{{end}}
+    {{- with .Time}}<span class="time">{{.}}</span>{{end}}
+    <span class="title">{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}</span>
+    {{- if .Late}}<span class="late">Late</span>{{end}}
+  </div>
+  {{- end}}
+</div>
+{{- end}}
+{{end}}

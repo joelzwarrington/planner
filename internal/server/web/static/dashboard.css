@@ -1,0 +1,92 @@
+/* A screen that's always on. Sizes are in rem, which scales with the screen:
+   16px at 800×480. Borders stay in px. */
+html.dashboard { height: 100%; font-size: min(2vw, 3.3333vh); }
+.dashboard body { height: 100%; overflow: hidden; font-size: 1rem; }
+.dashboard h1 { margin: 0; font-size: 2.125rem; line-height: 1.15; white-space: nowrap; }
+.dashboard h2 { margin: 0 0 .25rem; font-size: .8125rem; line-height: 1.4; }
+.dashboard s { text-decoration-thickness: 2px; }
+
+/* The bar fills while a page shows, and the next one shows when it's full. */
+.progress { position: fixed; top: 0; right: 0; left: 0; z-index: 1; height: 5px; }
+.progress div { height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+.progress div.run { animation: fill linear forwards; }
+.paused .progress div { animation-play-state: paused; }
+@keyframes fill { to { transform: scaleX(1); } }
+
+.view { position: absolute; inset: 0; display: none; flex-direction: column; padding: 1.5rem 1.75rem 1.25rem; overflow: hidden; }
+.view.on { display: flex; }
+.top { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; padding-bottom: .5rem; border-bottom: 4px solid var(--ink); }
+.top p { margin: 0 0 0 auto; font-size: 1.0625rem; }
+.none { margin: 0; padding: .5rem 0; font-weight: 500; }
+.dashboard .priority { flex: 0 0 1.375rem; height: 1.375rem; border: 2px solid var(--ink); font: 700 .8125rem/calc(1.375rem - 4px) var(--mono); text-align: center; }
+.dashboard .priority.A { color: var(--paper); background: var(--ink); }
+.dashboard .priority.C { border-style: dashed; }
+.dashboard .priority:not(.A, .B, .C) { border-color: transparent; }
+.late { padding: 0 .375rem; color: var(--paper); background: var(--ink); font: 700 .75rem/1.5 var(--mono); text-transform: uppercase; white-space: nowrap; }
+.time, .when, .details, .due, .number { font-family: var(--mono); }
+
+/* Today */
+.today { flex: 1; min-height: 0; display: flex; gap: 1.75rem; padding-top: .875rem; }
+.lists { flex: 1; min-width: 0; overflow: hidden; }
+.agenda { border-top: 2px solid var(--ink); }
+.agenda .row { display: flex; align-items: center; gap: .625rem; height: 2.125rem; border-bottom: 2px solid var(--ink); font-size: 1.0625rem; font-weight: 500; }
+.agenda .row:last-child { border-bottom: 0; }
+.lists > :not(:first-child) + h2 { margin-top: .875rem; }
+.agenda .when { flex: 0 0 6.25rem; font-size: .875rem; white-space: nowrap; }
+.agenda .time { font-size: .875rem; }
+.title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda .title { flex: 1; }
+aside { flex: 0 0 14.5rem; display: flex; flex-direction: column; }
+.mini { display: grid; grid-template-columns: repeat(7, 1fr); padding-top: .25rem; border-top: 2px solid var(--ink); font: 500 .875rem/1.625rem var(--mono); text-align: center; }
+.mini b { font-size: .75rem; }
+.mini .busy { text-decoration: underline 3px; text-underline-offset: 3px; }
+.mini .now { color: var(--paper); background: var(--ink); font-weight: 700; }
+.note { margin: .25rem 0 0; font-size: .75rem; font-weight: 600; }
+.stats { display: flex; margin: auto 0 0; }
+.stats div { flex: 1; padding-top: .5rem; border-top: 2px solid var(--ink); }
+.stats div + div { padding-left: .875rem; border-left: 2px solid var(--ink); }
+.stats dt { font-size: .8125rem; font-weight: 600; }
+.stats dd { margin: 0; font: 700 2rem/1.2 var(--mono); }
+
+/* Open tasks */
+.list { flex: 1; min-height: 0; overflow: hidden; }
+.list h2 { margin: 0; padding: .5rem 0 .25rem; border-bottom: 3px solid var(--ink); font-size: .875rem; }
+.list .row { display: flex; align-items: center; gap: .75rem; min-height: 2.25rem; padding: .25rem 0; border-bottom: 2px solid var(--ink); }
+.list .title { flex: 0 1 auto; font-size: 1.125rem; font-weight: 500; }
+.list .details { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; }
+.list .due { margin-left: auto; font-size: .875rem; font-weight: 500; white-space: nowrap; }
+.list .due.late { font-size: .75rem; }
+.foot { flex: none; display: flex; justify-content: flex-end; padding-top: .5rem; font: 700 .875rem var(--mono); }
+.foot span:empty { visibility: hidden; }
+
+/* This week and next */
+.weeks { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(2, minmax(0, 1fr)); margin-top: .625rem; border: 2px solid var(--ink); }
+.weeks b { padding: 0 .375rem; border-bottom: 2px solid var(--ink); font-size: .75rem; line-height: 1.25rem; letter-spacing: .06em; text-transform: uppercase; }
+.day { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: .25rem; padding: .25rem .375rem; overflow: hidden; border-right: 2px solid var(--ink); }
+.day:nth-of-type(7n) { border-right: 0; }
+.day:nth-of-type(-n+7) { border-bottom: 2px solid var(--ink); }
+.day > * { flex: none; }
+.day .number { align-self: flex-start; padding: 0 .1875rem; font-size: .8125rem; font-weight: 700; }
+.day.now .number { color: var(--paper); background: var(--ink); }
+.item { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3125rem; font-size: .8125rem; line-height: 1.3; }
+.item.event { padding-left: .375rem; border-left: 3px solid currentColor; }
+.item.late { font-weight: 700; }
+.item .box { flex: 0 0 .6875rem; align-self: center; height: .6875rem; border: 2px solid currentColor; font: 700 .5rem/1 var(--mono); text-align: center; }
+.item .time { flex-basis: 100%; font-size: .75rem; white-space: nowrap; }
+.item .title { flex: 1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.more { font-size: .75rem; font-weight: 600; }
+
+/* On a screen that's taller than it's wide, the lists stack and the weeks are rows. */
+@media (orientation: portrait) {
+  html.dashboard { font-size: min(2.6667vw, 2vh); }
+  .today { flex-direction: column; }
+  aside { flex: none; flex-direction: row; align-items: flex-end; gap: 1.75rem; }
+  aside > :not(.stats) { display: none; }
+  .stats { flex: 1; }
+  .weeks { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); }
+  .weeks b { display: none; }
+  .day { flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: .25rem 1rem; border-right: 0; border-bottom: 2px solid var(--ink); }
+  .day:nth-of-type(7) { border-bottom-width: 5px; }
+  .day .number { flex: 0 0 2rem; }
+  .item .title { -webkit-line-clamp: 1; }
+}

@@ -30,7 +30,10 @@ var pages = func() map[string]*template.Template {
 			return t.Format("2 Jan 2006")
 		},
 	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html"))
-	pages := make(map[string]*template.Template)
+	pages := map[string]*template.Template{
+		// The dashboard fills the screen, without the layout.
+		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
+	}
 	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
@@ -66,6 +69,7 @@ func (s *Server) handleWeb() {
 	})))
 	page("GET /spaces", s.signedIn(s.spacesPage))
 	page("GET /spaces/{space}", s.inSpace(s.calendarPage))
+	page("GET /spaces/{space}/dashboard", s.inSpace(s.dashboardPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
 		page("GET /spaces/{space}/"+kind, s.inSpace(s.itemsPage(kind)))
 	}

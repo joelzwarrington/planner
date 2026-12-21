@@ -7,7 +7,7 @@
     </nav>
 {{- end}}
 {{define "spacesummary"}}
-        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}}</p>
+        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}} · <a href="/spaces/{{.Data.Space.ID}}/dashboard">Dashboard</a></p>
 {{- end}}
 {{define "switch"}}
 <nav class="switch" aria-label="Show">
