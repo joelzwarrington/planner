@@ -60,6 +60,10 @@ func (s *Server) handleWeb() {
 	})
 
 	page("GET /{$}", s.homePage)
+	s.mux.Handle("GET /install.sh", secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+		http.ServeFileFS(w, r, webFiles, "web/install.sh")
+	})))
 	page("GET /spaces", s.signedIn(s.spacesPage))
 	page("GET /spaces/{space}", s.inSpace(s.calendarPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {

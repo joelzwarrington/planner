@@ -87,8 +87,11 @@ func TestSignUp(t *testing.T) {
 	b := newBrowser(t, url)
 	wantError(t, "wrong code", b.SignUp(t.Context(), "joel", "wrong"), "signup code")
 	wantError(t, "no name", b.SignUp(t.Context(), " ", "secret"), "name")
-	if res := get(t, b, "/"); res.Path != "/" || !strings.Contains(res.Body, "Sign up") {
+	if res := get(t, b, "/"); res.Path != "/" || !strings.Contains(res.Body, "Sign up") || !strings.Contains(res.Body, "/install.sh | sh") {
 		t.Errorf("signed out home page: got %+v", res)
+	}
+	if res := get(t, b, "/install.sh"); res.Status != http.StatusOK || !strings.HasPrefix(res.Body, "#!/bin/sh") {
+		t.Errorf("install script: got %+v", res)
 	}
 	if err := b.SignUp(t.Context(), "<b>joel", "secret"); err != nil {
 		t.Fatal(err)
