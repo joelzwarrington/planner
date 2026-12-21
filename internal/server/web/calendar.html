@@ -1,0 +1,46 @@
+{{define "side"}}{{template "spaceside" .}}{{end}}
+{{define "summary"}}{{template "spacesummary" .}}{{end}}
+{{define "content"}}
+{{template "switch" .Data}}
+<nav class="months" aria-label="Month">
+  <a class="button secondary" href="?month={{.Data.Prev}}" aria-label="Previous month">←</a>
+  <h2>{{.Data.Month}}</h2>
+  <a class="button secondary" href="?month={{.Data.Next}}" aria-label="Next month">→</a>
+  {{- if not .Data.ThisMonth}}
+  <a class="button secondary" href="/spaces/{{.Data.Space.ID}}">Today</a>
+  {{- end}}
+</nav>
+<table class="calendar">
+  <thead>
+    <tr>{{range .Data.Weekdays}}<th scope="col">{{.}}</th>{{end}}</tr>
+  </thead>
+  <tbody>
+    {{- range .Data.Weeks}}
+    <tr>
+      {{- range .}}
+      <td class="{{if .Outside}}outside{{end}}{{if .Today}} today{{end}}{{if not .Items}} empty{{end}}"{{if .Today}} aria-current="date"{{end}}>
+        <time datetime="{{.Date}}"><span class="number">{{.Number}}</span><span class="label">{{.Label}}</span></time>
+        {{- with .Items}}
+        <ul>
+          {{- range .}}
+          <li class="{{if .Task}}task{{else}}event{{end}}{{if .Late}} late-task{{end}}">
+            {{- if .Task}}<span class="box" aria-label="{{if .Struck}}Done task{{else}}Task{{end}}">{{if .Struck}}✓{{end}}</span>{{end}}
+            {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
+            {{- with .Time}}<span class="time">{{.}}</span>{{end}}
+            <span class="title">{{if .Href}}<a href="{{.Href}}">{{end}}{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{if .Href}}</a>{{end}}</span>
+            {{- with .Details}}<span class="details">{{.}}</span>{{end}}
+            {{- if .Late}}<span class="late">Late</span>{{end}}
+          </li>
+          {{- end}}
+        </ul>
+        {{- end}}
+      </td>
+      {{- end}}
+    </tr>
+    {{- end}}
+  </tbody>
+</table>
+{{- with .Data.Undated}}
+<p><a href="/spaces/{{$.Data.Space.ID}}/tasks">{{if eq . 1}}1 open task has{{else}}{{.}} open tasks have{{end}} no due date</a></p>
+{{- end}}
+{{end}}

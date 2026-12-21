@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -79,24 +80,16 @@ func (s *Server) itemsPage(kind string) memberHandler {
 // renderItems shows the items of a space. The form is for adding one, or nil for an
 // empty one, and message is an error with it, if any.
 func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spaceID, kind string, status int, form any, message string) error {
-	spaces, err := s.store.spaces(r.Context(), userID)
+	space, spaces, err := s.space(r.Context(), userID, spaceID)
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(spaces, func(space api.Space) bool { return space.ID == spaceID })
-	if i < 0 {
-		return errNotFound
-	}
-	all, err := s.store.changes(r.Context(), spaceID, kind, "")
+	text, err := s.itemsText(r.Context(), spaceID, kind)
 	if err != nil {
 		return err
-	}
-	texts := make([]string, len(all.Items))
-	for i, item := range all.Items {
-		texts[i] = item.Text
 	}
 
-	data := itemsPage{Space: spaces[i], Spaces: spaces, Kind: kind, Form: form}
+	data := itemsPage{Space: space, Spaces: spaces, Kind: kind, Form: form}
 	now := s.now(r)
 	title := "Tasks"
 	if kind == planner.KindEvents {
@@ -104,17 +97,43 @@ func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spa
 		if form == nil {
 			data.Form = eventForm{Date: planner.FormatDate(planner.DateOf(now))}
 		}
-		err = data.addEvents(strings.Join(texts, "\n"), now, r.FormValue("added"))
+		err = data.addEvents(text, now, r.FormValue("added"))
 	} else {
 		if form == nil {
 			data.Form = taskForm{}
 		}
-		err = data.addTasks(strings.Join(texts, "\n"), now)
+		err = data.addTasks(text, now)
 	}
 	if err != nil {
 		return err
 	}
 	return render(w, status, "items", page{Title: title, SignedIn: true, Error: message, Data: data})
+}
+
+// space returns a space of the user, and all of their spaces.
+func (s *Server) space(ctx context.Context, userID, spaceID string) (api.Space, []api.Space, error) {
+	spaces, err := s.store.spaces(ctx, userID)
+	if err != nil {
+		return api.Space{}, nil, err
+	}
+	i := slices.IndexFunc(spaces, func(space api.Space) bool { return space.ID == spaceID })
+	if i < 0 {
+		return api.Space{}, nil, errNotFound
+	}
+	return spaces[i], spaces, nil
+}
+
+// itemsText returns the items of a kind in a space, one per line.
+func (s *Server) itemsText(ctx context.Context, spaceID, kind string) (string, error) {
+	all, err := s.store.changes(ctx, spaceID, kind, "")
+	if err != nil {
+		return "", err
+	}
+	texts := make([]string, len(all.Items))
+	for i, item := range all.Items {
+		texts[i] = item.Text
+	}
+	return strings.Join(texts, "\n"), nil
 }
 
 // now returns the time in the time zone of the browser.

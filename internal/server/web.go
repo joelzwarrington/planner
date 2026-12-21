@@ -29,9 +29,9 @@ var pages = func() map[string]*template.Template {
 			}
 			return t.Format("2 Jan 2006")
 		},
-	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html"))
+	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html"))
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message", "spaces", "items", "task"} {
+	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -64,6 +64,7 @@ func (s *Server) handleWeb() {
 		return nil
 	})
 	page("GET /spaces", s.signedIn(s.spacesPage))
+	page("GET /spaces/{space}", s.inSpace(s.calendarPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
 		page("GET /spaces/{space}/"+kind, s.inSpace(s.itemsPage(kind)))
 	}

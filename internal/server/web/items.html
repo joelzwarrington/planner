@@ -1,19 +1,7 @@
-{{define "side"}}
-    <nav class="side" aria-labelledby="side-h">
-      <h2 id="side-h">Spaces</h2>
-      {{- range .Data.Spaces}}
-      <a href="/spaces/{{.ID}}/{{$.Data.Kind}}"{{if eq .ID $.Data.Space.ID}} aria-current="page"{{end}}>{{.Name}}</a>
-      {{- end}}
-    </nav>
-{{- end}}
-{{define "summary"}}
-        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}}</p>
-{{- end}}
+{{define "side"}}{{template "spaceside" .}}{{end}}
+{{define "summary"}}{{template "spacesummary" .}}{{end}}
 {{define "content"}}
-<nav class="switch" aria-label="Show">
-  <a href="/spaces/{{.Data.Space.ID}}/tasks"{{if eq .Data.Kind "tasks"}} aria-current="page"{{end}}>Tasks</a>
-  <a href="/spaces/{{.Data.Space.ID}}/events"{{if eq .Data.Kind "events"}} aria-current="page"{{end}}>Events</a>
-</nav>
+{{template "switch" .Data}}
 {{- if eq .Data.Kind "tasks"}}
 <form class="add" method="post" action="tasks">
   {{- template "taskfields" .Data.Form}}
