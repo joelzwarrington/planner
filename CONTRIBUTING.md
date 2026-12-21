@@ -33,6 +33,6 @@ It's suggested you open a [discussion](https://github.com/joelzwarrington/planne
 
 ---
 
-By contributing, you agree your content is authored by you and can be provided under the project's license.
+By contributing, you agree your content is authored by you and can be provided under the project's [MIT license](LICENSE).
 
 ♥ [@joelzwarrington](https://github.com/joelzwarrington)
