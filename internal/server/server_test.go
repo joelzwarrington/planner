@@ -399,7 +399,11 @@ func TestTelemetry(t *testing.T) {
 		otel.SetMeterProvider(oldMeter)
 	})
 	var logs bytes.Buffer
-	s, url := start(t, Config{Logger: slog.New(traceHandler{slog.NewTextHandler(&logs, nil)}), SignupCode: "hunter2"})
+	logger, _, err := SetupTelemetry(t.Context(), &logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, url := start(t, Config{Logger: logger, SignupCode: "hunter2"})
 	l, err := login(t, url, newSigner(t), "hunter2")
 	if err != nil {
 		t.Fatal(err)
@@ -444,7 +448,7 @@ func TestTelemetry(t *testing.T) {
 			"plannerd.logins", "plannerd.signups", "plannerd.items.written", "plannerd.items.conflicts",
 			"http.server.request.duration", "/api/spaces/{space}/tasks/{id}",
 		},
-		"logs":  {"trace_id=", "status=412", "status=400", "level=ERROR", "database is closed"},
+		"logs":  {"trace_id=", "status=412", "status=400", "ERROR", "database is closed"},
 		"spans": {"PUT /api/spaces/{space}/tasks/{id}", "db write item", "user.id"},
 	} {
 		for _, want := range wants {

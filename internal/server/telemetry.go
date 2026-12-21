@@ -6,7 +6,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
+	"charm.land/log/v2"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
 	"go.opentelemetry.io/otel"
@@ -27,7 +29,7 @@ const scope = "joelw.dev/planner/internal/server"
 //
 // The returned function exports what's left, and must be called before exiting.
 func SetupTelemetry(ctx context.Context, w io.Writer) (*slog.Logger, func(context.Context) error, error) {
-	stderr := traceHandler{slog.NewTextHandler(w, nil)}
+	stderr := traceHandler{log.NewWithOptions(w, log.Options{ReportTimestamp: true, TimeFormat: time.RFC3339})}
 	logger := slog.New(stderr)
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 		logger.Error("telemetry failed", "error", err)
