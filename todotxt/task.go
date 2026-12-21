@@ -53,8 +53,13 @@ func ParseTask(line string) Task {
 
 	t, text := parseFields(line)
 	t.raw = line
-	t.Tags = make(map[string]string)
+	t.parseText(text)
+	return t
+}
 
+// parseText sets the fields that are held in the text after the leading fields.
+func (t *Task) parseText(text string) {
+	t.Tags = make(map[string]string)
 	var words []string
 	for _, word := range strings.Fields(text) {
 		if name, ok := strings.CutPrefix(word, "+"); ok && name != "" {
@@ -70,7 +75,6 @@ func ParseTask(line string) Task {
 		}
 	}
 	t.Description = strings.Join(words, " ")
-	return t
 }
 
 // Parse reads tasks from r, one per line, skipping blank lines. The only
@@ -91,9 +95,10 @@ func Parse(r io.Reader) ([]Task, error) {
 
 // Raw formats the task as a line of a todo.txt file, without a newline.
 //
-// If the description, projects, contexts and tags are unchanged since the task
-// was parsed, their original wording is kept. Otherwise they are written in
-// that order, with tags sorted by key.
+// A parsed task keeps its original wording. If its projects, contexts or tags
+// have changed, only those words are replaced or removed, and new ones are added
+// at the end. A changed description is written first. Any other task is written
+// as its description, projects, contexts and then tags, sorted by key.
 //
 // Raw doesn't validate the task; Write does.
 func (t Task) Raw() string {
@@ -139,15 +144,17 @@ func (t Task) leading() string {
 func (t Task) text() string {
 	if t.raw != "" {
 		orig := ParseTask(t.raw)
-		if t.Description == orig.Description &&
-			slices.Equal(t.Projects, orig.Projects) &&
-			slices.Equal(t.Contexts, orig.Contexts) &&
-			maps.Equal(t.Tags, orig.Tags) {
-			_, text := parseFields(t.raw)
+		_, text := parseFields(t.raw)
+		if t.sameText(orig) {
+			return text
+		}
+		// Fields that can't be read back are left for validate to report.
+		text = t.editText(orig, text)
+		var got Task
+		if got.parseText(text); t.sameText(got) {
 			return text
 		}
 	}
-
 	words := strings.Fields(t.Description)
 	for _, name := range t.Projects {
 		words = append(words, "+"+name)
@@ -157,6 +164,64 @@ func (t Task) text() string {
 	}
 	for _, key := range slices.Sorted(maps.Keys(t.Tags)) {
 		words = append(words, key+":"+t.Tags[key])
+	}
+	return strings.Join(words, " ")
+}
+
+// sameText reports whether t and u have the same description, projects, contexts
+// and tags.
+func (t Task) sameText(u Task) bool {
+	return t.Description == u.Description &&
+		slices.Equal(t.Projects, u.Projects) &&
+		slices.Equal(t.Contexts, u.Contexts) &&
+		maps.Equal(t.Tags, u.Tags)
+}
+
+// editText applies the differences between orig and t to text, which orig was
+// parsed from, leaving its other words where they are.
+func (t Task) editText(orig Task, text string) string {
+	var words []string
+	newDescription := t.Description != orig.Description
+	if newDescription {
+		words = strings.Fields(t.Description)
+	}
+	projects, contexts := t.Projects, t.Contexts
+	written := make(map[string]bool) // changed tags
+	for _, word := range strings.Fields(text) {
+		if name, ok := strings.CutPrefix(word, "+"); ok && name != "" {
+			if len(projects) == 0 || projects[0] != name {
+				continue
+			}
+			projects = projects[1:]
+		} else if name, ok := strings.CutPrefix(word, "@"); ok && name != "" {
+			if len(contexts) == 0 || contexts[0] != name {
+				continue
+			}
+			contexts = contexts[1:]
+		} else if key, _, ok := parseTag(word); ok {
+			value, exists := t.Tags[key]
+			if !exists || written[key] {
+				continue
+			}
+			if value != orig.Tags[key] {
+				word = key + ":" + value
+				written[key] = true
+			}
+		} else if newDescription {
+			continue
+		}
+		words = append(words, word)
+	}
+	for _, name := range projects {
+		words = append(words, "+"+name)
+	}
+	for _, name := range contexts {
+		words = append(words, "@"+name)
+	}
+	for _, key := range slices.Sorted(maps.Keys(t.Tags)) {
+		if _, exists := orig.Tags[key]; !exists {
+			words = append(words, key+":"+t.Tags[key])
+		}
 	}
 	return strings.Join(words, " ")
 }

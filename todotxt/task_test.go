@@ -214,13 +214,31 @@ func TestTaskRawAfterEdit(t *testing.T) {
 			"changing the description",
 			"Email @bob about +Launch plans",
 			func(task *todotxt.Task) { task.Description = "Send plans" },
-			"Send plans +Launch @bob",
+			"Send plans @bob +Launch",
 		},
 		{
 			"adding a project",
 			"Call Mom @phone",
 			func(task *todotxt.Task) { task.Projects = append(task.Projects, "Family") },
-			"Call Mom +Family @phone",
+			"Call Mom @phone +Family",
+		},
+		{
+			"changing a tag keeps other words in place",
+			"Email @bob due:2026-12-24 about +Launch plans",
+			func(task *todotxt.Task) { task.Tags["due"] = "2026-12-25" },
+			"Email @bob due:2026-12-25 about +Launch plans",
+		},
+		{
+			"adding a tag keeps other words in place",
+			"Email @bob about +Launch plans",
+			func(task *todotxt.Task) { task.Tags["due"] = "2026-12-25" },
+			"Email @bob about +Launch plans due:2026-12-25",
+		},
+		{
+			"replacing a project",
+			"Email @bob about +Launch and +Family plans",
+			func(task *todotxt.Task) { task.Projects = []string{"Family", "Home"} },
+			"Email @bob about and +Family plans +Home",
 		},
 		{
 			"removing a context",
