@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -26,6 +27,7 @@ type styles struct {
 	label             lipgloss.Style // to the left of an item
 	muted             lipgloss.Style
 	alert             lipgloss.Style // for errors and overdue tasks
+	input             textinput.Styles
 }
 
 func newStyles(isDark bool) styles {
@@ -43,6 +45,7 @@ func newStyles(isDark bool) styles {
 		label:       lipgloss.NewStyle().Foreground(accent),
 		muted:       lipgloss.NewStyle().Foreground(muted),
 		alert:       lipgloss.NewStyle().Foreground(alert),
+		input:       textinput.DefaultStyles(isDark),
 	}
 }
 
@@ -53,14 +56,54 @@ func (m model) View() tea.View {
 	if m.width == 0 {
 		return v // the size isn't known yet
 	}
+	if m.asksToCreate() {
+		v.SetContent(lipgloss.JoinVertical(lipgloss.Left, m.viewCreate(), "", m.viewHelp()))
+		return v
+	}
 	var panes string
 	if m.split() {
 		panes = lipgloss.JoinHorizontal(lipgloss.Top, m.viewPane(paneTasks), m.viewPane(paneEvents))
 	} else {
 		panes = m.viewPane(m.focus)
 	}
-	v.SetContent(lipgloss.JoinVertical(lipgloss.Left, panes, m.viewStatus(), m.help.View(m.keys)))
+	v.SetContent(lipgloss.JoinVertical(lipgloss.Left, panes, m.viewStatus(), m.viewHelp()))
 	return v
+}
+
+// viewHelp returns the keys that work now.
+func (m model) viewHelp() string {
+	switch {
+	case m.form != nil:
+		return m.help.View(m.formKeys)
+	case m.asksToCreate():
+		return m.help.View(m.createKeys)
+	}
+	return m.help.View(m.keys)
+}
+
+// viewCreate asks to create the missing files, in place of the panes.
+func (m model) viewCreate() string {
+	body := m.panes[paneTasks]
+	width := max(0, m.width-m.styles.pane.GetHorizontalFrameSize())
+	body.SetWidth(width)
+	wrap := lipgloss.NewStyle().Width(max(1, width))
+	them := "it"
+	if len(m.missing) > 1 {
+		them = "them"
+	}
+	rows := []string{
+		"",
+		wrap.Render(clean(fmt.Sprintf("There's no %s in %s.", strings.Join(m.missing, " or "), m.dir))),
+		"",
+		wrap.Render(fmt.Sprintf("Create %s to keep your tasks and events here?", them)),
+	}
+	if m.createErr != nil {
+		rows = append(rows, "", wrap.Inherit(m.styles.alert).Render(clean(m.createErr.Error())))
+	}
+	body.SetContent(strings.Join(rows, "\n"))
+	body.SetYOffset(0)
+	title := ansi.Truncate("Welcome to planner", width, "…")
+	return m.styles.focusedPane.Width(m.width).Render(m.styles.title.Render(title) + "\n" + body.View())
 }
 
 func (m model) viewPane(p pane) string {
@@ -72,8 +115,17 @@ func (m model) viewPane(p pane) string {
 	if p == paneEvents {
 		title = fmt.Sprintf("Next %d days", eventDays)
 	}
-	title = ansi.Truncate(title, m.panes[p].Width(), "…")
-	return style.Width(m.paneWidth(p)).Render(m.styles.title.Render(title) + "\n" + m.panes[p].View())
+	body := m.panes[p]
+	if p == paneTasks && m.form != nil {
+		title = "New task"
+		if m.form.editing != nil {
+			title = "Edit task"
+		}
+		body.SetContent(m.renderForm(body.Width()))
+		body.SetYOffset(max(0, m.form.focus-body.Height()+1))
+	}
+	title = ansi.Truncate(title, body.Width(), "…")
+	return style.Width(m.paneWidth(p)).Render(m.styles.title.Render(title) + "\n" + body.View())
 }
 
 // viewStatus returns a line about syncing and errors.
@@ -83,13 +135,19 @@ func (m model) viewStatus() string {
 	switch {
 	case m.loadErr != nil:
 		style, text = m.styles.alert, m.loadErr.Error()
-	case m.syncing:
+	case m.doneErr != nil:
+		style, text = m.styles.alert, "couldn't mark the task: "+m.doneErr.Error()
+	case m.today.IsZero():
+		text = "loading…"
+	case !m.files.linked:
+		text = planner.ErrNotLinked.Error()
+	case m.syncing, errors.Is(m.syncErr, planner.ErrFileChanged): // which is retried soon
 		text = "syncing…"
-	case errors.Is(m.syncErr, planner.ErrNotLinked), errors.Is(m.syncErr, planner.ErrNotLoggedIn):
+	case errors.Is(m.syncErr, planner.ErrNotLoggedIn):
 		text = m.syncErr.Error()
 	case m.syncErr != nil:
 		style, text = m.styles.alert, "couldn't sync: "+m.syncErr.Error()
-	default:
+	case !m.lastSync.IsZero():
 		text = "synced at " + m.lastSync.Format("15:04")
 	}
 	if m.conflicts > 0 {
@@ -111,31 +169,54 @@ func (m model) paneWidth(p pane) int {
 	return m.width - m.width/2
 }
 
-// layout fits everything to the size of the terminal.
+// layout enables the keys that can be used, and fits everything to the size of the
+// terminal. It's needed when either could change.
 func (m *model) layout() {
+	m.keys.Edit.SetEnabled(m.focus == paneTasks && len(m.tasks) > 0)
+	m.keys.Done.SetEnabled(m.keys.Edit.Enabled())
+	m.keys.Undo.SetEnabled(len(m.done) > 0)
+	m.keys.Sync.SetEnabled(m.canSync())
 	m.help.SetWidth(m.width)
 	// Below the panes are the status and help, and above their content a title.
-	height := m.height - lipgloss.Height(m.help.View(m.keys)) - 2 - m.styles.pane.GetVerticalFrameSize()
+	height := m.height - lipgloss.Height(m.viewHelp()) - 2 - m.styles.pane.GetVerticalFrameSize()
 	for i := range m.panes {
 		m.panes[i].SetWidth(max(0, m.paneWidth(pane(i))-m.styles.pane.GetHorizontalFrameSize()))
 		m.panes[i].SetHeight(max(0, height))
+	}
+	if m.form != nil {
+		for i := range m.form.inputs {
+			// The cursor can be after the text, and a width of 0 has no limit.
+			m.form.inputs[i].SetWidth(max(1, m.panes[paneTasks].Width()-formLabelWidth-1))
+			m.form.inputs[i].SetStyles(m.styles.input)
+		}
 	}
 	m.renderPanes()
 }
 
 // renderPanes updates the content of the panes. It's only needed when that, their
-// size or the styles change.
+// size, the selection or the styles change.
 func (m *model) renderPanes() {
-	m.panes[paneTasks].SetContent(m.renderTasks(m.panes[paneTasks].Width()))
+	if m.today.IsZero() {
+		return // nothing is loaded yet
+	}
+	tasks := &m.panes[paneTasks]
+	tasks.SetContent(m.renderTasks(tasks.Width()))
 	m.panes[paneEvents].SetContent(m.renderEvents(m.panes[paneEvents].Width()))
+
+	if len(m.tasks) > 0 { // scroll to the selected one
+		first, end := m.taskLines[m.selected], m.taskLines[m.selected+1]
+		tasks.SetYOffset(min(first, max(tasks.YOffset(), end-tasks.Height())))
+	}
 }
 
-func (m model) renderTasks(width int) string {
+// renderTasks also sets taskLines.
+func (m *model) renderTasks(width int) string {
+	m.taskLines = []int{0}
 	if len(m.tasks) == 0 {
 		return m.styles.muted.Render("Nothing to do")
 	}
 	var rows []string
-	for _, t := range m.tasks {
+	for i, t := range m.tasks {
 		label := " "
 		if t.Priority != todotxt.NoPriority {
 			label = string(rune(t.Priority))
@@ -144,9 +225,15 @@ func (m model) renderTasks(width int) string {
 		if due, ok := planner.Due(t); ok && due.Before(m.today) {
 			style = m.styles.alert
 		}
+		marker := "  "
+		if i == m.selected && m.focus == paneTasks {
+			marker, style = "› ", style.Bold(true)
+		}
 		// The label has the priority, and the creation date is just noise.
 		t.Priority, t.CreatedOn = todotxt.NoPriority, time.Time{}
-		rows = append(rows, m.renderRow(label, planner.TaskText(t), style, width))
+		row := m.renderRow(marker+label, planner.TaskText(t), style, width)
+		rows = append(rows, row)
+		m.taskLines = append(m.taskLines, m.taskLines[i]+lipgloss.Height(row))
 	}
 	return strings.Join(rows, "\n")
 }

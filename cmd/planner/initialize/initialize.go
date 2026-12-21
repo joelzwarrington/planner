@@ -25,7 +25,7 @@ func NewCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := log.FromContext(cmd.Context())
 			for _, name := range files {
-				err := planner.Create(name)
+				err := planner.InitFile(name)
 				switch {
 				case errors.Is(err, fs.ErrExist):
 					logger.Info("already exists, skipping", "file", name)

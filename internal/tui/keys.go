@@ -8,6 +8,10 @@ import (
 // keyMap has the keys of the focused pane, and those that always work.
 type keyMap struct {
 	viewport.KeyMap
+	Add    key.Binding
+	Edit   key.Binding
+	Done   key.Binding
+	Undo   key.Binding
 	Switch key.Binding
 	Sync   key.Binding
 	Help   key.Binding
@@ -17,6 +21,10 @@ type keyMap struct {
 func newKeyMap() keyMap {
 	return keyMap{
 		KeyMap: viewport.DefaultKeyMap(),
+		Add:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add task")),
+		Edit:   key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit task")),
+		Done:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "mark as done")),
+		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo done")),
 		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane")),
 		Sync:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "sync now")),
 		Help:   key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
@@ -25,12 +33,55 @@ func newKeyMap() keyMap {
 }
 
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Switch, k.Sync, k.Help, k.Quit}
+	return []key.Binding{k.Add, k.Edit, k.Done, k.Undo, k.Switch, k.Sync, k.Help, k.Quit}
 }
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Up, k.Down, k.PageUp, k.PageDown},
+		{k.Add, k.Edit, k.Done, k.Undo},
 		{k.Switch, k.Sync, k.Help, k.Quit},
 	}
 }
+
+// formKeyMap has the keys that work in a form, where others are for typing.
+type formKeyMap struct {
+	Save     key.Binding
+	Cancel   key.Binding
+	Next     key.Binding
+	Previous key.Binding
+	Quit     key.Binding
+}
+
+func newFormKeyMap() formKeyMap {
+	return formKeyMap{
+		Save:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "save")),
+		Cancel:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
+		Next:     key.NewBinding(key.WithKeys("tab", "down"), key.WithHelp("tab", "next field")),
+		Previous: key.NewBinding(key.WithKeys("shift+tab", "up")),
+		Quit:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+	}
+}
+
+func (k formKeyMap) ShortHelp() []key.Binding {
+	return []key.Binding{k.Save, k.Cancel, k.Next, k.Quit}
+}
+
+func (k formKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
+
+// createKeyMap has the keys that work when asking to create the files.
+type createKeyMap struct {
+	Create key.Binding
+	Quit   key.Binding
+}
+
+func newCreateKeyMap() createKeyMap {
+	return createKeyMap{
+		Create: key.NewBinding(key.WithKeys("enter", "y"), key.WithHelp("enter", "create")),
+		Quit:   key.NewBinding(key.WithKeys("q", "n", "esc", "ctrl+c"), key.WithHelp("q", "quit")),
+	}
+}
+
+func (k createKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Create, k.Quit} }
+
+func (k createKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }

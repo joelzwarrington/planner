@@ -20,9 +20,9 @@ import (
 var (
 	start = time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
 	today = time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
-	saved = fileStamps{tasks: fileStamp{1, 1}}
+	saved = fileStamps{tasks: fileStamp{1, 1}, linked: true}
 	// edited is saved after a change.
-	edited = fileStamps{tasks: fileStamp{2, 1}}
+	edited = fileStamps{tasks: fileStamp{2, 1}, linked: true}
 )
 
 // update sends messages to m. The commands it returns aren't run.
@@ -87,7 +87,7 @@ func TestSyncAfterChange(t *testing.T) {
 	if !m.loading || m.syncing {
 		t.Fatalf("loading %v, syncing %v after a change", m.loading, m.syncing)
 	}
-	again := fileStamps{tasks: fileStamp{3, 1}}
+	again := fileStamps{tasks: fileStamp{3, 1}, linked: true}
 	m = update(t, m,
 		loadedMsg{files: edited, today: today},
 		after(11*time.Second, again),
@@ -136,8 +136,8 @@ func TestSyncErrors(t *testing.T) {
 		t.Error("didn't retry")
 	}
 
-	m = update(t, idle(t), press("r"), syncedMsg{err: planner.ErrNotLinked})
-	if s := screen(m); !strings.Contains(s, "planner sync link") || strings.Contains(s, "couldn't") {
+	m = update(t, idle(t), press("r"), syncedMsg{err: planner.ErrNotLoggedIn})
+	if s := screen(m); !strings.Contains(s, "planner sync login") || strings.Contains(s, "couldn't") {
 		t.Errorf("got:\n%s", s)
 	}
 }
@@ -237,8 +237,8 @@ func TestFits(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if msg := load().(loadedMsg); msg.tasksErr == nil || msg.eventsErr == nil {
-		t.Errorf("missing files: got errors %v, %v", msg.tasksErr, msg.eventsErr)
+	if msg := load().(loadedMsg); len(msg.missing) != 2 {
+		t.Errorf("got missing files %v, want both", msg.missing)
 	}
 	date := planner.Today()
 	for name, content := range map[string]string{

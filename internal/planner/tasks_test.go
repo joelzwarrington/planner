@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -64,5 +65,32 @@ func TestTaskWords(t *testing.T) {
 		if got := TaskWords(todotxt.ParseTask(text)); got != want {
 			t.Errorf("%q: got %q, want %q", text, got, want)
 		}
+	}
+}
+
+func TestUpdateTask(t *testing.T) {
+	t.Chdir(t.TempDir())
+	rename := func(t *todotxt.Task) error { return RewriteTask(t, "New", "", "") }
+	for _, test := range []struct {
+		name, seen, file, want string
+		err                    error
+	}{
+		{"same", "Old id:1", "Other\nOld id:1\n", "Other\nNew id:1\n", nil},
+		{"given an ID since", "Old  text", "Other id:2\nOld text id:1\n", "Other id:2\nNew id:1\n", nil},
+		{"changed", "Old id:1", "Changed id:1\n", "Changed id:1\n", ErrTaskChanged},
+		{"removed", "Old id:1", "Old id:2\n", "Old id:2\n", ErrTaskGone},
+		{"changed without an ID", "Old", "Changed\n", "Changed\n", ErrTaskGone},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			writeFile(t, TasksFile, test.file)
+			got, err := UpdateTask(todotxt.ParseTask(test.seen), rename)
+			if !errors.Is(err, test.err) {
+				t.Errorf("got error %v, want %v", err, test.err)
+			}
+			if err == ErrTaskChanged && got.Description != "Changed" {
+				t.Errorf("got task %q, want the current one", got.Raw())
+			}
+			checkFile(t, TasksFile, test.want)
+		})
 	}
 }

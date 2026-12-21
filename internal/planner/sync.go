@@ -154,6 +154,8 @@ func (k kind[T]) replace(old []byte, lines []T) ([]byte, error) {
 	if err := k.write(&b, lines); err != nil {
 		return nil, err
 	}
+	filesMu.Lock()
+	defer filesMu.Unlock()
 	now, err := os.ReadFile(k.file)
 	if err != nil {
 		return nil, err

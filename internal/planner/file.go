@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"time"
 
 	"joelw.dev/planner/calendartxt"
@@ -19,9 +21,40 @@ const (
 	EventsFile = "calendar.txt"
 )
 
-// Create creates an empty file. If name already exists, it's left unchanged
+// filesMu is held to change a file based on what it had, so that adding or editing
+// a task can't undo what a sync in the same process is saving.
+var filesMu sync.Mutex
+
+// MissingFiles returns which of TasksFile and EventsFile don't exist.
+func MissingFiles() []string {
+	var missing []string
+	for _, name := range []string{TasksFile, EventsFile} {
+		// A link to a missing file exists, and can't be created.
+		if _, err := os.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// InitFile creates TasksFile or EventsFile, without any items. If it already
+// exists, it's left unchanged and the error matches [fs.ErrExist].
+//
+// If the directory is linked to a space, the next sync gets the items from there.
+func InitFile(name string) error {
+	linkMu.Lock()
+	defer linkMu.Unlock()
+	if slices.Contains(MissingFiles(), name) {
+		if err := forgetSynced(name); err != nil {
+			return err
+		}
+	}
+	return create(name)
+}
+
+// create creates an empty file. If name already exists, it's left unchanged
 // and the error matches [fs.ErrExist].
-func Create(name string) error {
+func create(name string) error {
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
@@ -76,7 +109,7 @@ func save[T any](name string, items []T, write func(io.Writer, []T) error) error
 // writes. If there is an error, an existing file is left unchanged and a new one
 // isn't created.
 func WriteFile(name string, write func(io.Writer) error) error {
-	err := Create(name)
+	err := create(name)
 	if err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}

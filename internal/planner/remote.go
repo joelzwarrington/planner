@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"joelw.dev/planner/internal/api"
@@ -219,6 +220,9 @@ func openBrowser(link string) {
 // have a file of its own.
 var linkFile = filepath.Join(".planner", "plannerd.json")
 
+// linkMu is held while using linkFile, as a sync saves it at the end.
+var linkMu sync.Mutex
+
 // Link is the space that the current directory syncs with.
 type Link struct {
 	Server string       `json:"server"`
@@ -235,6 +239,31 @@ func LoadLink() (*Link, error) {
 		return nil, ErrNotLinked
 	}
 	return &l, err
+}
+
+// Linked reports whether the current directory is linked to a space.
+func Linked() bool {
+	_, err := os.Stat(linkFile)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// forgetSynced makes the next sync of a file its first. Otherwise, the items that
+// it had would seem to have been deleted by the user.
+func forgetSynced(name string) error {
+	l, err := LoadLink()
+	if errors.Is(err, ErrNotLinked) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	switch name {
+	case TasksFile:
+		l.Tasks = syncer.State{}
+	case EventsFile:
+		l.Events = syncer.State{}
+	}
+	return l.save()
 }
 
 // DefaultSpace is the name of the space that new accounts have.
@@ -310,6 +339,8 @@ type SyncedChange struct {
 // it's linked to. The link and changes are returned even if there is an error, if
 // it got that far. A dry run only finds the changes.
 func Sync(ctx context.Context, dryRun bool) (*Link, []SyncedChange, error) {
+	linkMu.Lock()
+	defer linkMu.Unlock()
 	link, err := LoadLink()
 	if err != nil {
 		return nil, nil, err

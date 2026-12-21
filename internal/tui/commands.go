@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"slices"
 	"time"
@@ -16,8 +18,12 @@ import (
 // eventDays is how many days of events to show.
 const eventDays = 30
 
-// fileStamps tell whether the files changed.
-type fileStamps struct{ tasks, events fileStamp }
+// fileStamps tell whether the files changed, and whether the directory is linked
+// to a space. They don't have when the link was saved, as every sync does that.
+type fileStamps struct {
+	tasks, events fileStamp
+	linked        bool
+}
 
 // fileStamp is zero if the file can't be read.
 type fileStamp struct {
@@ -26,7 +32,7 @@ type fileStamp struct {
 }
 
 func stampFiles() fileStamps {
-	return fileStamps{stampFile(planner.TasksFile), stampFile(planner.EventsFile)}
+	return fileStamps{stampFile(planner.TasksFile), stampFile(planner.EventsFile), planner.Linked()}
 }
 
 func stampFile(name string) fileStamp {
@@ -53,6 +59,10 @@ type loadedMsg struct {
 	files fileStamps
 	today time.Time
 
+	// If any files are missing, nothing else is loaded.
+	missing []string
+	dir     string // that they're missing from
+
 	tasks     []todotxt.Task // those to show, in order
 	tasksErr  error
 	events    []calendartxt.Occurrence
@@ -65,6 +75,11 @@ func load() tea.Msg {
 	// first.
 	msg := loadedMsg{files: stampFiles(), today: planner.Today()}
 
+	if msg.missing = planner.MissingFiles(); len(msg.missing) > 0 {
+		msg.dir, _ = os.Getwd() // it's only to show
+		return msg
+	}
+
 	msg.tasks, msg.tasksErr = planner.LoadTasks()
 	msg.tasks = slices.DeleteFunc(msg.tasks, func(t todotxt.Task) bool { return t.Done })
 	slices.SortStableFunc(msg.tasks, planner.CompareTasks)
@@ -73,6 +88,42 @@ func load() tea.Msg {
 	events, msg.eventsErr = planner.LoadEvents()
 	msg.events = planner.Occurrences(events, msg.today, msg.today.AddDate(0, 0, eventDays-1))
 	return msg
+}
+
+type createdMsg struct{ err error }
+
+// createFiles returns a command that creates the named files.
+func createFiles(names []string) tea.Cmd {
+	return func() tea.Msg {
+		for _, name := range names {
+			if err := planner.InitFile(name); err != nil && !errors.Is(err, fs.ErrExist) {
+				return createdMsg{err}
+			}
+		}
+		return createdMsg{}
+	}
+}
+
+type doneMsg struct {
+	task todotxt.Task // as saved
+	done bool
+	err  error
+}
+
+// setDone returns a command that marks a task as done, or as not done. It doesn't
+// matter if the task has changed since the user saw it.
+func setDone(seen todotxt.Task, done bool) tea.Cmd {
+	return func() tea.Msg {
+		update := func(t *todotxt.Task) error {
+			planner.SetDone(t, done, planner.Today())
+			return nil
+		}
+		t, err := planner.UpdateTask(seen, update)
+		if errors.Is(err, planner.ErrTaskChanged) {
+			t, err = planner.UpdateTask(t, update)
+		}
+		return doneMsg{t, done, err}
+	}
 }
 
 type syncedMsg struct {

@@ -3,6 +3,7 @@ package planner
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -119,5 +120,31 @@ func TestTaskText(t *testing.T) {
 	}
 	if task.Tags["id"] != "abc" {
 		t.Error("changed the task")
+	}
+}
+
+// Creating a file that was synced before must not delete its items elsewhere.
+func TestInitFileForgetsSynced(t *testing.T) {
+	t.Chdir(t.TempDir())
+	state := syncer.State{Cursor: "a", Items: map[string]syncer.Item{"1": {ID: "1", Revision: "r1", Text: "One id:1"}}}
+	if err := (&Link{Server: "s", Tasks: state, Events: state}).save(); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, EventsFile, "")
+	if err := InitFile(TasksFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := InitFile(EventsFile); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("got error %v for an existing file", err)
+	}
+	l, err := LoadLink()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Tasks.Cursor != "" || len(l.Tasks.Items) != 0 {
+		t.Errorf("kept the state of the new file: %v", l.Tasks)
+	}
+	if l.Events.Cursor != "a" || l.Server != "s" {
+		t.Errorf("lost the rest of the link: %v", l)
 	}
 }
