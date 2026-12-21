@@ -10,7 +10,6 @@ import (
 
 	"joelw.dev/planner/cmd/planner/events"
 	"joelw.dev/planner/cmd/planner/initialize"
-	"joelw.dev/planner/cmd/planner/serve"
 	"joelw.dev/planner/cmd/planner/tasks"
 )
 
@@ -46,7 +45,6 @@ func newCommand() *cobra.Command {
 		initialize.NewCommand(),
 		tasks.NewCommand(),
 		events.NewCommand(),
-		serve.NewCommand(),
 	} {
 		sub.GroupID = group.ID
 		cmd.AddCommand(sub)
