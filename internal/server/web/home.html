@@ -1,0 +1,32 @@
+{{define "main"}}
+<main class="home">
+  <section class="hero">
+    <h1>Your tasks and calendar, in plain text.</h1>
+    <p>planner keeps tasks in <code>todo.txt</code> and events in <code>calendar.txt</code>. Edit them in the terminal, in any text editor, or here, and sync them between your computers.</p>
+    <div class="actions">
+      <a class="button" href="/signin#signup">Sign up</a>
+      <a class="button secondary" href="/signin">Sign in</a>
+    </div>
+  </section>
+
+  <pre class="sample" aria-label="An example todo.txt"><span>todo.txt</span>
+(A) Book flights for the trip +Travel @computer due:2027-01-08
+(B) Call the dentist to reschedule @phone due:2027-01-07
+Water the plants @home
+x 2027-01-06 Set up planner +Planner</pre>
+
+  <ul class="features">
+    <li><h2>Files you own</h2><p>Plain text that any editor can read, and that outlives every app.</p></li>
+    <li><h2>Made for the terminal</h2><p>Run <code>planner</code> to see what's due, and to add, edit and complete things.</p></li>
+    <li><h2>Synced with passkeys</h2><p>No passwords. Approve each computer from your browser, then sync.</p></li>
+    <li><h2>Open source</h2><p>Use this server, or run your own <code>plannerd</code>.</p></li>
+  </ul>
+
+  <section class="install">
+    <h2>Get started</h2>
+    <pre><code>go install joelw.dev/planner/cmd/planner@latest
+planner init
+planner sync login {{.Data}}</code></pre>
+  </section>
+</main>
+{{end}}

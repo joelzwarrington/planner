@@ -22,9 +22,14 @@
         <a href="/settings">Settings</a>
         <form method="post" action="/signout"><button class="link">Sign out</button></form>
       </nav>
+      {{- else}}
+      <nav>
+        <a href="/signin">Sign in</a>
+      </nav>
       {{- end}}
     </div>
   </header>
+  {{- block "main" .}}
   <main class="layout">
     {{- block "side" .}}{{end}}
     <div class="content">
@@ -36,5 +41,6 @@
       {{block "content" .}}{{end}}
     </div>
   </main>
+  {{- end}}
 </body>
 </html>

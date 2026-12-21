@@ -87,6 +87,9 @@ func TestSignUp(t *testing.T) {
 	b := newBrowser(t, url)
 	wantError(t, "wrong code", b.SignUp(t.Context(), "joel", "wrong"), "signup code")
 	wantError(t, "no name", b.SignUp(t.Context(), " ", "secret"), "name")
+	if res := get(t, b, "/"); res.Path != "/" || !strings.Contains(res.Body, "Sign up") {
+		t.Errorf("signed out home page: got %+v", res)
+	}
 	if err := b.SignUp(t.Context(), "<b>joel", "secret"); err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +356,7 @@ func TestRateLimit(t *testing.T) {
 func TestWebSecurity(t *testing.T) {
 	_, url := start(t, Config{})
 	b := newBrowser(t, url)
-	for _, path := range []string{"/signin", "/approve", "/recover", "/static/passkeys.js"} {
+	for _, path := range []string{"/", "/signin", "/approve", "/recover", "/static/passkeys.js"} {
 		if csp := get(t, b, path).Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") {
 			t.Errorf("%s has policy %q", path, csp)
 		}

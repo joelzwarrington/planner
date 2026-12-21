@@ -31,7 +31,7 @@ var pages = func() map[string]*template.Template {
 		},
 	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html"))
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
+	for _, name := range []string{"home", "signin", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -59,10 +59,7 @@ func (s *Server) handleWeb() {
 		files.ServeHTTP(w, r)
 	})
 
-	page("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
-		http.Redirect(w, r, "/spaces", http.StatusSeeOther)
-		return nil
-	})
+	page("GET /{$}", s.homePage)
 	page("GET /spaces", s.signedIn(s.spacesPage))
 	page("GET /spaces/{space}", s.inSpace(s.calendarPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
@@ -240,6 +237,19 @@ func safeNext(next string) string {
 		return (&url.URL{Path: u.Path}).String()
 	}
 	return home
+}
+
+// homePage introduces planner to people who aren't signed in.
+func (s *Server) homePage(w http.ResponseWriter, r *http.Request) error {
+	_, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	if err == nil {
+		http.Redirect(w, r, "/spaces", http.StatusSeeOther)
+		return nil
+	}
+	if !errors.Is(err, errNotFound) {
+		return err
+	}
+	return render(w, http.StatusOK, "home", page{Title: "Plain text tasks and events", Data: s.config.URL})
 }
 
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) error {
