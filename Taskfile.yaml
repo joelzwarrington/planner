@@ -1,0 +1,40 @@
+# https://taskfile.dev
+version: "3"
+
+tasks:
+  default:
+    desc: List tasks
+    silent: true
+    cmd: task --list
+
+  build:
+    desc: Build planner and plannerd into this directory
+    cmd: go build -o . ./cmd/...
+
+  install:
+    desc: Install planner and plannerd
+    cmd: go install ./cmd/...
+
+  test:
+    desc: Run tests, e.g. task test -- -run TestName ./ics
+    cmd: go test -race {{.CLI_ARGS | default "./..."}}
+
+  fmt:
+    desc: Format code
+    cmd: gofmt -w .
+
+  vet:
+    desc: Report suspicious code
+    cmd: go vet ./...
+
+  tidy:
+    desc: Tidy go.mod and go.sum
+    cmd: go mod tidy
+
+  check:
+    desc: Check formatting, go.mod, vet and tests without changing files
+    cmds:
+      - cmd: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - cmd: go mod tidy -diff
+      - task: vet
+      - task: test
