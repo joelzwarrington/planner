@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -310,6 +311,13 @@ func newEventForm(editing *calendartxt.Event) *eventForm {
 		f.input = planner.InputOf(*editing)
 		f.repeat, f.start = f.input.Every, f.input.Start
 	}
+	return f
+}
+
+// on starts a new event on a date, as an all-day event until the user adds a time.
+func (f *eventForm) on(date time.Time) *eventForm {
+	f.input.Start = planner.FormatDate(date)
+	f.start = f.input.Start
 	return f
 }
 

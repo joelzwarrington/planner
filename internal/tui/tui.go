@@ -1,6 +1,7 @@
-// Package tui is planner's interactive terminal interface. It shows the tasks and
-// upcoming events in the current directory, lets the
-// user add and edit both and complete tasks, and keeps them synced.
+// Package tui is planner's interactive terminal interface. Like the website, it
+// shows a calendar of the events and due tasks in the current directory, the open
+// tasks and the upcoming events. It lets the user add and edit both and complete
+// tasks, and keeps them synced.
 package tui
 
 import (
@@ -39,8 +40,10 @@ func Run(ctx context.Context) error {
 
 type pane int
 
+// The panes are views that are shown one at a time, in this order.
 const (
-	paneTasks pane = iota
+	paneCalendar pane = iota
+	paneTasks
 	paneEvents
 	paneCount
 )
@@ -58,6 +61,8 @@ type model struct {
 	today    time.Time                // the date they were last loaded on
 	loading  bool
 	loadErr  error
+
+	day time.Time // selected in the calendar, as midnight UTC like today
 
 	missing   []string // files to ask about creating
 	dir       string   // that they're missing from
@@ -143,6 +148,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// nothing to do. Assuming so could miss a change by the user.
 			m.nextSync = m.now.Add(syncDelay)
 		}
+		if m.day.IsZero() || m.day.Equal(m.today) {
+			m.day = msg.today // stay on today if it was selected
+		}
 		m.files, m.today = msg.files, msg.today
 		m.missing, m.dir = msg.missing, msg.dir
 		if len(m.missing) > 0 {
@@ -221,8 +229,15 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.focus = (m.focus + 1) % paneCount
 		m.layout()
 		return m, nil
+	case key.Matches(msg, m.keys.Back):
+		m.focus = (m.focus + paneCount - 1) % paneCount
+		m.layout()
+		return m, nil
 	case key.Matches(msg, m.keys.Add):
-		if m.focus == paneEvents {
+		switch m.focus {
+		case paneCalendar:
+			return m, m.openForm(paneCalendar, newEventForm(nil).on(m.day))
+		case paneEvents:
 			return m, m.openForm(paneEvents, newEventForm(nil))
 		}
 		return m, m.openForm(paneTasks, newTaskForm(nil))
@@ -254,8 +269,46 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.layout()
 		return m, nil
 	}
-	m.moveSelection(msg)
+	if m.focus == paneCalendar {
+		m.moveDay(msg)
+	} else {
+		m.moveSelection(msg)
+	}
 	return m, nil
+}
+
+// moveDay selects another day in the calendar if the key is for that.
+func (m *model) moveDay(msg tea.KeyPressMsg) {
+	day := m.day
+	switch {
+	case key.Matches(msg, m.keys.Left):
+		day = day.AddDate(0, 0, -1)
+	case key.Matches(msg, m.keys.Right):
+		day = day.AddDate(0, 0, 1)
+	case key.Matches(msg, m.keys.Up):
+		day = day.AddDate(0, 0, -7)
+	case key.Matches(msg, m.keys.Down):
+		day = day.AddDate(0, 0, 7)
+	case key.Matches(msg, m.keys.PageUp):
+		day = addMonths(day, -1)
+	case key.Matches(msg, m.keys.PageDown):
+		day = addMonths(day, 1)
+	case key.Matches(msg, m.keys.Today):
+		day = m.today
+	default:
+		return
+	}
+	m.day = day
+	m.renderPanes()
+}
+
+// addMonths returns the same day of another month, or the last day of that month
+// if it's shorter.
+func addMonths(date time.Time, n int) time.Time {
+	y, m, d := date.Date()
+	first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, date.Location())
+	last := first.AddDate(0, 1, -1).Day()
+	return first.AddDate(0, 0, min(d, last)-1)
 }
 
 func (m model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
@@ -323,7 +376,7 @@ func (m *model) setEvents(calendar []calendartxt.Event, events []calendartxt.Occ
 			found = i
 		}
 	}
-	if saved && found < 0 {
+	if saved && found < 0 && m.focus == paneEvents {
 		m.notice = fmt.Sprintf("saved, but it isn't in the next %d days: %s", eventDays, planner.EventSummary(calendar[index]))
 	}
 	if found < 0 {

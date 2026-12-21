@@ -35,7 +35,7 @@ func update(t *testing.T, m model, msgs ...tea.Msg) model {
 	return m
 }
 
-// idle returns a model that has loaded and synced.
+// idle returns a model that has loaded and synced, with the tasks focused.
 func idle(t *testing.T) model {
 	t.Helper()
 	return update(t, newModel(t.Context(), start),
@@ -43,6 +43,7 @@ func idle(t *testing.T) model {
 		loadedMsg{files: saved, today: today},
 		syncedMsg{},
 		loadedMsg{files: saved, today: today},
+		press("tab"),
 	)
 }
 
@@ -161,7 +162,7 @@ func TestInvalidFile(t *testing.T) {
 		withEvents(t, loadedMsg{files: saved, today: today, tasks: []todotxt.Task{todotxt.ParseTask("Old task")}}, "2026-12-25 Christmas\n"),
 		loadedMsg{files: edited, today: today, tasks: []todotxt.Task{todotxt.ParseTask("New task")}, eventsErr: errors.New("line 2 is invalid")},
 	)
-	s := screen(m)
+	s := screen(m) + screen(update(t, m, press("tab")))
 	for _, want := range []string{"New task", "Christmas", "line 2 is invalid"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q isn't shown:\n%s", want, s)
@@ -186,36 +187,87 @@ func TestView(t *testing.T) {
 		files: saved,
 		today: today,
 		tasks: []todotxt.Task{
-			todotxt.ParseTask("(A) 2026-12-01 Call Mom due:2026-12-20 id:abc"),
+			todotxt.ParseTask("(A) 2026-12-01 Call Mom +Family due:2026-12-20 id:abc"),
 			todotxt.ParseTask("Clear \x1b[2J" + long),
+			todotxt.ParseTask("Wrap gifts due:2026-12-24"),
 		},
 	}, `2026-12-19..2026-12-23 Conference
 2026-12-20 22:00..2026-12-21 13:00 Night shift
 2026-12-22 10:30-11:00 Team sync loc:"Room 1"
+2026-12-23 09:00 Dentist status:cancelled
 `)
-	m := update(t, idle(t), msg)
-	s := screen(m)
-	for _, want := range []string{
-		"Tasks (2)", "A  Call Mom due:2026-12-20 ", "end",
-		"Today, Mon Dec 21", "to Wed Dec 23  Conference", "to 13:00       Night shift",
-		"Tomorrow, Tue Dec 22", "10:30-11:00    Team sync (Room 1)", "synced at 12:00",
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("%q isn't shown:\n%s", want, s)
-		}
+	m := update(t, idle(t), tea.WindowSizeMsg{Width: 100, Height: 30}, msg)
+	views := map[string][]string{
+		"tasks": {
+			"Calendar  Tasks  Events", "3 open · 1 overdue",
+			"Priority A · 1", "› Call Mom +Family", "Late · Dec 20",
+			"No priority · 2", "Clear", "end", "Wrap gifts", "Thu, Dec 24", "synced at 12:00",
+		},
+		"events": {
+			"Next 30 days", "Today · Mon, Dec 21", "› Until Dec 23        Conference", "Until Dec 21 13:00  Night shift",
+			"Tomorrow · Tue, Dec 22", "10:30–11:00  Team sync Room 1", "09:00  Dentist", "Dentist cancelled",
+		},
+		"calendar": {
+			"December 2026", "Mon", "Sun", " 21 ", "□ Call Mom", "22:00 Night", "until 13:00", "10:30 Team", "□ Wrap gifts",
+		},
 	}
-	if strings.Contains(m.View().Content, "\x1b[2J") || strings.Contains(s, "id:abc") {
-		t.Errorf("shows what it shouldn't:\n%s", s)
+	for _, view := range []string{"tasks", "events", "calendar"} {
+		s := screen(m)
+		for _, want := range views[view] {
+			if !strings.Contains(s, want) {
+				t.Errorf("%s: %q isn't shown:\n%s", view, want, s)
+			}
+		}
+		if strings.Contains(m.View().Content, "\x1b[2J") || strings.Contains(s, "id:abc") || strings.Contains(s, "due:") {
+			t.Errorf("%s: shows what it shouldn't:\n%s", view, s)
+		}
+		m = update(t, m, press("tab"))
 	}
 
-	// Narrow terminals only have room for one pane.
-	m = update(t, m, tea.WindowSizeMsg{Width: 60, Height: 20})
-	if s := screen(m); !strings.Contains(s, "Call Mom") || strings.Contains(s, "Team sync") {
-		t.Errorf("got:\n%s", s)
+	// Narrow terminals have a list of the days in the month.
+	m = update(t, m, press("tab"), press("tab"), tea.WindowSizeMsg{Width: 40, Height: 30})
+	s := screen(m)
+	for _, want := range []string{" Today · Mon, Dec 21 ", "Tue, Dec 22", "10:30–11:00  Team sync", "□  Wrap gifts"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("narrow: %q isn't shown:\n%s", want, s)
+		}
 	}
-	m = update(t, m, press("tab"))
-	if s := screen(m); strings.Contains(s, "Call Mom") || !strings.Contains(s, "Team sync") {
-		t.Errorf("after switching pane:\n%s", s)
+	if strings.Contains(s, "Nov") || strings.Contains(s, "Dec 1 ") {
+		t.Errorf("narrow: shows days without anything on them:\n%s", s)
+	}
+}
+
+func TestCalendarKeys(t *testing.T) {
+	m := update(t, idle(t), press("tab"), press("tab")) // to the calendar
+	for _, step := range []struct {
+		keys []string
+		want string // the selected day
+	}{
+		{[]string{"l"}, "2026-12-22"},
+		{[]string{"j", "j"}, "2027-01-05"},
+		{[]string{"h", "k"}, "2026-12-28"},
+		{[]string{"t"}, "2026-12-21"},
+		{[]string{"b"}, "2026-11-21"},
+		{[]string{"f", "f", "f"}, "2027-02-21"},
+	} {
+		for _, k := range step.keys {
+			m = update(t, m, press(k))
+		}
+		if got := planner.FormatDate(m.day); got != step.want {
+			t.Errorf("after %v, selected %s, want %s", step.keys, got, step.want)
+		}
+	}
+	if s := screen(m); !strings.Contains(s, "February 2027") {
+		t.Errorf("doesn't show the month of the selected day:\n%s", s)
+	}
+	if got := planner.FormatDate(addMonths(time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC), 1)); got != "2027-02-28" {
+		t.Errorf("a month after Jan 31 is %s", got)
+	}
+
+	// New events start on the selected day.
+	m = update(t, m, press("a"))
+	if m.form == nil || m.form.pane != paneCalendar || m.form.item.(*eventForm).input.Start != "2027-02-21" {
+		t.Errorf("got form %+v", m.form)
 	}
 }
 

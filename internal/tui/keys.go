@@ -5,14 +5,17 @@ import (
 	"charm.land/bubbles/v2/viewport"
 )
 
-// keyMap has the keys of the focused pane, and those that always work.
+// keyMap has the keys of the focused pane, and those that always work. In the
+// calendar, the viewport's keys move between days, weeks and months.
 type keyMap struct {
 	viewport.KeyMap
+	Today  key.Binding // in the calendar
 	Add    key.Binding
 	Edit   key.Binding
 	Done   key.Binding
 	Undo   key.Binding
 	Switch key.Binding
+	Back   key.Binding // to the pane before
 	Sync   key.Binding
 	Help   key.Binding
 	Quit   key.Binding
@@ -21,11 +24,13 @@ type keyMap struct {
 func newKeyMap() keyMap {
 	return keyMap{
 		KeyMap: viewport.DefaultKeyMap(),
+		Today:  key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "today")),
 		Add:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add task")),
 		Edit:   key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit task")),
 		Done:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "mark as done")),
 		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo done")),
-		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "switch pane")),
+		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next view")),
+		Back:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous view")),
 		Sync:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "sync now")),
 		Help:   key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Quit:   key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
@@ -38,9 +43,9 @@ func (k keyMap) ShortHelp() []key.Binding {
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
-		{k.Up, k.Down, k.PageUp, k.PageDown},
+		{k.Left, k.Right, k.Up, k.Down, k.PageUp, k.PageDown, k.Today},
 		{k.Add, k.Edit, k.Done, k.Undo},
-		{k.Switch, k.Sync, k.Help, k.Quit},
+		{k.Switch, k.Back, k.Sync, k.Help, k.Quit},
 	}
 }
 

@@ -113,7 +113,7 @@ func TestCreateFiles(t *testing.T) {
 		t.Errorf("%v are still missing", missing)
 	}
 	m = update(t, m, load())
-	if s := screen(m); !strings.Contains(s, "Tasks (0)") {
+	if s := screen(m); !strings.Contains(s, "December 2026") {
 		t.Errorf("still asks:\n%s", s)
 	}
 
@@ -253,7 +253,7 @@ func TestAddEvent(t *testing.T) {
 	if got, want := read(t, planner.EventsFile), next+" 14:00-14:15 Standup +Launch loc:\"Room 1\" every:2days\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if s := screen(update(t, m, load())); !strings.Contains(s, "› 14:00-14:15  Standup") {
+	if s := screen(update(t, m, load())); !strings.Contains(s, "› 14:00–14:15  Standup") {
 		t.Errorf("the new event isn't selected:\n%s", s)
 	}
 }
@@ -413,7 +413,7 @@ func TestDone(t *testing.T) {
 	if err := os.WriteFile(planner.TasksFile, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m = run(t, update(t, m, press("tab")), press("x"))
+	m = run(t, update(t, m, press("tab"), press("tab")), press("x"))
 	if s := screen(m); !strings.Contains(s, "couldn't mark the task") {
 		t.Errorf("the error isn't shown:\n%s", s)
 	}

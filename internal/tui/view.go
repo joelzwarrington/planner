@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
@@ -18,16 +19,15 @@ import (
 	"joelw.dev/planner/todotxt"
 )
 
-// minSplitWidth is the narrowest that the terminal can be to show both panes.
-const minSplitWidth = 80
-
 type styles struct {
 	pane, focusedPane lipgloss.Style
-	title             lipgloss.Style // of a pane
+	title             lipgloss.Style // of a pane, which is the tab of its view
 	day               lipgloss.Style // above a day's events
 	label             lipgloss.Style // to the left of an item
 	muted             lipgloss.Style
 	alert             lipgloss.Style // for errors and overdue tasks
+	today             lipgloss.Style // the number of today in the calendar
+	selectedDay       lipgloss.Style // the number of the selected day
 	form              *huh.Styles
 }
 
@@ -46,6 +46,8 @@ func newStyles(isDark bool) styles {
 		label:       lipgloss.NewStyle().Foreground(accent),
 		muted:       lipgloss.NewStyle().Foreground(muted),
 		alert:       lipgloss.NewStyle().Foreground(alert),
+		today:       lipgloss.NewStyle().Bold(true).Reverse(true),
+		selectedDay: lipgloss.NewStyle().Bold(true).Foreground(lightDark(lipgloss.Color("#FFFFFF"), lipgloss.Color("#000000"))).Background(accent),
 		form:        newFormStyles(accent, muted),
 	}
 }
@@ -76,13 +78,7 @@ func (m model) View() tea.View {
 		v.SetContent(lipgloss.JoinVertical(lipgloss.Left, m.viewCreate(), "", m.viewHelp()))
 		return v
 	}
-	var panes string
-	if m.split() {
-		panes = lipgloss.JoinHorizontal(lipgloss.Top, m.viewPane(paneTasks), m.viewPane(paneEvents))
-	} else {
-		panes = m.viewPane(m.focus)
-	}
-	v.SetContent(lipgloss.JoinVertical(lipgloss.Left, panes, m.viewStatus(), m.viewHelp()))
+	v.SetContent(lipgloss.JoinVertical(lipgloss.Left, m.viewPane(m.focus), m.viewStatus(), m.viewHelp()))
 	return v
 }
 
@@ -122,23 +118,61 @@ func (m model) viewCreate() string {
 	return m.styles.focusedPane.Width(m.width).Render(m.styles.title.Render(title) + "\n" + body.View())
 }
 
+// viewPane returns the focused pane, with the tabs to switch to the others above
+// it, as on the website.
 func (m model) viewPane(p pane) string {
-	style := m.styles.pane
-	if p == m.focus {
-		style = m.styles.focusedPane
-	}
-	title := fmt.Sprintf("Tasks (%d)", len(m.tasks))
-	if p == paneEvents {
-		title = fmt.Sprintf("Next %d days", eventDays)
-	}
 	body := m.panes[p]
+	var title string
 	if m.form != nil && p == m.form.pane {
-		title = m.form.item.title()
+		title = m.styles.title.Render(ansi.Truncate(m.form.item.title(), body.Width(), "…"))
 		body.SetContent(m.form.view())
 		body.SetYOffset(0)
+	} else {
+		title = m.viewTabs(body.Width())
 	}
-	title = ansi.Truncate(title, body.Width(), "…")
-	return style.Width(m.paneWidth(p)).Render(m.styles.title.Render(title) + "\n" + body.View())
+	return m.styles.focusedPane.Width(m.width).Render(title + "\n" + body.View())
+}
+
+// viewTabs returns the names of the panes, and a summary of the focused one to
+// the right of them.
+func (m model) viewTabs(width int) string {
+	names := [paneCount]string{"Calendar", "Tasks", "Events"}
+	tabs := make([]string, paneCount)
+	for i, name := range names {
+		style := m.styles.muted
+		if pane(i) == m.focus {
+			style = m.styles.title.Underline(true)
+		}
+		tabs[i] = style.Render(name)
+	}
+	left := strings.Join(tabs, "  ")
+	right := m.styles.muted.Render(clean(m.summary()))
+	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
+	if gap < 2 {
+		return ansi.Truncate(left, width, "…")
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
+// summary describes what the focused pane shows.
+func (m model) summary() string {
+	switch m.focus {
+	case paneCalendar:
+		return m.day.Format("January 2006")
+	case paneEvents:
+		return fmt.Sprintf("Next %d days", eventDays)
+	}
+	late := 0
+	for _, t := range m.tasks {
+		if due, ok := planner.Due(t); ok && due.Before(m.today) {
+			late++
+		}
+	}
+	text := fmt.Sprintf("%d open", len(m.tasks))
+	if late > 0 {
+		text += fmt.Sprintf(" · %d overdue", late)
+	}
+	return text
 }
 
 // viewStatus returns a line about syncing and errors.
@@ -171,29 +205,38 @@ func (m model) viewStatus() string {
 	return style.Render(ansi.Truncate(clean(text), m.width, "…"))
 }
 
-// split reports whether both panes are shown, and not just the focused one.
-func (m model) split() bool { return m.width >= minSplitWidth }
-
-func (m model) paneWidth(p pane) int {
-	switch {
-	case !m.split():
-		return m.width
-	case p == paneTasks:
-		return m.width / 2
-	}
-	return m.width - m.width/2
-}
-
 // layout enables the keys that can be used, and fits everything to the size of the
 // terminal. It's needed when either could change.
 func (m *model) layout() {
 	noun, count := "task", len(m.tasks)
-	if m.focus == paneEvents {
+	switch m.focus {
+	case paneEvents:
 		noun, count = "event", len(m.events)
+	case paneCalendar:
+		noun, count = "event", 0 // as items in the calendar can't be selected
 	}
 	m.keys.Add.SetHelp("a", "add "+noun)
 	m.keys.Edit.SetHelp("e", "edit "+noun)
 	m.keys.Edit.SetEnabled(count > 0)
+	calendar := m.focus == paneCalendar
+	for _, k := range []*key.Binding{&m.keys.Left, &m.keys.Right, &m.keys.Today} {
+		k.SetEnabled(calendar)
+	}
+	m.keys.HalfPageUp.SetEnabled(!calendar)
+	m.keys.HalfPageDown.SetEnabled(!calendar)
+	if calendar {
+		m.keys.Left.SetHelp("←/h", "previous day")
+		m.keys.Right.SetHelp("→/l", "next day")
+		m.keys.Up.SetHelp("↑/k", "previous week")
+		m.keys.Down.SetHelp("↓/j", "next week")
+		m.keys.PageUp.SetHelp("b/pgup", "previous month")
+		m.keys.PageDown.SetHelp("f/pgdn", "next month")
+	} else {
+		m.keys.Up.SetHelp("↑/k", "up")
+		m.keys.Down.SetHelp("↓/j", "down")
+		m.keys.PageUp.SetHelp("b/pgup", "page up")
+		m.keys.PageDown.SetHelp("f/pgdn", "page down")
+	}
 	m.keys.Done.SetEnabled(m.focus == paneTasks && count > 0)
 	m.keys.Undo.SetEnabled(len(m.done) > 0)
 	m.keys.Sync.SetEnabled(m.canSync())
@@ -201,7 +244,7 @@ func (m *model) layout() {
 	// Below the panes are the status and help, and above their content a title.
 	height := m.height - lipgloss.Height(m.viewHelp()) - 2 - m.styles.pane.GetVerticalFrameSize()
 	for i := range m.panes {
-		m.panes[i].SetWidth(max(0, m.paneWidth(pane(i))-m.styles.pane.GetHorizontalFrameSize()))
+		m.panes[i].SetWidth(max(0, m.width-m.styles.pane.GetHorizontalFrameSize()))
 		m.panes[i].SetHeight(max(0, height))
 	}
 	if m.form != nil {
@@ -217,10 +260,15 @@ func (m *model) renderPanes() {
 	if m.today.IsZero() {
 		return // nothing is loaded yet
 	}
+	calendar := &m.panes[paneCalendar]
+	calendar.SetContent(m.renderCalendar(calendar.Width(), calendar.Height()))
 	m.panes[paneTasks].SetContent(m.renderTasks(m.panes[paneTasks].Width()))
 	m.panes[paneEvents].SetContent(m.renderEvents(m.panes[paneEvents].Width()))
 
-	for i := range m.panes { // scroll to the selected item
+	if m.lines[paneCalendar] == nil {
+		calendar.SetYOffset(0) // it fits
+	}
+	for i := range m.panes { // scroll to the selected item, or day
 		p, lines, selected := &m.panes[i], m.lines[i], m.selected[i]
 		if selected+1 < len(lines) {
 			p.SetYOffset(min(lines[selected], max(p.YOffset(), lines[selected+1]-p.Height())))
@@ -236,28 +284,46 @@ func (m model) marker(p pane, i int) string {
 	return "  "
 }
 
-// renderTasks also sets the lines that they're on, like renderEvents.
+// renderTasks groups the tasks by priority, as the website does. It also sets
+// the lines that they're on, like renderEvents.
 func (m *model) renderTasks(width int) string {
 	lines := []int{0}
 	defer func() { m.lines[paneTasks] = lines }()
 	if len(m.tasks) == 0 {
 		return m.styles.muted.Render("Nothing to do")
 	}
+	counts := make(map[todotxt.Priority]int)
+	for _, t := range m.tasks {
+		counts[t.Priority]++
+	}
 	var rows []string
 	for i, t := range m.tasks {
-		label := " "
-		if t.Priority != todotxt.NoPriority {
-			label = string(rune(t.Priority))
+		end := lines[i]
+		if i == 0 || t.Priority != m.tasks[i-1].Priority {
+			if i > 0 {
+				rows = append(rows, "")
+				end++
+			}
+			title := "No priority"
+			if t.Priority != todotxt.NoPriority {
+				title = "Priority " + string(rune(t.Priority))
+			}
+			rows = append(rows, m.styles.day.Render(fmt.Sprintf("%s · %d", title, counts[t.Priority])))
+			end++
 		}
-		var style lipgloss.Style
-		if due, ok := planner.Due(t); ok && due.Before(m.today) {
-			style = m.styles.alert
+		var when string
+		if due, ok := planner.Due(t); ok {
+			label, late := planner.DueLabel(due, m.today)
+			style := m.styles.muted
+			if late {
+				style = m.styles.alert
+			}
+			when = style.Render(label)
 		}
-		// The label has the priority, and the creation date is just noise.
-		t.Priority, t.CreatedOn = todotxt.NoPriority, time.Time{}
-		row := m.renderRow(m.marker(paneTasks, i), label, planner.TaskText(t), style, width)
+		title, details := planner.TaskTitle(t)
+		row := m.renderRow(m.marker(paneTasks, i), "", m.itemText(title, details, false), when, lipgloss.Style{}, width)
 		rows = append(rows, row)
-		lines = append(lines, lines[i]+lipgloss.Height(row))
+		lines = append(lines, end+lipgloss.Height(row))
 	}
 	return strings.Join(rows, "\n")
 }
@@ -268,11 +334,13 @@ func (m *model) renderEvents(width int) string {
 	if len(m.events) == 0 {
 		return m.styles.muted.Render("No events")
 	}
+	// The labels line up with those of the same day.
 	labels := make([]string, len(m.events))
-	labelWidth := 0
+	widths := make(map[time.Time]int)
 	for i, e := range m.events {
-		labels[i] = eventTime(e.Event, m.eventDay(e.Event))
-		labelWidth = max(labelWidth, ansi.StringWidth(labels[i]))
+		labels[i] = m.eventLabel(e.Event)
+		day := m.eventDay(e.Event)
+		widths[day] = max(widths[day], ansi.StringWidth(labels[i]))
 	}
 	var rows []string
 	var last time.Time
@@ -291,21 +359,34 @@ func (m *model) renderEvents(width int) string {
 		if e.Status == calendartxt.Cancelled {
 			style = m.styles.muted
 		}
-		label := fmt.Sprintf("%-*s", labelWidth, labels[i])
-		row := m.renderRow(m.marker(paneEvents, i), label, planner.EventSummary(e.Event), style, width)
+		label := fmt.Sprintf("%-*s", widths[last], labels[i])
+		title, details := planner.EventTitle(e.Event)
+		row := m.renderRow(m.marker(paneEvents, i), label, m.itemText(title, details, e.Status == calendartxt.Cancelled), "", style, width)
 		rows = append(rows, row)
 		lines = append(lines, end+lipgloss.Height(row))
 	}
 	return strings.Join(rows, "\n")
 }
 
-// renderRow returns text wrapped to the right of a marker and label.
-func (m model) renderRow(marker, label, text string, style lipgloss.Style, width int) string {
+// renderRow returns text wrapped to the right of a marker and label, and to the
+// left of what's on the right. The text and what's on the right are already
+// styled and cleaned.
+func (m model) renderRow(marker, label, text, right string, style lipgloss.Style, width int) string {
 	style = style.Bold(strings.TrimSpace(marker) != "")
-	label = marker + label
-	label = m.styles.label.PaddingRight(2).Render(label)
-	style = style.Width(max(1, width-lipgloss.Width(label)))
-	return lipgloss.JoinHorizontal(lipgloss.Top, label, style.Render(clean(text)))
+	padding := 0
+	if label != "" {
+		padding = 2
+	}
+	label = m.styles.label.PaddingRight(padding).Render(marker + label)
+	if right != "" {
+		right = lipgloss.NewStyle().PaddingLeft(2).Render(right)
+	}
+	textWidth := width - lipgloss.Width(label) - lipgloss.Width(right)
+	if textWidth < 10 {
+		right, textWidth = "", width-lipgloss.Width(label) // there's no room for it
+	}
+	style = style.Width(max(1, textWidth))
+	return lipgloss.JoinHorizontal(lipgloss.Top, label, style.Render(text), right)
 }
 
 // eventDay returns the date to show an event on, which is today if it began
@@ -322,32 +403,38 @@ func startDate(e calendartxt.Event) time.Time {
 	return e.Start.Local()
 }
 
-// eventTime formats the part of an event that's on a day or later.
-func eventTime(e calendartxt.Event, day time.Time) string {
-	if e.AllDay {
-		if !e.End.IsZero() && planner.DaysBetween(day, e.End) > 0 {
-			return "to " + e.End.Format("Mon Jan 2")
+// eventLabel says when an event is, on the day it's listed under.
+func (m model) eventLabel(e calendartxt.Event) string {
+	start, end := e.Start, e.End
+	if !e.AllDay {
+		start = start.Local()
+		if !end.IsZero() {
+			end = end.Local()
 		}
-		return "all day"
 	}
-	if planner.DaysBetween(startDate(e), day) > 0 {
-		end := e.End.Local()
-		if planner.DaysBetween(day, end) > 0 {
-			return "to " + end.Format("Mon Jan 2")
-		}
-		return "to " + end.Format("15:04")
+	return planner.EventLabel(start, end, e.AllDay, m.today, m.today)
+}
+
+// itemText returns the title of an item, struck through if it's cancelled, and
+// its details after it in a quieter style. Both are cleaned.
+func (m model) itemText(title, details string, struck bool) string {
+	text := clean(title)
+	if struck {
+		text = lipgloss.NewStyle().Strikethrough(true).Render(text)
 	}
-	_, clock := planner.FormatWhen(e)
-	return clock
+	if details != "" {
+		text += " " + m.styles.muted.Render(clean(details))
+	}
+	return text
 }
 
 func formatDay(today, day time.Time) string {
-	text := day.Format("Mon Jan 2")
+	text := day.Format("Mon, Jan 2")
 	switch planner.DaysBetween(today, day) {
 	case 0:
-		return "Today, " + text
+		return "Today · " + text
 	case 1:
-		return "Tomorrow, " + text
+		return "Tomorrow · " + text
 	}
 	return text
 }
