@@ -15,6 +15,8 @@ planner events export -o calendar.ics
 planner events import calendar.ics
 ```
 
+`planner init` fills the files with example tasks and events to show what they can have; pass `--empty` to start without them.
+
 Run `planner` by itself to see your tasks and upcoming events, and to add and edit them or complete tasks. It updates when the files change, and syncs automatically if you've set that up.
 
 To sync between computers, run your own [plannerd](docs/plannerd.md) server.

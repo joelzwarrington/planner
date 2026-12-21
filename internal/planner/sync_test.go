@@ -131,10 +131,14 @@ func TestInitFileForgetsSynced(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, EventsFile, "")
-	if err := InitFile(TasksFile); err != nil {
-		t.Fatal(err)
+	// A linked file gets its items from the space, and not examples.
+	if added, err := InitFile(TasksFile, true); err != nil || added {
+		t.Fatalf("InitFile = %v, %v, want false, nil", added, err)
 	}
-	if err := InitFile(EventsFile); !errors.Is(err, fs.ErrExist) {
+	if tasks, err := LoadTasks(); err != nil || len(tasks) != 0 {
+		t.Errorf("LoadTasks = %v, %v, want no tasks", tasks, err)
+	}
+	if _, err := InitFile(EventsFile, true); !errors.Is(err, fs.ErrExist) {
 		t.Errorf("got error %v for an existing file", err)
 	}
 	l, err := LoadLink()

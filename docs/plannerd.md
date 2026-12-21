@@ -32,7 +32,7 @@ To use the same account on another computer, log in there and approve it with th
 Each directory syncs with one space, which has its own tasks and events. That's `personal` unless you name another one, which is created if it doesn't exist:
 
 ```sh
-cd ~/work && planner init && planner sync link work && planner sync
+cd ~/work && planner init --empty && planner sync link work && planner sync
 ```
 
 - Syncing adds an `id:` tag to each task and event. Lists don't show it.

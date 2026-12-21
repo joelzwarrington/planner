@@ -10,11 +10,11 @@ import (
 	"charm.land/log/v2"
 )
 
-func run(t *testing.T) (string, error) {
+func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	var logs bytes.Buffer
 	cmd := NewCommand()
-	cmd.SetArgs(nil)
+	cmd.SetArgs(args)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&logs)))
@@ -32,10 +32,31 @@ func assertFile(t *testing.T, name, want string) {
 	}
 }
 
-func TestInitCreatesFiles(t *testing.T) {
+func TestInitCreatesFilesWithExamples(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	if _, err := run(t); err != nil {
+	logs, err := run(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		got, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) == 0 {
+			t.Errorf("%s is empty, want examples", name)
+		}
+		if want := "created with examples file=" + name; !strings.Contains(logs, want) {
+			t.Errorf("logs = %q, want them to contain %q", logs, want)
+		}
+	}
+}
+
+func TestInitEmpty(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	if _, err := run(t, "--empty"); err != nil {
 		t.Fatal(err)
 	}
 	assertFile(t, "todo.txt", "")
@@ -51,7 +72,7 @@ func TestInitKeepsExistingFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			logs, err := run(t)
+			logs, err := run(t, "--empty")
 			if err != nil {
 				t.Fatal(err)
 			}

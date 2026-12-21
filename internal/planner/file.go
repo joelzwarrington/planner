@@ -37,19 +37,41 @@ func MissingFiles() []string {
 	return missing
 }
 
-// InitFile creates TasksFile or EventsFile, without any items. If it already
-// exists, it's left unchanged and the error matches [fs.ErrExist].
+// InitFile creates TasksFile or EventsFile, without any items unless examples is
+// set. If it already exists, it's left unchanged and the error matches
+// [fs.ErrExist].
 //
-// If the directory is linked to a space, the next sync gets the items from there.
-func InitFile(name string) error {
+// If the directory is linked to a space, the file is created without any items,
+// and the next sync gets them from there. It reports whether it added examples.
+func InitFile(name string, examples bool) (added bool, err error) {
 	linkMu.Lock()
 	defer linkMu.Unlock()
 	if slices.Contains(MissingFiles(), name) {
 		if err := forgetSynced(name); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return create(name)
+	if err := create(name); err != nil {
+		return false, err
+	}
+	if !examples || Linked() {
+		return false, nil
+	}
+	if err := writeExamples(name, Today()); err != nil {
+		os.Remove(name)
+		return false, err
+	}
+	return true, nil
+}
+
+// writeExamples replaces the contents of TasksFile or EventsFile with examples
+// around today.
+func writeExamples(name string, today time.Time) error {
+	text, err := exampleItems(name, today)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(name, []byte(text), 0o644)
 }
 
 // create creates an empty file. If name already exists, it's left unchanged

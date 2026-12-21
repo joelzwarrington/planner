@@ -96,7 +96,7 @@ type createdMsg struct{ err error }
 func createFiles(names []string) tea.Cmd {
 	return func() tea.Msg {
 		for _, name := range names {
-			if err := planner.InitFile(name); err != nil && !errors.Is(err, fs.ErrExist) {
+			if _, err := planner.InitFile(name, false); err != nil && !errors.Is(err, fs.ErrExist) {
 				return createdMsg{err}
 			}
 		}
