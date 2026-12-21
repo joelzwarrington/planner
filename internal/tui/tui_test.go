@@ -57,13 +57,15 @@ func press(k string) tea.KeyPressMsg {
 
 func screen(m model) string { return ansi.Strip(m.View().Content) }
 
-func parseEvents(t *testing.T, text string) []calendartxt.Occurrence {
+// withEvents adds the events in text to msg.
+func withEvents(t *testing.T, msg loadedMsg, text string) loadedMsg {
 	t.Helper()
 	events, err := calendartxt.Parse(strings.NewReader(text), time.Local)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return planner.Occurrences(events, today, today.AddDate(0, 0, eventDays-1))
+	msg.calendar, msg.events = events, planner.Occurrences(events, today, today.AddDate(0, 0, eventDays-1))
+	return msg
 }
 
 func TestSyncInterval(t *testing.T) {
@@ -156,7 +158,7 @@ func TestConflicts(t *testing.T) {
 
 func TestInvalidFile(t *testing.T) {
 	m := update(t, idle(t),
-		loadedMsg{files: saved, today: today, tasks: []todotxt.Task{todotxt.ParseTask("Old task")}, events: parseEvents(t, "2026-12-25 Christmas\n")},
+		withEvents(t, loadedMsg{files: saved, today: today, tasks: []todotxt.Task{todotxt.ParseTask("Old task")}}, "2026-12-25 Christmas\n"),
 		loadedMsg{files: edited, today: today, tasks: []todotxt.Task{todotxt.ParseTask("New task")}, eventsErr: errors.New("line 2 is invalid")},
 	)
 	s := screen(m)
@@ -180,18 +182,17 @@ func TestDateChange(t *testing.T) {
 
 func TestView(t *testing.T) {
 	long := strings.Repeat("word ", 30) + "end"
-	msg := loadedMsg{
+	msg := withEvents(t, loadedMsg{
 		files: saved,
 		today: today,
 		tasks: []todotxt.Task{
 			todotxt.ParseTask("(A) 2026-12-01 Call Mom due:2026-12-20 id:abc"),
 			todotxt.ParseTask("Clear \x1b[2J" + long),
 		},
-		events: parseEvents(t, `2026-12-19..2026-12-23 Conference
+	}, `2026-12-19..2026-12-23 Conference
 2026-12-20 22:00..2026-12-21 13:00 Night shift
 2026-12-22 10:30-11:00 Team sync loc:"Room 1"
-`),
-	}
+`)
 	m := update(t, idle(t), msg)
 	s := screen(m)
 	for _, want := range []string{

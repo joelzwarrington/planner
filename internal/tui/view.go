@@ -3,12 +3,13 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"strings"
 	"time"
 	"unicode"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -27,7 +28,7 @@ type styles struct {
 	label             lipgloss.Style // to the left of an item
 	muted             lipgloss.Style
 	alert             lipgloss.Style // for errors and overdue tasks
-	input             textinput.Styles
+	form              *huh.Styles
 }
 
 func newStyles(isDark bool) styles {
@@ -45,8 +46,23 @@ func newStyles(isDark bool) styles {
 		label:       lipgloss.NewStyle().Foreground(accent),
 		muted:       lipgloss.NewStyle().Foreground(muted),
 		alert:       lipgloss.NewStyle().Foreground(alert),
-		input:       textinput.DefaultStyles(isDark),
+		form:        newFormStyles(accent, muted),
 	}
+}
+
+func newFormStyles(accent, muted color.Color) *huh.Styles {
+	s := huh.ThemeBase(true) // which is the same for a light background
+	for _, f := range []*huh.FieldStyles{&s.Focused, &s.Blurred} {
+		f.Base = f.Base.BorderForeground(accent)
+		f.Title = f.Title.Foreground(accent)
+		f.SelectSelector = f.SelectSelector.Foreground(accent).SetString("› ")
+		f.TextInput.Placeholder = f.TextInput.Placeholder.Foreground(muted)
+		f.TextInput.Prompt = f.TextInput.Prompt.Foreground(muted)
+	}
+	s.Focused.Title = s.Focused.Title.Bold(true)
+	s.Focused.SelectedOption = s.Focused.SelectedOption.Bold(true)
+	s.Group.Description = s.Group.Description.Foreground(muted)
+	return s
 }
 
 func (m model) View() tea.View {
@@ -116,13 +132,10 @@ func (m model) viewPane(p pane) string {
 		title = fmt.Sprintf("Next %d days", eventDays)
 	}
 	body := m.panes[p]
-	if p == paneTasks && m.form != nil {
-		title = "New task"
-		if m.form.editing != nil {
-			title = "Edit task"
-		}
-		body.SetContent(m.renderForm(body.Width()))
-		body.SetYOffset(max(0, m.form.focus-body.Height()+1))
+	if m.form != nil && p == m.form.pane {
+		title = m.form.item.title()
+		body.SetContent(m.form.view())
+		body.SetYOffset(0)
 	}
 	title = ansi.Truncate(title, body.Width(), "…")
 	return style.Width(m.paneWidth(p)).Render(m.styles.title.Render(title) + "\n" + body.View())
@@ -137,6 +150,8 @@ func (m model) viewStatus() string {
 		style, text = m.styles.alert, m.loadErr.Error()
 	case m.doneErr != nil:
 		style, text = m.styles.alert, "couldn't mark the task: "+m.doneErr.Error()
+	case m.notice != "":
+		text = m.notice
 	case m.today.IsZero():
 		text = "loading…"
 	case !m.files.linked:
@@ -172,8 +187,14 @@ func (m model) paneWidth(p pane) int {
 // layout enables the keys that can be used, and fits everything to the size of the
 // terminal. It's needed when either could change.
 func (m *model) layout() {
-	m.keys.Edit.SetEnabled(m.focus == paneTasks && len(m.tasks) > 0)
-	m.keys.Done.SetEnabled(m.keys.Edit.Enabled())
+	noun, count := "task", len(m.tasks)
+	if m.focus == paneEvents {
+		noun, count = "event", len(m.events)
+	}
+	m.keys.Add.SetHelp("a", "add "+noun)
+	m.keys.Edit.SetHelp("e", "edit "+noun)
+	m.keys.Edit.SetEnabled(count > 0)
+	m.keys.Done.SetEnabled(m.focus == paneTasks && count > 0)
 	m.keys.Undo.SetEnabled(len(m.done) > 0)
 	m.keys.Sync.SetEnabled(m.canSync())
 	m.help.SetWidth(m.width)
@@ -184,11 +205,8 @@ func (m *model) layout() {
 		m.panes[i].SetHeight(max(0, height))
 	}
 	if m.form != nil {
-		for i := range m.form.inputs {
-			// The cursor can be after the text, and a width of 0 has no limit.
-			m.form.inputs[i].SetWidth(max(1, m.panes[paneTasks].Width()-formLabelWidth-1))
-			m.form.inputs[i].SetStyles(m.styles.input)
-		}
+		body := m.panes[m.form.pane]
+		m.form.resize(body.Width(), body.Height(), m.styles)
 	}
 	m.renderPanes()
 }
@@ -199,19 +217,29 @@ func (m *model) renderPanes() {
 	if m.today.IsZero() {
 		return // nothing is loaded yet
 	}
-	tasks := &m.panes[paneTasks]
-	tasks.SetContent(m.renderTasks(tasks.Width()))
+	m.panes[paneTasks].SetContent(m.renderTasks(m.panes[paneTasks].Width()))
 	m.panes[paneEvents].SetContent(m.renderEvents(m.panes[paneEvents].Width()))
 
-	if len(m.tasks) > 0 { // scroll to the selected one
-		first, end := m.taskLines[m.selected], m.taskLines[m.selected+1]
-		tasks.SetYOffset(min(first, max(tasks.YOffset(), end-tasks.Height())))
+	for i := range m.panes { // scroll to the selected item
+		p, lines, selected := &m.panes[i], m.lines[i], m.selected[i]
+		if selected+1 < len(lines) {
+			p.SetYOffset(min(lines[selected], max(p.YOffset(), lines[selected+1]-p.Height())))
+		}
 	}
 }
 
-// renderTasks also sets taskLines.
+// marker returns what's to the left of an item, to show whether it's selected.
+func (m model) marker(p pane, i int) string {
+	if p == m.focus && i == m.selected[p] {
+		return "› "
+	}
+	return "  "
+}
+
+// renderTasks also sets the lines that they're on, like renderEvents.
 func (m *model) renderTasks(width int) string {
-	m.taskLines = []int{0}
+	lines := []int{0}
+	defer func() { m.lines[paneTasks] = lines }()
 	if len(m.tasks) == 0 {
 		return m.styles.muted.Render("Nothing to do")
 	}
@@ -225,20 +253,18 @@ func (m *model) renderTasks(width int) string {
 		if due, ok := planner.Due(t); ok && due.Before(m.today) {
 			style = m.styles.alert
 		}
-		marker := "  "
-		if i == m.selected && m.focus == paneTasks {
-			marker, style = "› ", style.Bold(true)
-		}
 		// The label has the priority, and the creation date is just noise.
 		t.Priority, t.CreatedOn = todotxt.NoPriority, time.Time{}
-		row := m.renderRow(marker+label, planner.TaskText(t), style, width)
+		row := m.renderRow(m.marker(paneTasks, i), label, planner.TaskText(t), style, width)
 		rows = append(rows, row)
-		m.taskLines = append(m.taskLines, m.taskLines[i]+lipgloss.Height(row))
+		lines = append(lines, lines[i]+lipgloss.Height(row))
 	}
 	return strings.Join(rows, "\n")
 }
 
-func (m model) renderEvents(width int) string {
+func (m *model) renderEvents(width int) string {
+	lines := []int{0}
+	defer func() { m.lines[paneEvents] = lines }()
 	if len(m.events) == 0 {
 		return m.styles.muted.Render("No events")
 	}
@@ -251,11 +277,14 @@ func (m model) renderEvents(width int) string {
 	var rows []string
 	var last time.Time
 	for i, e := range m.events {
+		end := lines[i]
 		if day := m.eventDay(e.Event); !day.Equal(last) {
 			if i > 0 {
 				rows = append(rows, "")
+				end++
 			}
 			rows = append(rows, m.styles.day.Render(formatDay(m.today, day)))
+			end++
 			last = day
 		}
 		var style lipgloss.Style
@@ -263,13 +292,17 @@ func (m model) renderEvents(width int) string {
 			style = m.styles.muted
 		}
 		label := fmt.Sprintf("%-*s", labelWidth, labels[i])
-		rows = append(rows, m.renderRow(label, planner.EventSummary(e.Event), style, width))
+		row := m.renderRow(m.marker(paneEvents, i), label, planner.EventSummary(e.Event), style, width)
+		rows = append(rows, row)
+		lines = append(lines, end+lipgloss.Height(row))
 	}
 	return strings.Join(rows, "\n")
 }
 
-// renderRow returns text wrapped to the right of a label.
-func (m model) renderRow(label, text string, style lipgloss.Style, width int) string {
+// renderRow returns text wrapped to the right of a marker and label.
+func (m model) renderRow(marker, label, text string, style lipgloss.Style, width int) string {
+	style = style.Bold(strings.TrimSpace(marker) != "")
+	label = marker + label
 	label = m.styles.label.PaddingRight(2).Render(label)
 	style = style.Width(max(1, width-lipgloss.Width(label)))
 	return lipgloss.JoinHorizontal(lipgloss.Top, label, style.Render(clean(text)))

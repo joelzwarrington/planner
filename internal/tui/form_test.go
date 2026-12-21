@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"os"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -18,25 +20,54 @@ var (
 	enter = tea.KeyPressMsg{Code: tea.KeyEnter}
 	esc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 	down  = tea.KeyPressMsg{Code: tea.KeyDown}
+	save  = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 )
 
-// typed returns the key presses to type text.
-func typed(text string) []tea.Msg {
-	var msgs []tea.Msg
-	for _, r := range text {
-		msgs = append(msgs, tea.KeyPressMsg{Code: r, Text: string(r)})
+// run sends messages to m, along with those that the commands it returns result
+// in, except for loading and syncing.
+func run(t *testing.T, m model, msgs ...tea.Msg) model {
+	t.Helper()
+	for _, msg := range msgs {
+		next, cmd := m.Update(msg)
+		m = next.(model)
+		for _, msg := range results(cmd) {
+			m = run(t, m, msg)
+		}
 	}
-	return msgs
+	return m
 }
 
-// run sends a message to m, and then what the command it returns results in.
-func run(t *testing.T, m model, msg tea.Msg) model {
-	t.Helper()
-	next, cmd := m.Update(msg)
+func results(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
-		t.Fatalf("%v did nothing", msg)
+		return nil
 	}
-	return update(t, next.(model), cmd())
+	if name := runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name(); strings.Contains(name, "/cursor.") {
+		return nil // blinking takes time, and goes on forever
+	}
+	msg := cmd()
+	// This is a tea.BatchMsg, or what tea.Sequence returns, which isn't exported.
+	if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
+		var msgs []tea.Msg
+		for i := range v.Len() {
+			msgs = append(msgs, results(v.Index(i).Interface().(tea.Cmd))...)
+		}
+		return msgs
+	}
+	switch msg.(type) {
+	case nil, loadedMsg, syncedMsg:
+		return nil
+	}
+	return []tea.Msg{msg}
+}
+
+// fill types over the focused field and goes to the next one.
+func fill(t *testing.T, m model, text string) model {
+	t.Helper()
+	m = update(t, m, tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	if text != "" {
+		m = update(t, m, tea.PasteMsg{Content: text})
+	}
+	return run(t, m, enter)
 }
 
 func loaded(lines ...string) loadedMsg {
@@ -47,19 +78,21 @@ func loaded(lines ...string) loadedMsg {
 	return msg
 }
 
-func inDir(t *testing.T, tasks string) {
+func inDir(t *testing.T, tasks, events string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	for name, content := range map[string]string{planner.TasksFile: tasks, planner.EventsFile: ""} {
+	for name, content := range map[string]string{planner.TasksFile: tasks, planner.EventsFile: events} {
 		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-func readTasks(t *testing.T) string {
+func readTasks(t *testing.T) string { t.Helper(); return read(t, planner.TasksFile) }
+
+func read(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(planner.TasksFile)
+	data, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,76 +144,172 @@ func TestNotLinked(t *testing.T) {
 }
 
 func TestAddTask(t *testing.T) {
-	inDir(t, "Existing\n")
-	m := update(t, idle(t), loaded("Existing"), press("tab"), press("a"))
+	inDir(t, "Existing\n", "")
+	m := run(t, idle(t), loaded("Existing"), press("a"))
 	// Letters that are keys elsewhere are typed here.
-	m = update(t, m, typed("quiz? +Rare")...)
-	m = update(t, m, down, press("b"), down)
-	m = update(t, m, typed("someday")...)
-	m = run(t, m, enter)
-	if s := screen(m); !strings.Contains(s, "invalid date") || !strings.Contains(s, "quiz? +Rare") {
+	m = run(t, m, press("q"), press("a"), press("?"), press(" "))
+	m = run(t, update(t, m, tea.PasteMsg{Content: "+Rare"}), enter)
+	m = fill(t, fill(t, m, "b"), "someday")
+	if s := screen(m); !strings.Contains(s, "invalid date") || !strings.Contains(s, "qa? +Rare") {
 		t.Fatalf("the error or text isn't shown:\n%s", s)
 	}
 	if got := readTasks(t); got != "Existing\n" {
 		t.Errorf("saved an invalid task: %q", got)
 	}
-	m.form.inputs[fieldDue].SetValue("2026-12-24")
-	m = run(t, m, enter)
+	m = fill(t, m, "2026-12-24")
 	if m.form != nil || !m.syncing {
-		t.Errorf("form %v, syncing %v after saving", m.form, m.syncing)
+		t.Fatalf("syncing %v after saving:\n%s", m.syncing, screen(m))
 	}
-	want := "Existing\n(B) " + planner.FormatDate(planner.Today()) + " quiz? +Rare due:2026-12-24\n"
+	want := "Existing\n(B) " + planner.FormatDate(planner.Today()) + " qa? +Rare due:2026-12-24\n"
 	if got := readTasks(t); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	m = update(t, m, load())
-	if got := m.tasks[m.selected].Description; got != "quiz?" {
+	if got := m.tasks[m.selected[paneTasks]].Description; got != "qa?" {
 		t.Errorf("selected %q, want the new task", got)
 	}
 }
 
 func TestAddNothing(t *testing.T) {
-	inDir(t, "")
-	m := run(t, update(t, idle(t), press("a")), enter)
-	if s := screen(m); !strings.Contains(s, "can't be empty") {
-		t.Errorf("got:\n%s", s)
-	}
-	if m = update(t, m, esc); m.form != nil {
-		t.Error("the form is still open")
+	inDir(t, "", "")
+	for _, m := range []model{idle(t), update(t, idle(t), press("tab"))} {
+		m = run(t, m, press("a"), save)
+		if s := screen(m); !strings.Contains(s, "can't be empty") {
+			t.Errorf("got:\n%s", s)
+		}
+		if m = run(t, m, enter); m.form == nil {
+			t.Error("closed after an empty field")
+		}
+		if m = update(t, m, esc); m.form != nil {
+			t.Error("the form is still open")
+		}
 	}
 }
 
 func TestEditTask(t *testing.T) {
-	inDir(t, "(A) First id:1\n(C) 2026-12-01 Second due:2026-12-24 id:2\n")
-	m := update(t, idle(t), load(), down, press("e"))
+	inDir(t, "(A) First id:1\n(C) 2026-12-01 Second due:2026-12-24 id:2\n", "")
+	m := run(t, update(t, idle(t), load(), down), press("e"))
 	s := screen(m)
 	for _, want := range []string{"Edit task", "Second", "C", "2026-12-24"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q isn't shown:\n%s", want, s)
 		}
 	}
-	m = update(t, m, typed(" try")...)
+	m = run(t, m, press(" "), press("t"), press("r"), press("y"))
 
 	// It changes elsewhere in the meantime.
 	if err := os.WriteFile(planner.TasksFile, []byte("(A) First id:1\n(C) 2026-12-01 Other id:2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m = run(t, update(t, m, load()), enter)
+	m = run(t, update(t, m, load()), save)
 	if s := screen(m); !strings.Contains(s, "Other") || !strings.Contains(s, "Second try") {
 		t.Fatalf("doesn't show both versions:\n%s", s)
 	}
 	if got := readTasks(t); !strings.Contains(got, "Other") {
 		t.Errorf("replaced a change that the user hadn't seen: %q", got)
 	}
-	m = run(t, m, enter)
+	m = run(t, m, save)
 	if got, want := readTasks(t), "(A) First id:1\n(C) 2026-12-01 Second try due:2026-12-24 id:2\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
+func TestAddEvent(t *testing.T) {
+	inDir(t, "", "")
+	day := planner.Today().AddDate(0, 0, 3).Format(time.DateOnly)
+	next := planner.Today().AddDate(0, 0, 4).Format(time.DateOnly)
+	m := run(t, update(t, idle(t), load(), press("tab")), press("a"))
+	m = fill(t, fill(t, m, "Standup +Launch"), "Room 1")
+	m = fill(t, m, day+" 9:00")
+	if s := screen(m); !strings.Contains(s, "want HH:MM") {
+		t.Fatalf("accepted an invalid time:\n%s", s)
+	}
+	m = fill(t, m, day+" 09:00")
+	m = fill(t, m, "09:15")
+	if s := screen(m); !strings.Contains(s, "Doesn't repeat") {
+		t.Fatalf("didn't ask about repeats:\n%s", s)
+	}
+
+	// Going back to change the start moves the end.
+	back := tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	m = run(t, m, back, back)
+	m = fill(t, m, next+" 14:00")
+	if s := screen(m); !strings.Contains(s, "14:15") {
+		t.Fatalf("the end didn't move:\n%s", s)
+	}
+	m = run(t, m, enter, tea.KeyPressMsg{Code: tea.KeyUp}) // the last option
+	m = run(t, m, tea.KeyPressMsg{Code: 'G', Text: "G"}, enter)
+	if m = fill(t, m, "sometimes"); !strings.Contains(screen(m), "invalid every") {
+		t.Fatalf("accepted an invalid rule:\n%s", screen(m))
+	}
+	m = fill(t, m, "2days")
+	if s := screen(m); !strings.Contains(s, "until") {
+		t.Fatalf("didn't ask for the last date:\n%s", s)
+	}
+	m = fill(t, m, "")
+	if m.form != nil || !m.syncing && m.files.linked {
+		t.Fatalf("didn't save:\n%s", screen(m))
+	}
+	if got, want := read(t, planner.EventsFile), next+" 14:00-14:15 Standup +Launch loc:\"Room 1\" every:2days\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if s := screen(update(t, m, load())); !strings.Contains(s, "› 14:00-14:15  Standup") {
+		t.Errorf("the new event isn't selected:\n%s", s)
+	}
+}
+
+func TestEditEvent(t *testing.T) {
+	date := func(days int) string { return planner.Today().AddDate(0, 0, days).Format(time.DateOnly) }
+	rent := date(-7) + " 09:00 Rent every:month on:-1fri id:1\n"
+	inDir(t, "", date(-6)+" Gym every:day id:2\n"+rent)
+	m := update(t, idle(t), load(), press("tab"), down, down)
+	m = run(t, m, press("e"))
+	if s := screen(m); !strings.Contains(s, "all its repeats") || !strings.Contains(s, "Gym") {
+		t.Fatalf("got:\n%s", s)
+	}
+	m = update(t, run(t, m, press("!"), save), load())
+	if got, want := read(t, planner.EventsFile), date(-6)+" Gym! every:day id:2\n"+rent; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	// The same occurrence is still selected.
+	if got := m.events[m.selected[paneEvents]]; got.Description != "Gym!" || planner.DaysBetween(planner.Today(), got.Start) != 2 {
+		t.Errorf("selected %s on %v", got.Description, got.Start)
+	}
+
+	// Going through all steps without a change leaves a rule without an option.
+	f := newEventForm(&m.calendar[1])
+	cmd := m.openForm(paneEvents, f)
+	for _, msg := range results(cmd) {
+		m = run(t, m, msg)
+	}
+	for range 4 {
+		m = run(t, m, enter)
+	}
+	if s := screen(m); !strings.Contains(s, "Every month on:-1fri") {
+		t.Errorf("the rule isn't shown:\n%s", s)
+	}
+	m = run(t, m, enter, enter)
+	if m.form != nil || !strings.HasSuffix(read(t, planner.EventsFile), rent) {
+		t.Errorf("got %q\n%s", read(t, planner.EventsFile), screen(m))
+	}
+}
+
+func TestEventOutsideView(t *testing.T) {
+	inDir(t, "", "")
+	m := run(t, update(t, idle(t), load(), press("tab")), press("a"))
+	m = fill(t, fill(t, m, "Dentist"), "")
+	m = update(t, run(t, update(t, m, tea.PasteMsg{Content: planner.Today().AddDate(1, 0, 0).Format(time.DateOnly)}), save), load())
+	if s := screen(m); !strings.Contains(s, "isn't in the next 30 days: Dentist") {
+		t.Errorf("got:\n%s", s)
+	}
+	if s := screen(update(t, m, down)); strings.Contains(s, "Dentist") {
+		t.Errorf("the notice is still there:\n%s", s)
+	}
+}
+
 // A task saved during a sync may have come too late to be included.
 func TestSaveWhileSyncing(t *testing.T) {
-	m := update(t, idle(t), press("r"), press("a"), savedMsg{task: todotxt.ParseTask("New")}, syncedMsg{}, after(time.Second, saved))
+	m := update(t, idle(t), press("r"), press("a"), savedMsg{task: new(todotxt.ParseTask("New"))}, syncedMsg{}, after(time.Second, saved))
 	if !m.syncing {
 		t.Error("didn't sync again")
 	}
@@ -190,12 +319,12 @@ func TestSelection(t *testing.T) {
 	m := update(t, idle(t), loaded("One", "Two", "Three"), down)
 	// Others are added, and it's given an ID.
 	m = update(t, m, loaded("Zero", "One id:1", "Two id:2", "Three id:3"))
-	if got := m.tasks[m.selected].Description; got != "Two" {
+	if got := m.tasks[m.selected[paneTasks]].Description; got != "Two" {
 		t.Errorf("selected %q, want Two", got)
 	}
 	m = update(t, m, loaded("Zero"))
-	if m.selected != 0 {
-		t.Errorf("selected %d of one task", m.selected)
+	if m.selected[paneTasks] != 0 {
+		t.Errorf("selected %d of one task", m.selected[paneTasks])
 	}
 	m = update(t, m, loaded())
 	if m = update(t, m, down, press("e")); m.form != nil {
@@ -217,15 +346,22 @@ func TestSelection(t *testing.T) {
 	for range 60 {
 		m = update(t, m, tea.KeyPressMsg{Code: tea.KeyPgUp})
 	}
-	if m.selected != 0 || m.panes[paneTasks].YOffset() != 0 {
-		t.Errorf("selected %d at line %d, want the top", m.selected, m.panes[paneTasks].YOffset())
+	if m.selected[paneTasks] != 0 || m.panes[paneTasks].YOffset() != 0 {
+		t.Errorf("selected %d at line %d, want the top", m.selected[paneTasks], m.panes[paneTasks].YOffset())
 	}
 }
 
 func TestFormAndCreateFit(t *testing.T) {
 	missing := loadedMsg{today: today, missing: []string{planner.TasksFile}, dir: "/" + strings.Repeat("long/", 40)}
-	form := update(t, idle(t), loaded(strings.Repeat("task ", 50)), press("e"), savedMsg{err: errors.New(strings.Repeat("long error ", 50))})
-	for name, m := range map[string]model{"form": form, "create": update(t, idle(t), missing)} {
+	failed := savedMsg{err: errors.New(strings.Repeat("long error ", 50))}
+	task := run(t, update(t, idle(t), loaded(strings.Repeat("task ", 50))), press("e"), failed)
+	event := run(t, update(t, idle(t), press("tab")), press("a"))
+	repeat := fill(t, fill(t, fill(t, fill(t, event, "Event"), ""), "2026-12-24"), "")
+	if !strings.Contains(screen(repeat), "Repeats") {
+		t.Fatalf("got:\n%s", screen(repeat))
+	}
+	event = run(t, update(t, idle(t), press("tab")), press("a"), failed)
+	for name, m := range map[string]model{"task": task, "event": event, "repeat": repeat, "create": update(t, idle(t), missing)} {
 		for _, size := range []tea.WindowSizeMsg{{Width: 200, Height: 50}, {Width: 81, Height: 24}, {Width: 40, Height: 12}, {Width: 1, Height: 1}} {
 			m = update(t, m, size)
 			w, h := lipgloss.Size(m.View().Content)
@@ -238,7 +374,7 @@ func TestFormAndCreateFit(t *testing.T) {
 
 func TestDone(t *testing.T) {
 	const before = "One id:1\nTwo id:2\nThree id:3\n"
-	inDir(t, before)
+	inDir(t, before, "")
 	msg := load().(loadedMsg)
 	msg.files.linked = true
 	m := update(t, idle(t), msg, down)
@@ -254,8 +390,8 @@ func TestDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = run(t, m, press("x"))
-	if len(m.tasks) != 2 || m.tasks[m.selected].Description != "Three" || !m.syncing {
-		t.Errorf("got tasks %v, selected %d, syncing %v", m.tasks, m.selected, m.syncing)
+	if len(m.tasks) != 2 || m.tasks[m.selected[paneTasks]].Description != "Three" || !m.syncing {
+		t.Errorf("got tasks %v, selected %d, syncing %v", m.tasks, m.selected[paneTasks], m.syncing)
 	}
 	want := "One id:1\nx " + planner.FormatDate(planner.Today()) + " Two! id:2\nThree id:3\n"
 	if got := readTasks(t); got != want {
@@ -266,7 +402,7 @@ func TestDone(t *testing.T) {
 	if got, want := readTasks(t), "One id:1\nTwo! id:2\nThree id:3\n"; got != want {
 		t.Errorf("after undoing: got %q, want %q", got, want)
 	}
-	if got := m.tasks[m.selected].Description; got != "Two!" {
+	if got := m.tasks[m.selected[paneTasks]].Description; got != "Two!" {
 		t.Errorf("selected %q, want the task that was undone", got)
 	}
 

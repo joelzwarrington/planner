@@ -102,6 +102,123 @@ func setEventFields(e *calendartxt.Event, fields EventFields, mergeNames func(ol
 	return nil
 }
 
+// EventInput has the fields of an event for the user to edit as a whole.
+type EventInput struct {
+	Text     string // the description, projects, contexts and tags
+	Start    string // see [EventFields]
+	End      string
+	Location string
+	Every    string
+	Until    string
+}
+
+// InputOf returns the fields of an event. Every has all of its rule, so it can be
+// longer than what's valid for a new one.
+func InputOf(e calendartxt.Event) EventInput {
+	in := EventInput{Location: strings.Join(strings.Fields(e.Location), " ")}
+	in.Start, in.End, _ = splitEvent(e)
+
+	words := e
+	setFields(&words, calendartxt.Event{Start: e.Start, AllDay: true})
+	_, text := cutWord(words.Raw())
+	in.Text = strings.Join(strings.Fields(text), " ")
+
+	if e.Repeat != nil {
+		in.Until = FormatDate(e.Repeat.Until)
+		rule := *e.Repeat
+		rule.Count, rule.Until = 0, time.Time{}
+		raw := calendartxt.Event{Start: e.Start, AllDay: true, Description: "event", Repeat: &rule}.Raw()
+		_, in.Every, _ = strings.Cut(raw, " every:")
+	}
+	return in
+}
+
+// New returns a new event with the fields. Its text can also have attributes.
+func (in EventInput) New() (calendartxt.Event, error) {
+	if strings.TrimSpace(in.Text) == "" {
+		return calendartxt.Event{}, &FieldError{"text", errEmpty}
+	}
+	fields := EventFields{Start: &in.Start, End: &in.End}
+	for value, field := range map[*string]**string{
+		&in.Location: &fields.Location,
+		&in.Every:    &fields.Every,
+		&in.Until:    &fields.Until,
+	} {
+		if *value != "" {
+			*field = value
+		}
+	}
+	return NewEvent(in.Text, fields)
+}
+
+// RewriteEvent changes the fields of an event that aren't the same as in [InputOf],
+// including for all of its repeats. Unlike [EditEvent], the end is only what it
+// says. The event is unchanged if there is an error.
+func RewriteEvent(e *calendartxt.Event, in EventInput) error {
+	old, edited := InputOf(*e), *e
+	if e.Repeat != nil {
+		rule := *e.Repeat
+		edited.Repeat = &rule
+	}
+	if text := strings.Join(strings.Fields(in.Text), " "); text != old.Text {
+		if err := rewriteText(&edited, text); err != nil {
+			return &FieldError{"text", err}
+		}
+	}
+	var fields EventFields
+	if in.Start != old.Start || in.End != old.End {
+		fields.Start, fields.End = &in.Start, &in.End
+	}
+	if in.Location != old.Location {
+		fields.Location = &in.Location
+	}
+	if in.Every != old.Every {
+		fields.Every = &in.Every
+	}
+	if in.Until != old.Until {
+		fields.Until = &in.Until
+	}
+	if err := EditEvent(&edited, fields); err != nil {
+		return err
+	}
+	*e = edited
+	return nil
+}
+
+// rewriteText replaces the description, projects, contexts and tags of an event.
+func rewriteText(e *calendartxt.Event, text string) error {
+	if text == "" {
+		return errEmpty
+	}
+	const date = "2000-01-01"
+	words, err := parseEvent(date, "", text)
+	if err != nil {
+		return err
+	}
+	plain := words
+	setFields(&plain, calendartxt.Event{Start: words.Start, AllDay: true})
+	if plain.Raw() != words.Raw() {
+		return errors.New("can't have attributes, such as loc: or url:")
+	}
+	setFields(&words, *e)
+	*e = words
+	return nil
+}
+
+// MoveEnd returns the end that keeps an event's duration when its start changes.
+// It reports false if any of them are invalid.
+func MoveEnd(start, end, newStart string) (string, bool) {
+	in := EventInput{Text: "event", Start: start, End: end}
+	e, err := in.New()
+	if err != nil {
+		return "", false
+	}
+	if e, err = reschedule(e, &newStart, nil); err != nil {
+		return "", false
+	}
+	return InputOf(e).End, true
+}
+
 // Occurrences returns the occurrences of events from the first date to the last,
 // inclusive, in local time.
 func Occurrences(events []calendartxt.Event, first, last time.Time) []calendartxt.Occurrence {

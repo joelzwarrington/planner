@@ -34,33 +34,40 @@ type kind[T any] struct {
 	parse func(io.Reader) ([]T, error)
 	write func(io.Writer, []T) error
 	raw   func(T) string
+	text  func(T) string // raw without the ID
 	id    func(T) string
 	setID func(*T, string)
 	// replaces reports whether a line belongs to another with the same ID.
 	replaces func(T) bool
+	// occurrence identifies a line among those with the same ID.
+	occurrence func(T) string
 	// ids returns the preferred IDs for items without one.
 	ids func([]T) []string
 }
 
 var taskKind = kind[todotxt.Task]{
-	file:     TasksFile,
-	parse:    todotxt.Parse,
-	write:    todotxt.Write,
-	raw:      todotxt.Task.Raw,
-	id:       func(t todotxt.Task) string { return t.Tags["id"] },
-	setID:    func(t *todotxt.Task, id string) { t.Tags["id"] = id },
-	replaces: func(todotxt.Task) bool { return false },
-	ids:      func(tasks []todotxt.Task) []string { return make([]string, len(tasks)) },
+	file:       TasksFile,
+	parse:      todotxt.Parse,
+	write:      todotxt.Write,
+	raw:        todotxt.Task.Raw,
+	text:       TaskText,
+	id:         func(t todotxt.Task) string { return t.Tags["id"] },
+	setID:      func(t *todotxt.Task, id string) { t.Tags["id"] = id },
+	replaces:   func(todotxt.Task) bool { return false },
+	occurrence: func(todotxt.Task) string { return "" },
+	ids:        func(tasks []todotxt.Task) []string { return make([]string, len(tasks)) },
 }
 
 var eventKind = kind[calendartxt.Event]{
-	file:     EventsFile,
-	parse:    func(r io.Reader) ([]calendartxt.Event, error) { return calendartxt.Parse(r, time.Local) },
-	write:    calendartxt.Write,
-	raw:      calendartxt.Event.Raw,
-	id:       func(e calendartxt.Event) string { return e.ID },
-	setID:    func(e *calendartxt.Event, id string) { e.ID = id },
-	replaces: func(e calendartxt.Event) bool { return !e.Replaces.IsZero() },
+	file:       EventsFile,
+	parse:      func(r io.Reader) ([]calendartxt.Event, error) { return calendartxt.Parse(r, time.Local) },
+	write:      calendartxt.Write,
+	raw:        calendartxt.Event.Raw,
+	text:       EventText,
+	id:         func(e calendartxt.Event) string { return e.ID },
+	setID:      func(e *calendartxt.Event, id string) { e.ID = id },
+	replaces:   func(e calendartxt.Event) bool { return !e.Replaces.IsZero() },
+	occurrence: func(e calendartxt.Event) string { return FormatDate(e.Replaces) },
 	// Events keep the UID they already have in exported calendars.
 	ids: ics.UIDs,
 }

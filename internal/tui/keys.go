@@ -46,25 +46,25 @@ func (k keyMap) FullHelp() [][]key.Binding {
 
 // formKeyMap has the keys that work in a form, where others are for typing.
 type formKeyMap struct {
+	Next     key.Binding // huh handles this and Previous
+	Previous key.Binding
 	Save     key.Binding
 	Cancel   key.Binding
-	Next     key.Binding
-	Previous key.Binding
 	Quit     key.Binding
 }
 
 func newFormKeyMap() formKeyMap {
 	return formKeyMap{
-		Save:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "save")),
+		Next:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "next")),
+		Previous: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "back")),
+		Save:     key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save")),
 		Cancel:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
-		Next:     key.NewBinding(key.WithKeys("tab", "down"), key.WithHelp("tab", "next field")),
-		Previous: key.NewBinding(key.WithKeys("shift+tab", "up")),
 		Quit:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
 	}
 }
 
 func (k formKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Save, k.Cancel, k.Next, k.Quit}
+	return []key.Binding{k.Next, k.Previous, k.Save, k.Cancel, k.Quit}
 }
 
 func (k formKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }

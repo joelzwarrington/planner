@@ -65,7 +65,8 @@ type loadedMsg struct {
 
 	tasks     []todotxt.Task // those to show, in order
 	tasksErr  error
-	events    []calendartxt.Occurrence
+	calendar  []calendartxt.Event
+	events    []calendartxt.Occurrence // of those in calendar, in order
 	eventsErr error
 }
 
@@ -84,9 +85,8 @@ func load() tea.Msg {
 	msg.tasks = slices.DeleteFunc(msg.tasks, func(t todotxt.Task) bool { return t.Done })
 	slices.SortStableFunc(msg.tasks, planner.CompareTasks)
 
-	var events []calendartxt.Event
-	events, msg.eventsErr = planner.LoadEvents()
-	msg.events = planner.Occurrences(events, msg.today, msg.today.AddDate(0, 0, eventDays-1))
+	msg.calendar, msg.eventsErr = planner.LoadEvents()
+	msg.events = planner.Occurrences(msg.calendar, msg.today, msg.today.AddDate(0, 0, eventDays-1))
 	return msg
 }
 
@@ -119,7 +119,7 @@ func setDone(seen todotxt.Task, done bool) tea.Cmd {
 			return nil
 		}
 		t, err := planner.UpdateTask(seen, update)
-		if errors.Is(err, planner.ErrTaskChanged) {
+		if errors.Is(err, planner.ErrItemChanged) {
 			t, err = planner.UpdateTask(t, update)
 		}
 		return doneMsg{t, done, err}

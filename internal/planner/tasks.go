@@ -12,13 +12,6 @@ import (
 
 var errEmpty = errors.New("can't be empty")
 
-var (
-	// ErrTaskChanged means that a task isn't as the user saw it.
-	ErrTaskChanged = errors.New("the task was changed elsewhere")
-	// ErrTaskGone means that a task isn't in TasksFile anymore.
-	ErrTaskGone = errors.New("the task is no longer in " + TasksFile)
-)
-
 // TaskFields are values for a task's fields, as written by the user. Those that
 // are nil are left as they are, and empty ones are removed.
 type TaskFields struct {
@@ -120,62 +113,6 @@ func RewriteTask(t *todotxt.Task, text, priority, due string) error {
 	words.Done, words.CompletedOn, words.CreatedOn = t.Done, t.CompletedOn, t.CreatedOn
 	*t = words
 	return nil
-}
-
-// AddTask adds a task to TasksFile.
-func AddTask(t todotxt.Task) error {
-	filesMu.Lock()
-	defer filesMu.Unlock()
-	tasks, err := LoadTasks()
-	if err != nil {
-		return err
-	}
-	return SaveTasks(append(tasks, t))
-}
-
-// UpdateTask changes a task in TasksFile, given how the user saw it, and returns
-// the new one. If it has changed since, it returns the current one along with
-// ErrTaskChanged.
-func UpdateTask(seen todotxt.Task, update func(*todotxt.Task) error) (todotxt.Task, error) {
-	filesMu.Lock()
-	defer filesMu.Unlock()
-	tasks, err := LoadTasks()
-	if err != nil {
-		return todotxt.Task{}, err
-	}
-	i := FindTask(tasks, seen)
-	if i < 0 {
-		return todotxt.Task{}, ErrTaskGone
-	}
-	if comparableText(tasks[i]) != comparableText(seen) {
-		return tasks[i], ErrTaskChanged
-	}
-	if err := update(&tasks[i]); err != nil {
-		return todotxt.Task{}, err
-	}
-	return tasks[i], SaveTasks(tasks)
-}
-
-// FindTask returns the index of a task that was loaded earlier, or -1. It may have
-// been given an ID since. If it already had one, its text may have changed.
-func FindTask(tasks []todotxt.Task, seen todotxt.Task) int {
-	id, text := seen.Tags["id"], comparableText(seen)
-	changed := -1
-	for i, t := range tasks {
-		sameID := t.Tags["id"] == id
-		if (sameID || id == "") && comparableText(t) == text {
-			return i
-		}
-		if sameID && id != "" && changed < 0 {
-			changed = i
-		}
-	}
-	return changed
-}
-
-// comparableText returns a task's text without what changes when it's given an ID.
-func comparableText(t todotxt.Task) string {
-	return strings.Join(strings.Fields(TaskText(t)), " ")
 }
 
 // SetDone marks a task as done today, or as not done. It reports whether that
