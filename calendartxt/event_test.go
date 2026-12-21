@@ -508,6 +508,17 @@ func TestEventRawAfterEdit(t *testing.T) {
 	}
 }
 
+func TestEventSummary(t *testing.T) {
+	e := parse(t, `2026-12-21 09:00 Meet @bob loc:"Room 4" about  +Launch due:soon`)
+	if got, want := e.Summary(), "Meet @bob about +Launch"; got != want {
+		t.Errorf("Summary() = %q, want %q", got, want)
+	}
+	e.Description = "Call"
+	if got, want := e.Summary(), "Call +Launch @bob"; got != want {
+		t.Errorf("Summary() after edit = %q, want %q", got, want)
+	}
+}
+
 func TestParseWriteFiles(t *testing.T) {
 	tests := []struct {
 		name       string

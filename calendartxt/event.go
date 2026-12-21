@@ -182,6 +182,27 @@ func (e Event) Raw() string {
 	return when + text
 }
 
+// Summary returns the event's description, projects and contexts on one line. A
+// parsed event keeps their original wording if they are unchanged.
+func (e Event) Summary() string {
+	if e.raw != "" {
+		orig, text, err := parseLine(e.raw, e.loc)
+		if err == nil && e.Description == orig.Description &&
+			slices.Equal(e.Projects, orig.Projects) &&
+			slices.Equal(e.Contexts, orig.Contexts) {
+			tokens, _ := scan(text) // parseLine has checked it
+			var words []string
+			for _, tok := range tokens {
+				if tok.key == "" {
+					words = append(words, tok.value)
+				}
+			}
+			return strings.Join(words, " ")
+		}
+	}
+	return Event{Description: e.Description, Projects: e.Projects, Contexts: e.Contexts}.formatText()
+}
+
 // Write writes events to w, one per line. If any event can't be represented in
 // the format, it returns an error without writing anything.
 func Write(w io.Writer, events []Event) error {
