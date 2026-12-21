@@ -1,4 +1,4 @@
-package remote
+package sync
 
 import (
 	"bytes"
@@ -76,7 +76,7 @@ func (c computer) try(t *testing.T, args ...string) (stdout, logs string, err er
 	t.Chdir(c.dir)
 	var out, logged bytes.Buffer
 	cmd := &cobra.Command{Use: "planner", SilenceUsage: true, SilenceErrors: true}
-	cmd.AddCommand(NewCommands()...)
+	cmd.AddCommand(NewCommand())
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
@@ -133,24 +133,24 @@ func TestSync(t *testing.T) {
 		events = "2026-12-25 Christmas\n2027-01-05 10:30 Team sync every:tue id:sync\n2027-01-13 14:00 Team sync id:sync replaces:2027-01-12\n"
 	)
 	desktop.write(t, tasks, events)
-	if logs := desktop.run(t, "login", url); !strings.Contains(logs, "created a new account") {
+	if logs := desktop.run(t, "sync", "login", url); !strings.Contains(logs, "created a new account") {
 		t.Errorf("got logs %s", logs)
 	}
 	equal(t, "tasks before syncing", desktop.read(t, "todo.txt"), tasks)
 
 	// The laptop's key is added first, so that it uses the same account.
-	desktop.run(t, "keys", "add", filepath.Join(laptop.home, ".ssh", "id_ed25519.pub"))
-	if logs := laptop.run(t, "login", url); !strings.Contains(logs, "existing account") {
+	desktop.run(t, "sync", "keys", "add", filepath.Join(laptop.home, ".ssh", "id_ed25519.pub"))
+	if logs := laptop.run(t, "sync", "login", url); !strings.Contains(logs, "existing account") {
 		t.Errorf("got logs %s", logs)
 	}
-	if _, _, err := desktop.try(t, "keys", "add", filepath.Join(laptop.home, ".ssh", "id_ed25519")); err == nil {
+	if _, _, err := desktop.try(t, "sync", "keys", "add", filepath.Join(laptop.home, ".ssh", "id_ed25519")); err == nil {
 		t.Error("sent a private key")
 	}
-	if _, _, err := desktop.try(t, "sync"); err == nil || !strings.Contains(err.Error(), "planner link") {
+	if _, _, err := desktop.try(t, "sync"); err == nil || !strings.Contains(err.Error(), "planner sync link") {
 		t.Errorf("syncing without a link: got error %v", err)
 	}
-	desktop.run(t, "link", "personal")
-	laptop.run(t, "link", "personal")
+	desktop.run(t, "sync", "link", "personal")
+	laptop.run(t, "sync", "link", "personal")
 
 	// A dry run changes nothing.
 	if logs := desktop.run(t, "sync", "-n"); !strings.Contains(logs, "Christmas") || strings.Contains(logs, "id:") {
@@ -165,7 +165,7 @@ func TestSync(t *testing.T) {
 	if n := strings.Count(desktop.read(t, "todo.txt"), " id:"); n != 3 {
 		t.Errorf("%d tasks have an ID", n)
 	}
-	if logs := desktop.run(t, "sync"); !strings.Contains(logs, "changes=0") {
+	if logs := desktop.run(t, "sync", "run"); !strings.Contains(logs, "changes=0") {
 		t.Errorf("syncing again: got logs %s", logs)
 	}
 
@@ -189,28 +189,28 @@ func TestSync(t *testing.T) {
 	equal(t, "desktop events", desktop.lines(t, "calendar.txt"), want)
 
 	// Another directory can sync with another space.
-	desktop.run(t, "spaces", "add", "work")
-	out, _, err := desktop.try(t, "spaces", "list")
+	desktop.run(t, "sync", "spaces", "add", "work")
+	out, _, err := desktop.try(t, "sync", "spaces", "list")
 	if err != nil || !strings.Contains(out, "personal") || !strings.Contains(out, "work") {
 		t.Errorf("got %s, %v", out, err)
 	}
 	work := computer{desktop.home, t.TempDir()}
 	work.write(t, "Write report\n", "")
-	work.run(t, "link", "work")
+	work.run(t, "sync", "link", "work")
 	work.run(t, "sync")
 	laptop.run(t, "sync")
 	equal(t, "work tasks", work.lines(t, "todo.txt"), "Write report")
 	if strings.Contains(laptop.read(t, "todo.txt"), "report") {
 		t.Error("spaces are mixed up")
 	}
-	if _, _, err := work.try(t, "link", "personal"); err == nil {
+	if _, _, err := work.try(t, "sync", "link", "personal"); err == nil {
 		t.Error("changed the link without --replace")
 	}
 
 	// Another user has spaces of their own.
 	stranger := newComputer(t)
-	stranger.run(t, "login", url)
-	stranger.run(t, "link", "personal")
+	stranger.run(t, "sync", "login", url)
+	stranger.run(t, "sync", "link", "personal")
 	stranger.run(t, "sync")
 	equal(t, "another user's tasks", stranger.read(t, "todo.txt"), "")
 }
@@ -220,10 +220,10 @@ func TestSyncCopies(t *testing.T) {
 	url := startServer(t)
 	one := newComputer(t)
 	two := computer{one.home, t.TempDir()}
-	one.run(t, "login", url)
+	one.run(t, "sync", "login", url)
 	for _, c := range []computer{one, two} {
 		c.write(t, "Call Mom\nCall Mom\nBuy milk\n", "2026-12-25 Christmas\n")
-		c.run(t, "link", "personal")
+		c.run(t, "sync", "link", "personal")
 		c.run(t, "sync")
 	}
 	equal(t, "tasks", two.read(t, "todo.txt"), one.read(t, "todo.txt"))
@@ -234,8 +234,8 @@ func TestSyncCopies(t *testing.T) {
 func TestPermissions(t *testing.T) {
 	url := startServer(t)
 	c := newComputer(t)
-	c.run(t, "login", url)
-	c.run(t, "link", "personal")
+	c.run(t, "sync", "login", url)
+	c.run(t, "sync", "link", "personal")
 	config, err := os.UserConfigDir()
 	if err != nil {
 		t.Fatal(err)
@@ -251,9 +251,17 @@ func TestPermissions(t *testing.T) {
 	}
 }
 
+// A mistyped subcommand must not sync.
+func TestUnknownSubcommand(t *testing.T) {
+	c := newComputer(t)
+	if _, _, err := c.try(t, "sync", "lgoin"); err == nil || !strings.Contains(err.Error(), "unknown command") {
+		t.Errorf("got error %v", err)
+	}
+}
+
 func TestLoginInsecure(t *testing.T) {
 	c := newComputer(t)
-	if _, _, err := c.try(t, "login", "http://planner.example.com"); err == nil || !strings.Contains(err.Error(), "--insecure") {
+	if _, _, err := c.try(t, "sync", "login", "http://planner.example.com"); err == nil || !strings.Contains(err.Error(), "--insecure") {
 		t.Errorf("got error %v", err)
 	}
 }

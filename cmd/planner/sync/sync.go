@@ -1,6 +1,5 @@
-// Package remote implements the planner commands that use a plannerd server:
-// login, spaces, link, sync and keys.
-package remote
+// Package sync implements the "planner sync" command.
+package sync
 
 import (
 	"errors"
@@ -17,15 +16,22 @@ import (
 	"joelw.dev/planner/syncer"
 )
 
-// NewCommands returns the commands.
-func NewCommands() []*cobra.Command {
-	return []*cobra.Command{
+// NewCommand returns the "sync" command. By itself, it does the same as its "run"
+// subcommand.
+func NewCommand() *cobra.Command {
+	cmd := newRunCommand()
+	cmd.Use = "sync"
+	cmd.Example = `  planner sync login https://planner.example.com
+  planner sync link personal
+  planner sync`
+	cmd.AddCommand(
+		newRunCommand(),
 		newLoginCommand(),
-		newSpacesCommand(),
 		newLinkCommand(),
-		newSyncCommand(),
+		newSpacesCommand(),
 		newKeysCommand(),
-	}
+	)
+	return cmd
 }
 
 func newLoginCommand() *cobra.Command {
@@ -36,8 +42,8 @@ func newLoginCommand() *cobra.Command {
 		Long: `Log in to a server with your SSH key.
 
 If the key is new to the server, this creates an account. To use an account from
-another computer, first add this computer's key there with "planner keys add".`,
-		Example: `  planner login https://planner.example.com`,
+another computer, first add this computer's key there with "planner sync keys add".`,
+		Example: `  planner sync login https://planner.example.com`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			created, err := planner.Login(cmd.Context(), args[0], opts, cmd.ErrOrStderr())
@@ -122,7 +128,7 @@ func newLinkCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "link <space>",
 		Short:   "Choose the space that this directory syncs with",
-		Example: `  planner link personal`,
+		Example: `  planner sync link personal`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, server, err := planner.Connect("")
@@ -144,10 +150,10 @@ func newLinkCommand() *cobra.Command {
 	return cmd
 }
 
-func newSyncCommand() *cobra.Command {
+func newRunCommand() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use:   "sync",
+		Use:   "run",
 		Short: "Sync the tasks and events in this directory",
 		Long: `Sync the tasks and events in this directory.
 
@@ -203,7 +209,7 @@ func newKeysCommand() *cobra.Command {
 	cmd.AddCommand(&cobra.Command{
 		Use:     "add <file>",
 		Short:   "Add the public key of another computer",
-		Example: `  planner keys add laptop.pub`,
+		Example: `  planner sync keys add laptop.pub`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			data, err := os.ReadFile(args[0])

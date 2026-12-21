@@ -10,7 +10,7 @@ import (
 
 	"joelw.dev/planner/cmd/planner/events"
 	"joelw.dev/planner/cmd/planner/initialize"
-	"joelw.dev/planner/cmd/planner/remote"
+	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
 )
 
@@ -46,14 +46,9 @@ func newCommand() *cobra.Command {
 		initialize.NewCommand(),
 		tasks.NewCommand(),
 		events.NewCommand(),
+		sync.NewCommand(),
 	} {
 		sub.GroupID = group.ID
-		cmd.AddCommand(sub)
-	}
-	syncGroup := &cobra.Group{ID: "sync", Title: "Sync commands:"}
-	cmd.AddGroup(syncGroup)
-	for _, sub := range remote.NewCommands() {
-		sub.GroupID = syncGroup.ID
 		cmd.AddCommand(sub)
 	}
 	return cmd

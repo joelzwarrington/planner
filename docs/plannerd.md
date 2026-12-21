@@ -18,23 +18,23 @@ Whoever runs the server can read its users' tasks and events. Use an encrypted d
 ## Syncing
 
 ```sh
-planner login https://planner.example.com --code choose-a-secret
-planner link personal
+planner sync login https://planner.example.com --code choose-a-secret
+planner sync link personal
 planner sync
 ```
 
 Accounts are identified by SSH key. To use the same account on another computer, add its key **before** logging in there:
 
 ```sh
-planner keys add laptop.pub                  # on the first computer
-planner login https://planner.example.com    # on the laptop
+planner sync keys add laptop.pub                  # on the first computer
+planner sync login https://planner.example.com    # on the laptop
 ```
 
 Each directory syncs with one space, which has its own tasks and events:
 
 ```sh
-planner spaces add work
-cd ~/work && planner init && planner link work && planner sync
+planner sync spaces add work
+cd ~/work && planner init && planner sync link work && planner sync
 ```
 
 - Syncing adds an `id:` tag to each task and event. Lists don't show it.

@@ -22,9 +22,9 @@ import (
 
 var (
 	// ErrNotLoggedIn means that the user has to log in to a server.
-	ErrNotLoggedIn = errors.New(`not logged in, run "planner login <server>"`)
+	ErrNotLoggedIn = errors.New(`not logged in, run "planner sync login <server>"`)
 	// ErrNotLinked means that the current directory doesn't sync with a space.
-	ErrNotLinked = errors.New(`this directory isn't linked to a space, run "planner link <space>"`)
+	ErrNotLinked = errors.New(`this directory isn't linked to a space, run "planner sync link <space>"`)
 	// ErrLinked means that the current directory syncs with another space.
 	ErrLinked = errors.New("this directory is already linked to another space")
 	// ErrInsecure means that others on the network could read what's sent to a
@@ -223,7 +223,7 @@ func LinkSpace(ctx context.Context, client *api.Client, server, space string, re
 	}
 	switch len(found) {
 	case 0:
-		return nil, fmt.Errorf(`there is no space %q, run "planner spaces list" to see yours`, space)
+		return nil, fmt.Errorf(`there is no space %q, run "planner sync spaces list" to see yours`, space)
 	case 1:
 	default:
 		return nil, fmt.Errorf("there are %d spaces named %q, use the ID instead", len(found), space)
