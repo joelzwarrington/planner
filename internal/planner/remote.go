@@ -13,8 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-
-	"golang.org/x/crypto/ssh"
+	"strings"
 
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/syncer"
@@ -24,7 +23,7 @@ var (
 	// ErrNotLoggedIn means that the user has to log in to a server.
 	ErrNotLoggedIn = errors.New(`not logged in, run "planner sync login <server>"`)
 	// ErrNotLinked means that the current directory doesn't sync with a space.
-	ErrNotLinked = errors.New(`this directory isn't linked to a space, run "planner sync link <space>"`)
+	ErrNotLinked = errors.New(`this directory isn't linked to a space, run "planner sync link"`)
 	// ErrLinked means that the current directory syncs with another space.
 	ErrLinked = errors.New("this directory is already linked to another space")
 	// ErrInsecure means that others on the network could read what's sent to a
@@ -174,13 +173,6 @@ func sign(ctx context.Context, key string, message []byte, stderr io.Writer) ([]
 	return signature, nil
 }
 
-// IsPublicKey reports whether data is an SSH public key, so that a private one
-// isn't sent by mistake.
-func IsPublicKey(data []byte) bool {
-	_, _, _, _, err := ssh.ParseAuthorizedKey(data)
-	return err == nil && !bytes.Contains(data, []byte("PRIVATE KEY"))
-}
-
 // linkFile holds the [Link] of the current directory. Each remote service would
 // have a file of its own.
 var linkFile = filepath.Join(".planner", "plannerd.json")
@@ -203,13 +195,17 @@ func LoadLink() (*Link, error) {
 	return &l, err
 }
 
+// DefaultSpace is the name of the space that new accounts have.
+const DefaultSpace = "personal"
+
 // LinkSpace links the current directory to a space, given its name or ID, on a
-// server from [Connect]. If it's already linked to another one, it returns
+// server from [Connect]. If there is none, it creates one with that name, which
+// it reports. If the directory is already linked to another space, it returns
 // ErrLinked unless replace is set.
-func LinkSpace(ctx context.Context, client *api.Client, server, space string, replace bool) (*Link, error) {
+func LinkSpace(ctx context.Context, client *api.Client, server, space string, replace bool) (l *Link, created bool, err error) {
 	spaces, err := client.Spaces(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var found []api.Space
 	for _, s := range spaces {
@@ -221,26 +217,33 @@ func LinkSpace(ctx context.Context, client *api.Client, server, space string, re
 			found = append(found, s)
 		}
 	}
-	switch len(found) {
-	case 0:
-		return nil, fmt.Errorf(`there is no space %q, run "planner sync spaces list" to see yours`, space)
-	case 1:
-	default:
-		return nil, fmt.Errorf("there are %d spaces named %q, use the ID instead", len(found), space)
+	if len(found) > 1 {
+		var ids []string
+		for _, s := range found {
+			ids = append(ids, s.ID)
+		}
+		return nil, false, fmt.Errorf("there are %d spaces named %q, use an ID instead: %s", len(found), space, strings.Join(ids, ", "))
 	}
 
 	old, err := LoadLink()
 	switch {
 	case errors.Is(err, ErrNotLinked):
 	case err != nil:
-		return nil, err
-	case old.Server == server && old.Space.ID == found[0].ID:
-		return old, nil // keep what was synced
+		return nil, false, err
+	case len(found) == 1 && old.Server == server && old.Space.ID == found[0].ID:
+		return old, false, nil // keep what was synced
 	case !replace:
-		return nil, ErrLinked
+		return nil, false, ErrLinked
 	}
-	l := &Link{Server: server, Space: found[0]}
-	return l, l.save()
+	if len(found) == 0 {
+		s, err := client.CreateSpace(ctx, space)
+		if err != nil {
+			return nil, false, err
+		}
+		found, created = []api.Space{s}, true
+	}
+	l = &Link{Server: server, Space: found[0]}
+	return l, created, l.save()
 }
 
 func (l *Link) save() error {

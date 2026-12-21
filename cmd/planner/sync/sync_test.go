@@ -138,18 +138,21 @@ func TestSync(t *testing.T) {
 	}
 	equal(t, "tasks before syncing", desktop.read(t, "todo.txt"), tasks)
 
-	// The laptop's key is added first, so that it uses the same account.
-	desktop.run(t, "sync", "keys", "add", filepath.Join(laptop.home, ".ssh", "id_ed25519.pub"))
-	if logs := laptop.run(t, "sync", "login", url); !strings.Contains(logs, "existing account") {
-		t.Errorf("got logs %s", logs)
+	// The laptop has the same key, and so the same account.
+	if err := os.CopyFS(filepath.Join(laptop.home, ".ssh2"), os.DirFS(filepath.Join(desktop.home, ".ssh"))); err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := desktop.try(t, "sync", "keys", "add", filepath.Join(laptop.home, ".ssh", "id_ed25519")); err == nil {
-		t.Error("sent a private key")
+	key := filepath.Join(laptop.home, ".ssh2", "id_ed25519")
+	if err := os.Chmod(key, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if logs := laptop.run(t, "sync", "login", url, "--key", key); !strings.Contains(logs, "existing account") {
+		t.Errorf("got logs %s", logs)
 	}
 	if _, _, err := desktop.try(t, "sync"); err == nil || !strings.Contains(err.Error(), "planner sync link") {
 		t.Errorf("syncing without a link: got error %v", err)
 	}
-	desktop.run(t, "sync", "link", "personal")
+	desktop.run(t, "sync", "link")
 	laptop.run(t, "sync", "link", "personal")
 
 	// A dry run changes nothing.
@@ -165,7 +168,7 @@ func TestSync(t *testing.T) {
 	if n := strings.Count(desktop.read(t, "todo.txt"), " id:"); n != 3 {
 		t.Errorf("%d tasks have an ID", n)
 	}
-	if logs := desktop.run(t, "sync", "run"); !strings.Contains(logs, "changes=0") {
+	if logs := desktop.run(t, "sync"); !strings.Contains(logs, "changes=0") {
 		t.Errorf("syncing again: got logs %s", logs)
 	}
 
@@ -189,14 +192,13 @@ func TestSync(t *testing.T) {
 	equal(t, "desktop events", desktop.lines(t, "calendar.txt"), want)
 
 	// Another directory can sync with another space.
-	desktop.run(t, "sync", "spaces", "add", "work")
-	out, _, err := desktop.try(t, "sync", "spaces", "list")
-	if err != nil || !strings.Contains(out, "personal") || !strings.Contains(out, "work") {
-		t.Errorf("got %s, %v", out, err)
-	}
 	work := computer{desktop.home, t.TempDir()}
 	work.write(t, "Write report\n", "")
-	work.run(t, "sync", "link", "work")
+	for _, want := range []string{"new space", "existing space"} {
+		if logs := work.run(t, "sync", "link", "work"); !strings.Contains(logs, want) {
+			t.Errorf("got logs %s, want %q", logs, want)
+		}
+	}
 	work.run(t, "sync")
 	laptop.run(t, "sync")
 	equal(t, "work tasks", work.lines(t, "todo.txt"), "Write report")
@@ -205,6 +207,12 @@ func TestSync(t *testing.T) {
 	}
 	if _, _, err := work.try(t, "sync", "link", "personal"); err == nil {
 		t.Error("changed the link without --replace")
+	}
+	if _, _, err := work.try(t, "sync", "link", "typo"); err == nil {
+		t.Error("changed the link to a new space without --replace")
+	}
+	if logs := work.run(t, "sync", "link", "typo", "--replace"); !strings.Contains(logs, "new space") {
+		t.Errorf("created a space without linking to it: got logs %s", logs)
 	}
 
 	// Another user has spaces of their own.

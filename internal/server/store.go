@@ -17,6 +17,7 @@ import (
 	_ "modernc.org/sqlite" // the database driver
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/syncer"
 )
 
@@ -215,7 +216,7 @@ func (s *store) login(ctx context.Context, key api.Key, allow func(users int) er
 			if err := insertKey(ctx, tx, userID, key); err != nil {
 				return err
 			}
-			_, err = insertSpace(ctx, tx, userID, "personal")
+			_, err = insertSpace(ctx, tx, userID, planner.DefaultSpace)
 		}
 		if err != nil {
 			return err

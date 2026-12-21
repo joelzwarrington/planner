@@ -19,21 +19,15 @@ Whoever runs the server can read its users' tasks and events. Use an encrypted d
 
 ```sh
 planner sync login https://planner.example.com --code choose-a-secret
-planner sync link personal
+planner sync link
 planner sync
 ```
 
-Accounts are identified by SSH key. To use the same account on another computer, add its key **before** logging in there:
+Accounts are identified by SSH key. To use the same account on another computer, log in there with the same key, using `--key` if it isn't the first one in `~/.ssh`. A different key creates a separate account.
+
+Each directory syncs with one space, which has its own tasks and events. That's `personal` unless you name another one, which is created if it doesn't exist:
 
 ```sh
-planner sync keys add laptop.pub                  # on the first computer
-planner sync login https://planner.example.com    # on the laptop
-```
-
-Each directory syncs with one space, which has its own tasks and events:
-
-```sh
-planner sync spaces add work
 cd ~/work && planner init && planner sync link work && planner sync
 ```
 
