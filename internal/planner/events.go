@@ -127,6 +127,29 @@ func WithReplacements(events []calendartxt.Event, indexes []int) []int {
 	return slices.Compact(all)
 }
 
+// FilterEvents returns the events that have any of the projects and any of the
+// contexts, either of which may be empty to match all events. If part of a
+// series matches, whether that's the repeating event or one that replaces an
+// occurrence, all of it is included.
+func FilterEvents(events []calendartxt.Event, projects, contexts []string) []calendartxt.Event {
+	matches := func(e calendartxt.Event) bool {
+		return MatchesAny(e.Projects, projects) && MatchesAny(e.Contexts, contexts)
+	}
+	series := make(map[string]bool) // IDs with a match
+	for _, e := range events {
+		if e.ID != "" && matches(e) {
+			series[e.ID] = true
+		}
+	}
+	var found []calendartxt.Event
+	for _, e := range events {
+		if series[e.ID] || matches(e) {
+			found = append(found, e)
+		}
+	}
+	return found
+}
+
 // SkipOccurrence makes the repeating event at index i skip its occurrence on a
 // date in local time.
 func SkipOccurrence(events []calendartxt.Event, i int, date time.Time) error {

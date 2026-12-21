@@ -68,7 +68,30 @@ func load[T any](name string, parse func(io.Reader) ([]T, error)) ([]T, error) {
 
 // save replaces the contents of the named file, which must exist. The file is
 // left unchanged if there is an error.
-func save[T any](name string, items []T, write func(io.Writer, []T) error) (err error) {
+func save[T any](name string, items []T, write func(io.Writer, []T) error) error {
+	return replaceFile(name, func(w io.Writer) error { return write(w, items) })
+}
+
+// WriteFile creates the named file, or replaces its contents, with what write
+// writes. If there is an error, an existing file is left unchanged and a new one
+// isn't created.
+func WriteFile(name string, write func(io.Writer) error) error {
+	err := Create(name)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	created := err == nil
+	if err := replaceFile(name, write); err != nil {
+		if created {
+			os.Remove(name)
+		}
+		return err
+	}
+	return nil
+}
+
+// replaceFile is like [WriteFile], but the file must exist.
+func replaceFile(name string, write func(io.Writer) error) (err error) {
 	// Renaming over a symbolic link would replace the link and not its target.
 	name, err = filepath.EvalSymlinks(name)
 	if err != nil {
@@ -88,7 +111,7 @@ func save[T any](name string, items []T, write func(io.Writer, []T) error) (err 
 			os.Remove(f.Name())
 		}
 	}()
-	if err := write(f, items); err != nil {
+	if err := write(f); err != nil {
 		return err
 	}
 	if err := f.Chmod(info.Mode().Perm()); err != nil {

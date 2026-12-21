@@ -33,6 +33,7 @@ func NewCommand() *cobra.Command {
 		newListCommand(),
 		newEditCommand(),
 		newRemoveCommand(),
+		newExportCommand(),
 	)
 	return cmd
 }
@@ -114,13 +115,9 @@ func newListCommand() *cobra.Command {
 					return errors.New("--to can't be before --from")
 				}
 			}
-			wantProjects, err := planner.ParseNames("+", projects)
+			wantProjects, wantContexts, err := parseFilter(projects, contexts)
 			if err != nil {
-				return fmt.Errorf("--project: %w", err)
-			}
-			wantContexts, err := planner.ParseNames("@", contexts)
-			if err != nil {
-				return fmt.Errorf("--context: %w", err)
+				return err
 			}
 
 			events, err := planner.LoadEvents()
@@ -154,6 +151,17 @@ func newListCommand() *cobra.Command {
 	flags.StringArrayVarP(&contexts, "context", "c", nil, "only list events in the context with this `name` (repeatable, matches any)")
 	flags.BoolVar(&asJSON, "json", false, "print events as JSON")
 	return cmd
+}
+
+// parseFilter checks the values of the --project and --context flags.
+func parseFilter(projects, contexts []string) (wantProjects, wantContexts []string, err error) {
+	if wantProjects, err = planner.ParseNames("+", projects); err != nil {
+		return nil, nil, fmt.Errorf("--project: %w", err)
+	}
+	if wantContexts, err = planner.ParseNames("@", contexts); err != nil {
+		return nil, nil, fmt.Errorf("--context: %w", err)
+	}
+	return wantProjects, wantContexts, nil
 }
 
 func newEditCommand() *cobra.Command {
