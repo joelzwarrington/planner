@@ -23,3 +23,4 @@ planner events import calendar.ics
 | [calendartxt](calendartxt) | Reads and writes `calendar.txt`    |
 | [ics](ics)                 | Converts events to and from `.ics` |
 | [syncer](syncer)           | Syncs items with a remote service  |
+| [sshsig](sshsig)           | Verifies signatures by SSH keys    |

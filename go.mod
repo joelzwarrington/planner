@@ -6,6 +6,7 @@ require (
 	charm.land/log/v2 v2.0.1
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
 	github.com/spf13/cobra v1.10.2
+	golang.org/x/crypto v0.62.0
 )
 
 require (
