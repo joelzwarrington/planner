@@ -36,12 +36,12 @@ async function get(path) {
 const next = () => location.assign(document.body.dataset.next || "/");
 
 const actions = {
-  async signin() {
-    await get("/signin");
+  async login() {
+    await get("/login");
     next();
   },
-  async signup(form) {
-    await create("/signup", Object.fromEntries(new FormData(form)));
+  async register(form) {
+    await create("/register", Object.fromEntries(new FormData(form)));
     document.getElementById("codes").submit();
   },
   async add() {

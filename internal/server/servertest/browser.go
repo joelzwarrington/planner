@@ -243,7 +243,7 @@ func (b *Browser) Finish(ctx context.Context, path string, assertion any) error 
 	return b.post(ctx, path+"/finish", assertion, nil)
 }
 
-// Use uses a passkey to sign in ("/signin") or to verify the user ("/verify").
+// Use uses a passkey to sign in ("/login") or to verify the user ("/verify").
 func (b *Browser) Use(ctx context.Context, path string, p *Passkey) error {
 	assertion, err := b.Assertion(ctx, path, p)
 	if err != nil {
@@ -254,7 +254,7 @@ func (b *Browser) Use(ctx context.Context, path string, p *Passkey) error {
 
 // SignUp creates an account.
 func (b *Browser) SignUp(ctx context.Context, name, code string) error {
-	return b.Create(ctx, "/signup", map[string]string{"name": name, "code": code})
+	return b.Create(ctx, "/register", map[string]string{"name": name, "code": code})
 }
 
 // Approve approves a computer.

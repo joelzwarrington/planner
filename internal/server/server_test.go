@@ -309,7 +309,7 @@ func TestTelemetry(t *testing.T) {
 		t.Fatalf("got %+v, %v", res, err)
 	}
 	b.Origin = "https://evil.example.com"
-	if err := b.Use(t.Context(), "/signin", b.Passkeys[0]); err == nil {
+	if err := b.Use(t.Context(), "/login", b.Passkeys[0]); err == nil {
 		t.Fatal("used a passkey on another site")
 	}
 	token := login(t, url, b)

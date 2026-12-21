@@ -87,10 +87,10 @@ func (s *Server) handleWeb() {
 	page("POST /signout", s.signOut)
 
 	// The script uses these.
-	s.handle("POST /signup/begin", s.limit(s.limiter, s.beginSignup))
-	s.handle("POST /signup/finish", s.limit(s.limiter, s.finishSignup))
-	s.handle("POST /signin/begin", s.limit(s.limiter, s.beginSignIn))
-	s.handle("POST /signin/finish", s.limit(s.limiter, s.finishSignIn))
+	s.handle("POST /register/begin", s.limit(s.limiter, s.beginRegister))
+	s.handle("POST /register/finish", s.limit(s.limiter, s.finishRegister))
+	s.handle("POST /login/begin", s.limit(s.limiter, s.beginLogin))
+	s.handle("POST /login/finish", s.limit(s.limiter, s.finishLogin))
 	s.handle("POST /verify/begin", s.limit(s.limiter, s.signedIn(s.beginVerify)))
 	s.handle("POST /verify/finish", s.limit(s.limiter, s.signedIn(s.finishVerify)))
 	s.handle("POST /passkeys/begin", s.limit(s.limiter, s.anySession(s.beginAddPasskey)))

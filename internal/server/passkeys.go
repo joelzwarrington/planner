@@ -138,7 +138,7 @@ func (s *Server) finishRegistration(r *http.Request, c ceremony) (passkey, error
 	return passkey{name: browserName(r.UserAgent()), credential: *credential}, nil
 }
 
-func (s *Server) beginSignup(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) beginRegister(w http.ResponseWriter, r *http.Request) error {
 	var req struct{ Name, Code string }
 	if err := readJSON(r, &req); err != nil {
 		return err
@@ -154,11 +154,11 @@ func (s *Server) beginSignup(w http.ResponseWriter, r *http.Request) error {
 	if err := checkUsers(r.Context(), s.store.db, s.config.MaxUsers); err != nil {
 		return err
 	}
-	return s.beginRegistration(w, "signup", &user{id: rand.Text(), name: name})
+	return s.beginRegistration(w, "register", &user{id: rand.Text(), name: name})
 }
 
-func (s *Server) finishSignup(w http.ResponseWriter, r *http.Request) error {
-	c, err := s.finish(w, r, "signup")
+func (s *Server) finishRegister(w http.ResponseWriter, r *http.Request) error {
+	c, err := s.finish(w, r, "register")
 	if err != nil {
 		return err
 	}
@@ -178,16 +178,16 @@ func (s *Server) finishSignup(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) beginSignIn(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) beginLogin(w http.ResponseWriter, r *http.Request) error {
 	options, data, err := s.webauthn.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		return err
 	}
-	return s.begin(w, "signin", nil, data, options)
+	return s.begin(w, "login", nil, data, options)
 }
 
-func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request) error {
-	c, err := s.finish(w, r, "signin")
+func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request) error {
+	c, err := s.finish(w, r, "login")
 	if err != nil {
 		return err
 	}

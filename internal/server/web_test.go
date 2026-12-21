@@ -109,12 +109,12 @@ func TestSignInPages(t *testing.T) {
 	_, url := start(t, Config{SignupCode: "secret"})
 	b := newBrowser(t, url)
 	login := get(t, b, "/login?next=/settings")
-	if login.Status != http.StatusOK || !strings.Contains(login.Body, `data-passkey="signin"`) || strings.Contains(login.Body, `data-passkey="signup"`) ||
+	if login.Status != http.StatusOK || !strings.Contains(login.Body, `data-passkey="login"`) || strings.Contains(login.Body, `data-passkey="register"`) ||
 		!strings.Contains(login.Body, `href="/register?next=%2fsettings"`) {
 		t.Errorf("login page: got %+v", login)
 	}
 	register := get(t, b, "/register")
-	if register.Status != http.StatusOK || !strings.Contains(register.Body, `data-passkey="signup"`) || !strings.Contains(register.Body, `name="code"`) {
+	if register.Status != http.StatusOK || !strings.Contains(register.Body, `data-passkey="register"`) || !strings.Contains(register.Body, `name="code"`) {
 		t.Errorf("register page: got %+v", register)
 	}
 	if err := b.SignUp(t.Context(), "joel", "secret"); err != nil {
@@ -138,32 +138,32 @@ func TestSignIn(t *testing.T) {
 	}
 
 	p := b.Passkeys[0]
-	assertion, err := b.Assertion(t.Context(), "/signin", p)
+	assertion, err := b.Assertion(t.Context(), "/login", p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The ceremony belongs to the browser that began it.
-	wantError(t, "another browser", newBrowser(t, url).Finish(t.Context(), "/signin", assertion), "too long")
-	if err := b.Finish(t.Context(), "/signin", assertion); err != nil {
+	wantError(t, "another browser", newBrowser(t, url).Finish(t.Context(), "/login", assertion), "too long")
+	if err := b.Finish(t.Context(), "/login", assertion); err != nil {
 		t.Fatal(err)
 	}
 	if res := get(t, b, "/settings"); res.Path != "/settings" {
 		t.Errorf("not signed in: got %s", res.Path)
 	}
-	wantError(t, "replay", b.Finish(t.Context(), "/signin", assertion), "too long")
+	wantError(t, "replay", b.Finish(t.Context(), "/login", assertion), "too long")
 
 	b.Unverified = true
-	wantError(t, "unverified user", b.Use(t.Context(), "/signin", p), "wasn't accepted")
+	wantError(t, "unverified user", b.Use(t.Context(), "/login", p), "wasn't accepted")
 	b.Unverified = false
 	b.Origin = "https://evil.example.com"
-	wantError(t, "another site", b.Use(t.Context(), "/signin", p), "wasn't accepted")
+	wantError(t, "another site", b.Use(t.Context(), "/login", p), "wasn't accepted")
 	b.Origin = serverURL
 
 	// A signature by another key.
 	other := signedUp(t, url)
 	forged := *other.Passkeys[0]
 	forged.ID = p.ID
-	wantError(t, "forged", b.Use(t.Context(), "/signin", &forged), "wasn't accepted")
+	wantError(t, "forged", b.Use(t.Context(), "/login", &forged), "wasn't accepted")
 
 	exec(t, s, "UPDATE sessions SET expires_at = ?", formatTime(time.Now().Add(-time.Second)))
 	if res := get(t, b, "/settings"); !strings.HasPrefix(res.Path, "/login") {
@@ -319,7 +319,7 @@ func TestPasskeys(t *testing.T) {
 		t.Errorf("removing the only passkey: got status %d", res.Status)
 	}
 	phone := newBrowser(t, url)
-	if err := phone.Use(t.Context(), "/signin", first); err != nil {
+	if err := phone.Use(t.Context(), "/login", first); err != nil {
 		t.Fatal(err)
 	}
 
@@ -355,10 +355,10 @@ func TestPasskeys(t *testing.T) {
 	if res := get(t, phone, "/settings"); !strings.HasPrefix(res.Path, "/login") {
 		t.Error("a browser is signed in with a passkey that was removed")
 	}
-	if err := phone.Use(t.Context(), "/signin", first); err == nil {
+	if err := phone.Use(t.Context(), "/login", first); err == nil {
 		t.Error("signed in with a passkey that was removed")
 	}
-	if err := phone.Use(t.Context(), "/signin", b.Passkeys[1]); err != nil {
+	if err := phone.Use(t.Context(), "/login", b.Passkeys[1]); err != nil {
 		t.Error(err)
 	}
 }
@@ -387,7 +387,7 @@ func TestWebSecurity(t *testing.T) {
 		}
 	}
 
-	req, err := http.NewRequestWithContext(t.Context(), "POST", url+"/signin/begin", strings.NewReader("{}"))
+	req, err := http.NewRequestWithContext(t.Context(), "POST", url+"/login/begin", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
