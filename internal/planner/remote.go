@@ -55,6 +55,14 @@ func loadCredentials() (Credentials, error) {
 	return c, nil
 }
 
+func (c Credentials) save() error {
+	name, err := credentialsFile()
+	if err != nil {
+		return err
+	}
+	return saveJSON(name, c)
+}
+
 // Connect returns a client for a server that the user is logged in to. If server
 // is empty, it's the last one they logged in to.
 func Connect(server string) (*api.Client, string, error) {
@@ -110,12 +118,47 @@ func Login(ctx context.Context, server string, show func(code, link string)) (ac
 	}
 	c.Current = server
 	c.Tokens[server] = login.Token
-	name, err := credentialsFile()
+	return login.Account, c.save()
+}
+
+// Logout logs out of a server, or of the last one that the user logged in to if
+// it's empty. It returns the server's address. The credentials are removed even if
+// the server can't be told, in which case the error is a [*RevokeError].
+func Logout(ctx context.Context, server string) (string, error) {
+	c, err := loadCredentials()
 	if err != nil {
 		return "", err
 	}
-	return login.Account, saveJSON(name, c)
+	if server == "" {
+		server = c.Current
+	} else if server, err = api.ParseURL(server); err != nil {
+		return "", err
+	}
+	token := c.Tokens[server]
+	if token == "" {
+		return "", ErrNotLoggedIn
+	}
+	revokeErr := api.NewClient(server, token).Logout(ctx)
+	delete(c.Tokens, server)
+	if c.Current == server {
+		c.Current = ""
+	}
+	if err := c.save(); err != nil {
+		return "", err
+	}
+	// The token may have expired, or been removed on the website.
+	if revokeErr != nil && !errors.Is(revokeErr, api.ErrUnauthorized) {
+		return server, &RevokeError{revokeErr}
+	}
+	return server, nil
 }
+
+// RevokeError means that a server couldn't be told that the user logged out, so
+// the token that they had still works.
+type RevokeError struct{ Err error }
+
+func (e *RevokeError) Error() string { return "the server couldn't be told: " + e.Err.Error() }
+func (e *RevokeError) Unwrap() error { return e.Err }
 
 func waitForLogin(ctx context.Context, client *api.Client, pending api.PendingLogin) (api.Login, error) {
 	expired := time.After(time.Duration(pending.ExpiresIn) * time.Second)

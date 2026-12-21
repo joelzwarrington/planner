@@ -108,6 +108,7 @@ func New(ctx context.Context, config Config) (*Server, error) {
 	s.handleWeb()
 	s.handle("POST /api/logins", s.limit(s.limiter, s.startLogin))
 	s.handle("POST /api/logins/poll", s.limit(s.polls, s.pollLogin))
+	s.handle("DELETE /api/token", s.user(s.deleteToken))
 	s.handle("GET /api/spaces", s.user(s.listSpaces))
 	s.handle("POST /api/spaces", s.user(s.createSpace))
 	s.handle("PATCH /api/spaces/{space}", s.member(s.renameSpace))
@@ -267,6 +268,10 @@ func (s *Server) limit(l *limiter, h handler) handler {
 	}
 }
 
+func bearerToken(r *http.Request) (string, bool) {
+	return strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
 type userHandler func(w http.ResponseWriter, r *http.Request, userID string) error
 
 // setUser adds the user that made a request to its telemetry.
@@ -281,7 +286,7 @@ func setUser(w http.ResponseWriter, r *http.Request, userID string) {
 func (s *Server) user(h userHandler) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		unauthorized := &statusError{status: http.StatusUnauthorized, message: "not logged in"}
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		token, ok := bearerToken(r)
 		if !ok {
 			return unauthorized
 		}
@@ -366,6 +371,16 @@ func (s *Server) pollLogin(w http.ResponseWriter, r *http.Request) error {
 		s.countLogin(r.Context(), "computer")
 	}
 	writeJSON(w, http.StatusOK, api.Login{Token: token, Account: account})
+	return nil
+}
+
+// deleteToken logs out the CLI that makes the request.
+func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request, _ string) error {
+	token, _ := bearerToken(r)
+	if err := s.store.removeToken(r.Context(), token); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

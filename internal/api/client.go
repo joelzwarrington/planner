@@ -48,6 +48,11 @@ func (c *Client) PollLogin(ctx context.Context, secret string) (Login, error) {
 	return out, err
 }
 
+// Logout makes the client's token stop working.
+func (c *Client) Logout(ctx context.Context) error {
+	return c.do(ctx, http.MethodDelete, "/api/token", nil, nil, nil)
+}
+
 // Spaces lists the user's spaces.
 func (c *Client) Spaces(ctx context.Context) ([]Space, error) {
 	var out []Space

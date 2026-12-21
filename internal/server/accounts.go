@@ -465,6 +465,13 @@ func (s *store) removeComputer(ctx context.Context, userID, id string) error {
 	})
 }
 
+func (s *store) removeToken(ctx context.Context, token string) error {
+	return s.span(ctx, "remove token", func(ctx context.Context) error {
+		_, err := s.db.ExecContext(ctx, "DELETE FROM tokens WHERE hash = ?", hashToken(token))
+		return err
+	})
+}
+
 // Codes are typed by people, so they don't have vowels, which could spell words,
 // or characters that look like others.
 const codeAlphabet = "BCDFGHJKLMNPQRSTVWXZ23456789"

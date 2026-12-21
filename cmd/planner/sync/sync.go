@@ -62,7 +62,7 @@ elsewhere, both versions are kept.`,
 		},
 	}
 	cmd.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would change without changing it")
-	cmd.AddCommand(newLoginCommand(), newLinkCommand())
+	cmd.AddCommand(newLoginCommand(), newLogoutCommand(), newLinkCommand())
 	return cmd
 }
 
@@ -84,6 +84,35 @@ computer. You can also open the link on another device, such as your phone.`,
 				return err
 			}
 			log.FromContext(cmd.Context()).Info("logged in", "account", account, "server", args[0])
+			return nil
+		},
+	}
+}
+
+func newLogoutCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "logout [server]",
+		Short: "Log out of a server",
+		Long: `Log out of a server, which is the last one you logged in to by default.
+
+Your tasks, events and links aren't affected. To sync again, log in again.`,
+		Example: `  planner sync logout`,
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var server string
+			if len(args) > 0 {
+				server = args[0]
+			}
+			server, err := planner.Logout(cmd.Context(), server)
+			logger := log.FromContext(cmd.Context())
+			if revokeErr, ok := errors.AsType[*planner.RevokeError](err); ok {
+				logger.Warn("logged out here only, remove this computer on the website too", "server", server, "error", revokeErr.Err)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			logger.Info("logged out", "server", server)
 			return nil
 		},
 	}

@@ -277,6 +277,75 @@ func TestPermissions(t *testing.T) {
 	}
 }
 
+func TestLogout(t *testing.T) {
+	url := startServer(t)
+	browser := signUp(t, url)
+	c, other := newComputer(t), newComputer(t)
+	for _, c := range []computer{c, other} {
+		c.login(t, url, browser)
+		c.run(t, "sync", "link")
+		c.run(t, "sync")
+	}
+	if _, _, err := c.try(t, "sync", "logout", "https://other.example.com"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Errorf("logging out of another server: got error %v", err)
+	}
+	credentials := func() string {
+		t.Helper()
+		config, err := os.UserConfigDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(config, "planner", "credentials.json")
+	}
+	c.run(t, "sync") // it's still logged in
+	saved, err := os.ReadFile(credentials())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if logs := c.run(t, "sync", "logout"); !strings.Contains(logs, "logged out") || strings.Contains(logs, "WARN") {
+		t.Errorf("got logs %s", logs)
+	}
+	for _, args := range [][]string{{"sync"}, {"sync", "logout"}} {
+		if _, _, err := c.try(t, args...); err == nil || !strings.Contains(err.Error(), "not logged in") {
+			t.Errorf("%v after logging out: got error %v", args, err)
+		}
+	}
+	// The server doesn't accept the old token either, and logging out with it is fine.
+	if err := os.WriteFile(credentials(), saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.try(t, "sync"); err == nil || !strings.Contains(err.Error(), "not logged in") {
+		t.Errorf("syncing with the old token: got error %v", err)
+	}
+	c.run(t, "sync", "logout")
+	other.run(t, "sync") // other computers stay logged in
+}
+
+// Logging out has to work even if the server is gone.
+func TestLogoutUnreachable(t *testing.T) {
+	c := newComputer(t)
+	t.Setenv("HOME", c.home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	config, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(config, "planner", "credentials.json")
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const server = "http://localhost:1" // nothing listens on this port
+	if err := os.WriteFile(name, []byte(`{"current": "`+server+`", "tokens": {"`+server+`": "pln_secret"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if logs := c.run(t, "sync", "logout"); !strings.Contains(logs, "logged out here only") {
+		t.Errorf("got logs %s", logs)
+	}
+	if data, err := os.ReadFile(name); err != nil || strings.Contains(string(data), "pln_secret") {
+		t.Errorf("the token is still saved: %s, %v", data, err)
+	}
+}
+
 // A mistyped subcommand must not sync.
 func TestUnknownSubcommand(t *testing.T) {
 	c := newComputer(t)

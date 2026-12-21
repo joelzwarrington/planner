@@ -27,6 +27,8 @@ Logging in opens the server's website, where you sign in or sign up with a passk
 
 To use the same account on another computer, log in there and approve it with the same account.
 
+`planner sync logout` logs a computer out. If you don't have it anymore, remove it on the website instead.
+
 Each directory syncs with one space, which has its own tasks and events. That's `personal` unless you name another one, which is created if it doesn't exist:
 
 ```sh
@@ -100,6 +102,7 @@ Requests need an `Authorization: Bearer <token>` header, except to log in.
 | ----------------------------------------------------- | ------------------------------------------------------ |
 | `POST /api/logins`                                    | Start a login, for the user to approve                 |
 | `POST /api/logins/poll`                               | Get the token once it's approved                       |
+| `DELETE /api/token`                                   | Log out                                                |
 | `GET`, `POST /api/spaces`                             | List or create spaces                                  |
 | `PATCH /api/spaces/{space}`                           | Rename a space                                         |
 | `GET /api/spaces/{space}/tasks?cursor=`               | List changes since a cursor, or everything without one |
