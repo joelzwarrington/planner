@@ -1,0 +1,22 @@
+# planner
+
+Manages tasks and calendar events in plain text files, `todo.txt` and `calendar.txt`
+
+```sh
+go install joelw.dev/planner/cmd/planner@latest
+
+planner init
+planner tasks add "Call Mom +Family @phone" --due tomorrow
+planner tasks list
+planner tasks done 1
+planner events add "Team sync" --start "tomorrow 10:30" --every week
+planner events list
+```
+
+## Packages
+
+| Package                    | Purpose                            |
+| -------------------------- | ---------------------------------- |
+| [todotxt](todotxt)         | Reads and writes `todo.txt`        |
+| [calendartxt](calendartxt) | Reads and writes `calendar.txt`    |
+| [ics](ics)                 | Converts events to and from `.ics` |
