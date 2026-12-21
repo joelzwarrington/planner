@@ -1,0 +1,395 @@
+package server
+
+import (
+	"bytes"
+	"embed"
+	"encoding/base64"
+	"errors"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+//go:embed web
+var webFiles embed.FS
+
+// pages has a template for each page, which all have the layout.
+var pages = func() map[string]*template.Template {
+	layout := template.Must(template.New("layout.html").Funcs(template.FuncMap{
+		"date": func(s string) string {
+			t, err := time.Parse(time.RFC3339, s)
+			if err != nil {
+				return s
+			}
+			return t.Format("2 Jan 2006")
+		},
+	}).ParseFS(webFiles, "web/layout.html"))
+	pages := make(map[string]*template.Template)
+	for _, name := range []string{"signin", "recover", "approve", "settings", "codes", "message"} {
+		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
+	}
+	return pages
+}()
+
+const (
+	sessionCookie  = "plannerd"
+	ceremonyCookie = "plannerd-passkey"
+)
+
+var errUnverified = &statusError{status: http.StatusForbidden, message: "use your passkey first, then try again"}
+
+func (s *Server) handleWeb() {
+	page := func(pattern string, h handler) { s.handleWith(pattern, secure(h), writeErrorPage) }
+
+	static, err := fs.Sub(webFiles, "web/static")
+	if err != nil {
+		panic(err) // the files are embedded
+	}
+	s.mux.Handle("GET /static/", secureHeaders(http.StripPrefix("/static/", http.FileServerFS(static))))
+
+	page("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		return nil
+	})
+	page("GET /signin", s.signInPage)
+	page("GET /recover", s.recoverPage)
+	page("POST /recover", s.limit(s.limiter, s.useRecoveryCode))
+	page("GET /approve", s.limit(s.limiter, s.signedIn(s.approvePage)))
+	page("POST /approve", s.limit(s.limiter, s.signedIn(s.approve)))
+	page("GET /settings", s.signedIn(s.settingsPage))
+	page("POST /settings/passkeys/remove", s.signedIn(verified(s.removePasskey)))
+	page("POST /settings/computers/remove", s.signedIn(s.removeComputer))
+	page("POST /settings/recovery-codes", s.signedIn(verified(s.newRecoveryCodes)))
+	page("POST /signout", s.signOut)
+
+	// The script uses these.
+	s.handle("POST /signup/begin", s.limit(s.limiter, s.beginSignup))
+	s.handle("POST /signup/finish", s.limit(s.limiter, s.finishSignup))
+	s.handle("POST /signin/begin", s.limit(s.limiter, s.beginSignIn))
+	s.handle("POST /signin/finish", s.limit(s.limiter, s.finishSignIn))
+	s.handle("POST /verify/begin", s.limit(s.limiter, s.signedIn(s.beginVerify)))
+	s.handle("POST /verify/finish", s.limit(s.limiter, s.signedIn(s.finishVerify)))
+	s.handle("POST /passkeys/begin", s.limit(s.limiter, s.anySession(s.beginAddPasskey)))
+	s.handle("POST /passkeys/finish", s.limit(s.limiter, s.anySession(s.finishAddPasskey)))
+}
+
+func secureHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "+
+			"form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		header.Set("Referrer-Policy", "same-origin")
+		header.Set("X-Content-Type-Options", "nosniff")
+		h.ServeHTTP(w, r)
+	})
+}
+
+func secure(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request) (err error) {
+		secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { err = h(w, r) })).ServeHTTP(w, r)
+		return err
+	}
+}
+
+// page is what the templates get.
+type page struct {
+	Title    string
+	SignedIn bool
+	Next     string // where to go after this page
+	Error    string
+	Data     any
+}
+
+func render(w http.ResponseWriter, status int, name string, p page) error {
+	var b bytes.Buffer
+	if err := pages[name].Execute(&b, p); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	w.Write(b.Bytes()) // fails if the client is gone
+	return nil
+}
+
+func writeErrorPage(w http.ResponseWriter, status int, message string) {
+	if err := render(w, status, "message", page{Title: "Something went wrong", Error: message}); err != nil {
+		http.Error(w, message, status)
+	}
+}
+
+// Browsers only accept a cookie with the __Host- prefix from the host itself, not
+// from its subdomains. That needs HTTPS, which localhost doesn't have.
+func (s *Server) cookieName(name string) (string, bool) {
+	if strings.HasPrefix(s.config.URL, "https://") {
+		return "__Host-" + name, true
+	}
+	return name, false
+}
+
+// setCookie sets a cookie, or removes it if there is no lifetime.
+func (s *Server) setCookie(w http.ResponseWriter, name, value string, lifetime time.Duration) {
+	name, https := s.cookieName(name)
+	maxAge := int(lifetime.Seconds())
+	if maxAge == 0 {
+		maxAge = -1
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: https, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (s *Server) cookie(r *http.Request, name string) string {
+	name, _ = s.cookieName(name)
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+type sessionHandler func(w http.ResponseWriter, r *http.Request, sess *session) error
+
+// anySession is for requests from a browser that's signed in, even if that was
+// with a recovery code. Others go to the page to sign in.
+func (s *Server) anySession(h sessionHandler) handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+		if errors.Is(err, errNotFound) {
+			if r.Method == http.MethodGet {
+				redirect(w, r, "/signin", r.URL.RequestURI())
+				return nil
+			}
+			return &statusError{status: http.StatusUnauthorized, message: "you're signed out, reload the page to sign in"}
+		}
+		if err != nil {
+			return err
+		}
+		setUser(w, r, sess.userID)
+		return h(w, r, sess)
+	}
+}
+
+// signedIn is for requests from a browser that's signed in with a passkey.
+func (s *Server) signedIn(h sessionHandler) handler {
+	return s.anySession(func(w http.ResponseWriter, r *http.Request, sess *session) error {
+		if sess.restricted() {
+			if r.Method == http.MethodGet {
+				redirect(w, r, "/recover", r.URL.RequestURI())
+				return nil
+			}
+			return &statusError{status: http.StatusForbidden, message: "add a passkey first"}
+		}
+		return h(w, r, sess)
+	})
+}
+
+// verified is for requests that need a passkey to have been used recently.
+func verified(h sessionHandler) sessionHandler {
+	return func(w http.ResponseWriter, r *http.Request, sess *session) error {
+		if !sess.verified() {
+			return errUnverified
+		}
+		return h(w, r, sess)
+	}
+}
+
+// redirect goes to a page that goes to the next one when it's done.
+func redirect(w http.ResponseWriter, r *http.Request, path, next string) {
+	http.Redirect(w, r, path+"?"+url.Values{"next": {safeNext(next)}}.Encode(), http.StatusSeeOther)
+}
+
+// safeNext returns where to go next, which is the settings unless it's the page to
+// approve a computer. It never returns the address of another site.
+func safeNext(next string) string {
+	if u, err := url.Parse(next); err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/approve" {
+		if code := normalizeCode(u.Query().Get("code")); code != "" {
+			return "/approve?" + url.Values{"code": {code}}.Encode()
+		}
+		return "/approve"
+	}
+	return "/settings"
+}
+
+func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) error {
+	next := safeNext(r.FormValue("next"))
+	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	if err == nil && !sess.restricted() {
+		http.Redirect(w, r, next, http.StatusSeeOther)
+		return nil
+	}
+	if err != nil && !errors.Is(err, errNotFound) {
+		return err
+	}
+	return render(w, http.StatusOK, "signin", page{
+		Title: "Sign in",
+		Next:  next,
+		Data:  struct{ NeedsCode bool }{s.config.SignupCode != ""},
+	})
+}
+
+// recoverPage asks for a recovery code, and then for a new passkey.
+func (s *Server) recoverPage(w http.ResponseWriter, r *http.Request) error {
+	return s.renderRecover(w, r, http.StatusOK, "")
+}
+
+func (s *Server) renderRecover(w http.ResponseWriter, r *http.Request, status int, message string) error {
+	next := safeNext(r.FormValue("next"))
+	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	if err != nil && !errors.Is(err, errNotFound) {
+		return err
+	}
+	return render(w, status, "recover", page{
+		Title: "Recover your account",
+		Next:  next,
+		Error: message,
+		Data:  struct{ AddPasskey bool }{err == nil && sess.restricted()},
+	})
+}
+
+func (s *Server) useRecoveryCode(w http.ResponseWriter, r *http.Request) error {
+	token, userID, err := s.store.recover(r.Context(), r.PostFormValue("code"))
+	if errors.Is(err, errNotFound) {
+		return s.renderRecover(w, r, http.StatusUnauthorized, "That code is wrong or was already used.")
+	}
+	if err != nil {
+		return err
+	}
+	setUser(w, r, userID)
+	s.countLogin(r.Context(), "recovery")
+	s.setCookie(w, sessionCookie, token, recoveryLifetime)
+	redirect(w, r, "/recover", r.PostFormValue("next"))
+	return nil
+}
+
+// approvePage shows a computer that waits to be approved, or asks for its code.
+func (s *Server) approvePage(w http.ResponseWriter, r *http.Request, sess *session) error {
+	return s.renderApprove(w, r, sess, http.StatusOK, r.FormValue("code"))
+}
+
+func (s *Server) renderApprove(w http.ResponseWriter, r *http.Request, sess *session, status int, code string) error {
+	p := page{Title: "Approve a computer", SignedIn: true}
+	if code != "" {
+		login, err := s.store.login(r.Context(), code)
+		if err != nil && !errors.Is(err, errNotFound) {
+			return err
+		}
+		if err == nil {
+			u, err := s.store.user(r.Context(), sess.userID)
+			if err != nil {
+				return err
+			}
+			p.Data = struct {
+				pendingLogin
+				Account string
+			}{login, u.name}
+		} else {
+			status = http.StatusNotFound
+			p.Error = "That code is wrong or expired."
+		}
+	}
+	return render(w, status, "approve", p)
+}
+
+func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session) error {
+	approve := r.PostFormValue("decision") == "approve"
+	if approve && !sess.verified() {
+		return errUnverified
+	}
+	code := r.PostFormValue("code")
+	err := s.store.decideLogin(r.Context(), code, sess.userID, approve)
+	if errors.Is(err, errNotFound) {
+		return s.renderApprove(w, r, sess, http.StatusNotFound, code)
+	}
+	if err != nil {
+		return err
+	}
+	p := page{Title: "Computer approved", SignedIn: true, Data: "Go back to your terminal. You can close this page."}
+	if !approve {
+		p.Title, p.Data = "Computer denied", "It can't access your account."
+	}
+	return render(w, http.StatusOK, "message", p)
+}
+
+func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *session) error {
+	u, err := s.store.user(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
+	computers, err := s.store.computers(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
+	codes, err := s.store.countRecoveryCodes(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
+	type row struct{ ID, Name, CreatedAt, UsedAt string }
+	var passkeys []row
+	for _, p := range u.passkeys {
+		passkeys = append(passkeys, row{encodeID(p.credential.ID), p.name, p.createdAt, p.usedAt})
+	}
+	return render(w, http.StatusOK, "settings", page{
+		Title:    "Settings",
+		SignedIn: true,
+		Next:     "/settings",
+		Data: struct {
+			Account       string
+			Passkeys      []row
+			Computers     []computer
+			RecoveryCodes int
+		}{u.name, passkeys, computers, codes},
+	})
+}
+
+func encodeID(id []byte) string { return base64.RawURLEncoding.EncodeToString(id) }
+
+func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request, sess *session) error {
+	id, err := base64.RawURLEncoding.DecodeString(r.PostFormValue("id"))
+	if err != nil {
+		return errNotFound
+	}
+	if err := s.store.removePasskey(r.Context(), sess, id); err != nil {
+		return err
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	return nil
+}
+
+func (s *Server) removeComputer(w http.ResponseWriter, r *http.Request, sess *session) error {
+	if err := s.store.removeComputer(r.Context(), sess.userID, r.PostFormValue("id")); err != nil {
+		return err
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	return nil
+}
+
+func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request, sess *session) error {
+	codes, err := s.store.newRecoveryCodes(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
+	return render(w, http.StatusOK, "codes", page{
+		Title:    "Save your recovery codes",
+		SignedIn: true,
+		Next:     safeNext(r.PostFormValue("next")),
+		Data:     codes,
+	})
+}
+
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) error {
+	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	if err == nil {
+		err = s.store.signOut(r.Context(), sess)
+	}
+	if err != nil && !errors.Is(err, errNotFound) {
+		return err
+	}
+	s.setCookie(w, sessionCookie, "", 0)
+	http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	return nil
+}

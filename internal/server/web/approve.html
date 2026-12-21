@@ -1,0 +1,30 @@
+{{define "content"}}
+{{- with .Data}}
+<p>A computer wants to read and change the tasks and events of <strong>{{.Account}}</strong>.</p>
+<p class="code">{{.Code}}</p>
+<dl>
+  <dt>Computer</dt><dd>{{.Computer}}</dd>
+  <dt>Request from</dt><dd>{{.Address}}</dd>
+</dl>
+<p>Only approve this if you just ran <code>planner sync login</code> and your terminal shows the same code.</p>
+<div class="actions">
+  <form method="post" action="/approve" data-verify>
+    <input type="hidden" name="code" value="{{.Code}}">
+    <input type="hidden" name="decision" value="approve">
+    <button>Approve</button>
+  </form>
+  <form method="post" action="/approve">
+    <input type="hidden" name="code" value="{{.Code}}">
+    <input type="hidden" name="decision" value="deny">
+    <button class="secondary">Deny</button>
+  </form>
+</div>
+{{- else}}
+<form method="get" action="/approve">
+  <label>Code from your terminal
+    <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">
+  </label>
+  <button>Continue</button>
+</form>
+{{- end}}
+{{end}}

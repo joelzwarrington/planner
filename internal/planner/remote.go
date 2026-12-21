@@ -1,19 +1,19 @@
 package planner
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/syncer"
@@ -26,9 +26,6 @@ var (
 	ErrNotLinked = errors.New(`this directory isn't linked to a space, run "planner sync link"`)
 	// ErrLinked means that the current directory syncs with another space.
 	ErrLinked = errors.New("this directory is already linked to another space")
-	// ErrInsecure means that others on the network could read what's sent to a
-	// server.
-	ErrInsecure = errors.New("the server doesn't use HTTPS, so others on the network could read your tasks and log in as you")
 )
 
 // Credentials are for the servers that the user is logged in to. They're the
@@ -75,102 +72,104 @@ func Connect(server string) (*api.Client, string, error) {
 	return api.NewClient(server, token), server, nil
 }
 
-// LoginOptions configure [Login].
-type LoginOptions struct {
-	Key      string // file with the SSH key, or empty to look for one
-	Code     string // needed by some servers to create an account
-	Insecure bool   // allow a server that others on the network can listen to
-}
+// How long to wait before checking whether a login was approved. It starts short,
+// and doubles up to the longest.
+const (
+	minPollInterval = 100 * time.Millisecond
+	maxPollInterval = 2 * time.Second
+)
 
-// Login logs in to a server with an SSH key, and saves the credentials. It
-// reports whether that created an account. The user may be asked for the key's
-// passphrase in the terminal, and messages about that are written to stderr.
-func Login(ctx context.Context, server string, opts LoginOptions, stderr io.Writer) (created bool, err error) {
+// Login logs in to a server once the user approves it in a browser, and saves the
+// credentials. It returns the name of the account. Before waiting, it calls show
+// with a code for the user to compare and a link to the page, which it also opens
+// if it can.
+func Login(ctx context.Context, server string, show func(code, link string)) (account string, err error) {
 	if server, err = api.ParseURL(server); err != nil {
-		return false, err
+		return "", err
 	}
-	if !opts.Insecure && !isPrivate(server) {
-		return false, ErrInsecure
-	}
-	if opts.Key == "" {
-		if opts.Key, err = findKey(); err != nil {
-			return false, err
-		}
-	}
-
 	client := api.NewClient(server, "")
-	challenge, err := client.Challenge(ctx)
+	pending, err := client.StartLogin(ctx, computerName())
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	// Signing for another address could let the server log in there as the user.
-	if challenge.URL != server {
-		return false, fmt.Errorf("the server says its address is %s, not %s", challenge.URL, server)
+	// Passkeys wouldn't work with another address.
+	if pending.URL != server {
+		return "", fmt.Errorf("the server says its address is %s, not %s", pending.URL, server)
 	}
-	signature, err := sign(ctx, opts.Key, challenge.Message(), stderr)
-	if err != nil {
-		return false, err
-	}
-	login, err := client.Login(ctx, api.LoginRequest{
-		Challenge: challenge.Challenge,
-		Signature: string(signature),
-		Code:      opts.Code,
-	})
-	if err != nil {
-		return false, err
-	}
+	link := api.ApproveURL(server, pending.Code)
+	show(pending.Code, link)
+	openBrowser(link)
 
+	login, err := waitForLogin(ctx, client, pending)
+	if err != nil {
+		return "", err
+	}
 	c, err := loadCredentials()
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	c.Current = server
 	c.Tokens[server] = login.Token
 	name, err := credentialsFile()
 	if err != nil {
-		return false, err
-	}
-	return login.Created, saveJSON(name, c)
-}
-
-// isPrivate reports whether what's sent to a server can't be read on the network.
-func isPrivate(server string) bool {
-	u, err := url.Parse(server)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Scheme == "https" || u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
-}
-
-func findKey() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
 		return "", err
 	}
-	for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa", "id_ed25519_sk", "id_ecdsa_sk"} {
-		// The private key may only be in ssh-agent.
-		for _, name := range []string{name, name + ".pub"} {
-			name = filepath.Join(home, ".ssh", name)
-			if _, err := os.Stat(name); err == nil {
-				return name, nil
-			}
-		}
-	}
-	return "", errors.New("no SSH key found, create one with ssh-keygen or use --key")
+	return login.Account, saveJSON(name, c)
 }
 
-// sign signs message with ssh-keygen, which supports ssh-agent, passphrases and
-// hardware keys.
-func sign(ctx context.Context, key string, message []byte, stderr io.Writer) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "ssh-keygen", "-Y", "sign", "-n", api.SignatureNamespace, "-f", key)
-	cmd.Stdin = bytes.NewReader(message)
-	cmd.Stderr = stderr
-	signature, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("signing with %s: %w", key, err)
+func waitForLogin(ctx context.Context, client *api.Client, pending api.PendingLogin) (api.Login, error) {
+	expired := time.After(time.Duration(pending.ExpiresIn) * time.Second)
+	for interval := minPollInterval; ; interval = min(2*interval, maxPollInterval) {
+		select {
+		case <-ctx.Done():
+			return api.Login{}, ctx.Err()
+		case <-expired:
+			return api.Login{}, errors.New("the login expired, try again")
+		case <-time.After(interval):
+		}
+		login, err := client.PollLogin(ctx, pending.Secret)
+		// The connection may come back, such as after the computer was asleep.
+		_, unreachable := errors.AsType[*url.Error](err)
+		if unreachable || errors.Is(err, api.ErrTooManyRequests) {
+			continue
+		}
+		if err != nil || login.Token != "" {
+			return login, err
+		}
 	}
-	return signature, nil
+}
+
+// computerName returns a name for the user to recognize this computer by.
+func computerName() string {
+	name, err := os.Hostname()
+	name = strings.TrimSuffix(name, ".local")
+	if err != nil || name == "" {
+		return "unknown computer"
+	}
+	return name
+}
+
+// openBrowser opens a link if there's a browser on the user's screen. It's fine if
+// that fails, as they can open the link themselves.
+func openBrowser(link string) {
+	var cmd *exec.Cmd
+	switch browser := os.Getenv("BROWSER"); {
+	case browser != "":
+		cmd = exec.Command(browser, link)
+	case os.Getenv("SSH_CONNECTION") != "":
+		return // it would open on the other computer
+	case runtime.GOOS == "darwin":
+		cmd = exec.Command("open", link)
+	case runtime.GOOS == "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", link)
+	case os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "":
+		cmd = exec.Command("xdg-open", link)
+	default:
+		return
+	}
+	if cmd.Start() == nil {
+		go cmd.Wait()
+	}
 }
 
 // linkFile holds the [Link] of the current directory. Each remote service would

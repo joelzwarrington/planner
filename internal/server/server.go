@@ -4,8 +4,6 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,42 +11,36 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
-	"golang.org/x/crypto/ssh"
 
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/sshsig"
 	"joelw.dev/planner/syncer"
 )
 
 const (
-	challengeLifetime = 5 * time.Minute // long enough to type a passphrase
-	maxChallenges     = 10_000
-
 	maxBody   = 512 << 10
 	maxText   = 64 << 10 // of an item
 	maxID     = 512
-	maxName   = 100 // of a space
+	maxName   = 100 // of a space, account or computer
 	maxItems  = 20_000
 	maxSpaces = 50
-	maxKeys   = 50
 )
 
 // Config is how to run a [Server].
 type Config struct {
 	Database string // file name
-	// URL is the address that clients use, from [api.ParseURL]. Clients can't log
-	// in with another one.
+	// URL is the address that users connect to, from [api.ParseURL]. Passkeys only
+	// work with its host.
 	URL            string
 	SignupCode     string // needed to create an account, if not empty
 	MaxUsers       int
@@ -58,13 +50,14 @@ type Config struct {
 
 // Server is the plannerd service.
 type Server struct {
-	config  Config
-	store   *store
-	limiter limiter
-	mux     *http.ServeMux
-
-	mu         sync.Mutex
-	challenges map[string]time.Time // when they expire
+	config     Config
+	store      *store
+	limiter    *limiter // for requests that could be used to guess something
+	polls      *limiter
+	mux        *http.ServeMux
+	handler    http.Handler // the mux, protected from other sites
+	webauthn   *webauthn.WebAuthn
+	ceremonies ceremonies
 
 	logins    metric.Int64Counter
 	signups   metric.Int64Counter
@@ -77,10 +70,17 @@ type Server struct {
 func New(ctx context.Context, config Config) (*Server, error) {
 	s := &Server{
 		config:     config,
-		limiter:    limiter{header: config.ClientIPHeader, clients: make(map[string]*limited)},
+		limiter:    newLimiter(config.ClientIPHeader, 3*time.Second, limitBurst),
+		polls:      newLimiter(config.ClientIPHeader, time.Second, limitBurst),
 		mux:        http.NewServeMux(),
-		challenges: make(map[string]time.Time),
+		ceremonies: ceremonies{byID: make(map[string]ceremony)},
 	}
+	protection := http.NewCrossOriginProtection()
+	// The proxy may not pass on the host, which this is compared with otherwise.
+	if err := protection.AddTrustedOrigin(config.URL); err != nil {
+		return nil, err
+	}
+	s.handler = protection.Handler(s.mux)
 	meter := otel.Meter(scope)
 	for _, c := range []struct {
 		counter           *metric.Int64Counter
@@ -97,15 +97,17 @@ func New(ctx context.Context, config Config) (*Server, error) {
 		}
 	}
 	var err error
+	if s.webauthn, err = newWebAuthn(config.URL); err != nil {
+		return nil, err
+	}
 	if s.store, err = openStore(ctx, config.Database); err != nil {
 		return nil, err
 	}
 
 	s.mux.HandleFunc("GET /healthz", s.health)
-	s.handle("POST /api/challenge", s.limit(s.createChallenge))
-	s.handle("POST /api/login", s.limit(s.login))
-	s.handle("GET /api/keys", s.user(s.listKeys))
-	s.handle("POST /api/keys", s.user(s.addKey))
+	s.handleWeb()
+	s.handle("POST /api/logins", s.limit(s.limiter, s.startLogin))
+	s.handle("POST /api/logins/poll", s.limit(s.polls, s.pollLogin))
 	s.handle("GET /api/spaces", s.user(s.listSpaces))
 	s.handle("POST /api/spaces", s.user(s.createSpace))
 	s.handle("PATCH /api/spaces/{space}", s.member(s.renameSpace))
@@ -122,7 +124,7 @@ func New(ctx context.Context, config Config) (*Server, error) {
 // Close closes the database.
 func (s *Server) Close() error { return s.store.db.Close() }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 
 // handler handles a request. An error that isn't a *statusError or one of the
 // store's is logged, and hidden from the client.
@@ -132,12 +134,13 @@ type handler func(w http.ResponseWriter, r *http.Request) error
 type statusError struct {
 	status  int
 	message string
+	reason  string // logged, if not empty
 }
 
 func (e *statusError) Error() string { return e.message }
 
 func badRequest(format string, args ...any) error {
-	return &statusError{http.StatusBadRequest, fmt.Sprintf(format, args...)}
+	return &statusError{status: http.StatusBadRequest, message: fmt.Sprintf(format, args...)}
 }
 
 // recorder keeps the status of a response, and the user that made the request.
@@ -154,10 +157,21 @@ func (r *recorder) WriteHeader(status int) {
 
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
-// handle registers a handler, with telemetry.
+// handle registers a handler that responds with JSON, with telemetry.
 func (s *Server) handle(pattern string, h handler) {
+	s.handleWith(pattern, h, func(w http.ResponseWriter, status int, message string) {
+		writeJSON(w, status, api.Error{Error: message})
+	})
+}
+
+type queryKey struct{}
+
+// handleWith registers a handler, with telemetry and a function that responds with
+// errors.
+func (s *Server) handleWith(pattern string, h handler, writeError func(w http.ResponseWriter, status int, message string)) {
 	logged := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		r.URL.RawQuery, _ = r.Context().Value(queryKey{}).(string)
 		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
 		r.Body = http.MaxBytesReader(rec, r.Body, maxBody)
 		level, attrs := slog.LevelInfo, []slog.Attr{slog.String("route", pattern)}
@@ -167,7 +181,10 @@ func (s *Server) handle(pattern string, h handler) {
 				level = slog.LevelError
 				attrs = append(attrs, slog.Any("error", err))
 			}
-			writeJSON(rec, status, api.Error{Error: message})
+			if e, ok := errors.AsType[*statusError](err); ok && e.reason != "" {
+				attrs = append(attrs, slog.String("reason", e.reason))
+			}
+			writeError(rec, status, message)
 		}
 		attrs = append(attrs, slog.Int("status", rec.status), slog.Duration("duration", time.Since(start)))
 		if rec.user != "" {
@@ -182,11 +199,17 @@ func (s *Server) handle(pattern string, h handler) {
 	if u, err := url.Parse(host); err == nil {
 		host = u.Host
 	}
-	s.mux.Handle(pattern, otelhttp.NewHandler(logged, pattern,
+	traced := otelhttp.NewHandler(logged, pattern,
 		otelhttp.WithServerName(host),
 		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }),
 		otelhttp.WithSpanNameFormatter(func(string, *http.Request) string { return pattern }),
-	))
+	)
+	// Queries can have login codes, so keep them out of traces.
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		r = r.Clone(context.WithValue(r.Context(), queryKey{}, r.URL.RawQuery))
+		r.URL.RawQuery = ""
+		traced.ServeHTTP(w, r)
+	})
 }
 
 // describe returns how to respond to an error.
@@ -200,9 +223,9 @@ func describe(err error) (status int, message string) {
 	switch {
 	case errors.Is(err, errNotFound):
 		return http.StatusNotFound, err.Error()
-	case errors.Is(err, errKeyInUse):
+	case errors.Is(err, errLastPasskey):
 		return http.StatusConflict, err.Error()
-	case errors.Is(err, errSignupCode), errors.Is(err, errFull), errors.Is(err, errTooMany):
+	case errors.Is(err, errDenied), errors.Is(err, errFull), errors.Is(err, errTooMany):
 		return http.StatusForbidden, err.Error()
 	case errors.Is(err, syncer.ErrConflict):
 		return http.StatusPreconditionFailed, err.Error()
@@ -232,12 +255,13 @@ func readJSON(r *http.Request, v any) error {
 	return nil
 }
 
-// limit is for requests that don't need the client to be logged in.
-func (s *Server) limit(h handler) handler {
+// limit is for requests that don't need the client to be logged in, or that have
+// a code that could be guessed.
+func (s *Server) limit(l *limiter, h handler) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		if !s.limiter.allow(r) {
+		if !l.allow(r) {
 			w.Header().Set("Retry-After", "60")
-			return &statusError{http.StatusTooManyRequests, "too many requests, try again in a minute"}
+			return &statusError{status: http.StatusTooManyRequests, message: "too many requests, try again in a minute"}
 		}
 		return h(w, r)
 	}
@@ -245,10 +269,18 @@ func (s *Server) limit(h handler) handler {
 
 type userHandler func(w http.ResponseWriter, r *http.Request, userID string) error
 
-// user is for requests that need a user.
+// setUser adds the user that made a request to its telemetry.
+func setUser(w http.ResponseWriter, r *http.Request, userID string) {
+	if rec, ok := w.(*recorder); ok {
+		rec.user = userID
+	}
+	trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("user.id", userID))
+}
+
+// user is for API requests that need a user.
 func (s *Server) user(h userHandler) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		unauthorized := &statusError{http.StatusUnauthorized, "not logged in"}
+		unauthorized := &statusError{status: http.StatusUnauthorized, message: "not logged in"}
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
 			return unauthorized
@@ -260,10 +292,7 @@ func (s *Server) user(h userHandler) handler {
 		if err != nil {
 			return err
 		}
-		if rec, ok := w.(*recorder); ok {
-			rec.user = userID
-		}
-		trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("user.id", userID))
+		setUser(w, r, userID)
 		return h(w, r, userID)
 	}
 }
@@ -297,106 +326,60 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "ok")
 }
 
-func (s *Server) createChallenge(w http.ResponseWriter, r *http.Request) error {
-	now := time.Now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for c, expires := range s.challenges {
-		if now.After(expires) {
-			delete(s.challenges, c)
-		}
-	}
-	if len(s.challenges) >= maxChallenges {
-		return &statusError{http.StatusServiceUnavailable, "too many logins, try again later"}
-	}
-	c := rand.Text()
-	s.challenges[c] = now.Add(challengeLifetime)
-	writeJSON(w, http.StatusOK, api.Challenge{Challenge: c, URL: s.config.URL})
-	return nil
-}
-
-// useChallenge reports whether a challenge is valid, which it's only once.
-func (s *Server) useChallenge(c string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	expires, exists := s.challenges[c]
-	delete(s.challenges, c)
-	return exists && time.Now().Before(expires)
-}
-
-func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
+// startLogin starts a login for a CLI, which a user has to approve on the website.
+func (s *Server) startLogin(w http.ResponseWriter, r *http.Request) error {
 	var req api.LoginRequest
 	if err := readJSON(r, &req); err != nil {
 		return err
 	}
-	if !s.useChallenge(req.Challenge) {
-		return &statusError{http.StatusUnauthorized, "the login expired, try again"}
-	}
-	message := api.Challenge{Challenge: req.Challenge, URL: s.config.URL}.Message()
-	key, err := sshsig.Verify(message, []byte(req.Signature), api.SignatureNamespace)
+	computer, err := checkName(req.Computer)
 	if err != nil {
-		return &statusError{http.StatusUnauthorized, err.Error()}
+		return err
 	}
-	login, userID, err := s.store.login(r.Context(), newKey(key), func(users int) error {
-		if subtle.ConstantTimeCompare([]byte(req.Code), []byte(s.config.SignupCode)) != 1 && s.config.SignupCode != "" {
-			return errSignupCode
-		}
-		if users >= s.config.MaxUsers {
-			return errFull
-		}
-		return nil
+	secret, code, err := s.store.startLogin(r.Context(), computer, s.limiter.address(r))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, api.PendingLogin{
+		Secret:    secret,
+		Code:      code,
+		URL:       s.config.URL,
+		ExpiresIn: int(loginLifetime.Seconds()),
 	})
-	if err != nil {
-		return err
-	}
-	if rec, ok := w.(*recorder); ok {
-		rec.user = userID
-	}
-	s.logins.Add(r.Context(), 1)
-	status := http.StatusOK
-	if login.Created {
-		status = http.StatusCreated
-		s.signups.Add(r.Context(), 1)
-	}
-	writeJSON(w, status, login)
 	return nil
 }
 
-func newKey(key ssh.PublicKey) api.Key {
-	return api.Key{
-		Fingerprint: ssh.FingerprintSHA256(key),
-		PublicKey:   strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))),
-		CreatedAt:   now(),
-	}
-}
-
-func (s *Server) listKeys(w http.ResponseWriter, r *http.Request, userID string) error {
-	keys, err := s.store.keys(r.Context(), userID)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusOK, keys)
-	return nil
-}
-
-func (s *Server) addKey(w http.ResponseWriter, r *http.Request, userID string) error {
-	var req api.KeyRequest
+func (s *Server) pollLogin(w http.ResponseWriter, r *http.Request) error {
+	var req api.PollRequest
 	if err := readJSON(r, &req); err != nil {
 		return err
 	}
-	parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(req.PublicKey))
+	token, userID, account, err := s.store.finishLogin(r.Context(), req.Secret)
+	if errors.Is(err, errNotFound) {
+		return &statusError{status: http.StatusNotFound, message: "the login expired, try again"}
+	}
 	if err != nil {
-		return badRequest("not an SSH public key")
-	}
-	if err := sshsig.CheckKey(parsed); err != nil {
-		return badRequest("%v", err)
-	}
-	key := newKey(parsed)
-	if err := s.store.addKey(r.Context(), userID, key, maxKeys); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, key)
+	if token != "" {
+		setUser(w, r, userID)
+		s.countLogin(r.Context(), "computer")
+	}
+	writeJSON(w, http.StatusOK, api.Login{Token: token, Account: account})
 	return nil
+}
+
+func (s *Server) countLogin(ctx context.Context, method string) {
+	s.logins.Add(ctx, 1, metric.WithAttributes(attribute.String("method", method)))
+}
+
+// checkName returns a name without spaces around it.
+func checkName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", badRequest("the name must have 1 to %d characters", maxName)
+	}
+	return name, nil
 }
 
 func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, userID string) error {
@@ -414,11 +397,7 @@ func readName(r *http.Request) (string, error) {
 	if err := readJSON(r, &req); err != nil {
 		return "", err
 	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
-		return "", badRequest("the name must have 1 to %d characters", maxName)
-	}
-	return name, nil
+	return checkName(req.Name)
 }
 
 func (s *Server) createSpace(w http.ResponseWriter, r *http.Request, userID string) error {
@@ -479,7 +458,7 @@ func revision(r *http.Request) (string, error) {
 	tag, isTag := strings.CutPrefix(match, `"`)
 	tag, isTag2 := strings.CutSuffix(tag, `"`)
 	if noneMatch != "" || !isTag || !isTag2 || tag == "" {
-		return "", &statusError{http.StatusPreconditionRequired, `use If-Match with the item's revision, or "If-None-Match: *" to create it`}
+		return "", &statusError{status: http.StatusPreconditionRequired, message: `use If-Match with the item's revision, or "If-None-Match: *" to create it`}
 	}
 	return tag, nil
 }
@@ -496,7 +475,7 @@ func (s *Server) putItem(kind string) memberHandler {
 		}
 		id := r.PathValue("id")
 		if len(id) > maxID || len(req.Text) > maxText {
-			return &statusError{http.StatusRequestEntityTooLarge, fmt.Sprintf("items can't be larger than %d KiB", maxText>>10)}
+			return &statusError{status: http.StatusRequestEntityTooLarge, message: fmt.Sprintf("items can't be larger than %d KiB", maxText>>10)}
 		}
 		if err := planner.CheckItem(kind, id, req.Text); err != nil {
 			return badRequest("%v", err)

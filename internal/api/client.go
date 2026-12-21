@@ -17,6 +17,9 @@ import (
 // ErrUnauthorized means that the client isn't logged in.
 var ErrUnauthorized = errors.New("not logged in")
 
+// ErrTooManyRequests means that the client has to wait before trying again.
+var ErrTooManyRequests = errors.New("too many requests, try again in a minute")
+
 // Client makes requests to a server.
 type Client struct {
 	url   string
@@ -30,17 +33,18 @@ func NewClient(url, token string) *Client {
 	return &Client{url: url, token: token, http: http.Client{Timeout: 30 * time.Second}}
 }
 
-// Challenge gets a challenge to log in with.
-func (c *Client) Challenge(ctx context.Context) (Challenge, error) {
-	var out Challenge
-	err := c.do(ctx, http.MethodPost, "/api/challenge", nil, nil, &out)
+// StartLogin starts a login, for the user to approve.
+func (c *Client) StartLogin(ctx context.Context, computer string) (PendingLogin, error) {
+	var out PendingLogin
+	err := c.do(ctx, http.MethodPost, "/api/logins", nil, LoginRequest{Computer: computer}, &out)
 	return out, err
 }
 
-// Login logs in.
-func (c *Client) Login(ctx context.Context, req LoginRequest) (Login, error) {
+// PollLogin returns the result of a login, given its secret. The token is empty if
+// the user hasn't approved it yet.
+func (c *Client) PollLogin(ctx context.Context, secret string) (Login, error) {
 	var out Login
-	err := c.do(ctx, http.MethodPost, "/api/login", nil, req, &out)
+	err := c.do(ctx, http.MethodPost, "/api/logins/poll", nil, PollRequest{Secret: secret}, &out)
 	return out, err
 }
 
@@ -55,13 +59,6 @@ func (c *Client) Spaces(ctx context.Context) ([]Space, error) {
 func (c *Client) CreateSpace(ctx context.Context, name string) (Space, error) {
 	var out Space
 	err := c.do(ctx, http.MethodPost, "/api/spaces", nil, SpaceRequest{Name: name}, &out)
-	return out, err
-}
-
-// AddKey allows another key to log in to the user's account.
-func (c *Client) AddKey(ctx context.Context, publicKey string) (Key, error) {
-	var out Key
-	err := c.do(ctx, http.MethodPost, "/api/keys", nil, KeyRequest{PublicKey: publicKey}, &out)
 	return out, err
 }
 
@@ -136,6 +133,8 @@ func (c *Client) do(ctx context.Context, method, path string, header http.Header
 	switch {
 	case res.StatusCode == http.StatusUnauthorized && c.token != "":
 		return ErrUnauthorized
+	case res.StatusCode == http.StatusTooManyRequests:
+		return ErrTooManyRequests
 	case res.StatusCode == http.StatusPreconditionFailed:
 		return syncer.ErrConflict
 	case res.StatusCode == http.StatusGone:

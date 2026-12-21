@@ -17,7 +17,6 @@ import (
 	_ "modernc.org/sqlite" // the database driver
 
 	"joelw.dev/planner/internal/api"
-	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/syncer"
 )
 
@@ -27,32 +26,66 @@ const tokenLifetime = 90 * 24 * time.Hour
 const roleOwner = "owner"
 
 // The version of the schema, held in the database's user_version.
-const schemaVersion = 1
+const schemaVersion = 2
 
 // Items belong to a space, and members give users access to it. The history has
 // every version of every item, including the current one. A version that deleted
 // the item has no text.
+//
+// Sessions are for browsers. One without a verified_at is from a recovery code,
+// and can only add a passkey. Tokens are for the CLI, which gets one from a
+// cli_login that has a user_id, meaning that they approved it.
 const schema = `
 CREATE TABLE users (
 	id         TEXT PRIMARY KEY,
+	name       TEXT NOT NULL,
 	created_at TEXT NOT NULL
 ) STRICT;
 
-CREATE TABLE keys (
-	fingerprint TEXT PRIMARY KEY,
-	user_id     TEXT NOT NULL REFERENCES users (id),
-	public_key  TEXT NOT NULL,
-	created_at  TEXT NOT NULL
+CREATE TABLE passkeys (
+	id         BLOB PRIMARY KEY,
+	user_id    TEXT NOT NULL REFERENCES users (id),
+	name       TEXT NOT NULL,
+	credential TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	used_at    TEXT NOT NULL
 ) STRICT;
-CREATE INDEX keys_user ON keys (user_id);
+CREATE INDEX passkeys_user ON passkeys (user_id);
 
-CREATE TABLE tokens (
+CREATE TABLE sessions (
 	hash        BLOB PRIMARY KEY,
 	user_id     TEXT NOT NULL REFERENCES users (id),
-	fingerprint TEXT NOT NULL REFERENCES keys (fingerprint),
-	created_at  TEXT NOT NULL,
-	used_at     TEXT NOT NULL
+	passkey_id  BLOB REFERENCES passkeys (id),
+	verified_at TEXT NOT NULL,
+	expires_at  TEXT NOT NULL
 ) STRICT;
+CREATE INDEX sessions_passkey ON sessions (passkey_id);
+
+CREATE TABLE recovery_codes (
+	hash    BLOB PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users (id)
+) STRICT;
+CREATE INDEX recovery_codes_user ON recovery_codes (user_id);
+
+CREATE TABLE cli_logins (
+	hash       BLOB PRIMARY KEY,
+	code       TEXT NOT NULL UNIQUE,
+	computer   TEXT NOT NULL,
+	address    TEXT NOT NULL,
+	user_id    TEXT REFERENCES users (id),
+	denied     INTEGER NOT NULL DEFAULT 0,
+	expires_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE tokens (
+	hash       BLOB PRIMARY KEY,
+	id         TEXT NOT NULL UNIQUE,
+	user_id    TEXT NOT NULL REFERENCES users (id),
+	computer   TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	used_at    TEXT NOT NULL
+) STRICT;
+CREATE INDEX tokens_user ON tokens (user_id);
 
 CREATE TABLE spaces (
 	id         TEXT PRIMARY KEY,
@@ -90,11 +123,11 @@ CREATE INDEX items_seq ON items (space_id, kind, seq);
 `
 
 var (
-	errNotFound   = errors.New("not found")
-	errKeyInUse   = errors.New("the key belongs to another account")
-	errSignupCode = errors.New("the server needs a signup code to create an account")
-	errFull       = errors.New("the server isn't accepting new accounts")
-	errTooMany    = errors.New("too many")
+	errNotFound    = errors.New("not found")
+	errFull        = errors.New("the server isn't accepting new accounts")
+	errTooMany     = errors.New("too many")
+	errLastPasskey = errors.New("you can't remove your only passkey")
+	errDenied      = errors.New("the login was denied")
 )
 
 type store struct {
@@ -141,6 +174,8 @@ func (s *store) migrate(ctx context.Context) error {
 		case 0:
 			_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
 			return err
+		case 1:
+			return errors.New("the database is from a version that used SSH keys to log in, start with a new file")
 		}
 		return fmt.Errorf("the database has version %d, but this plannerd needs %d", version, schemaVersion)
 	})
@@ -161,7 +196,7 @@ func (s *store) span(ctx context.Context, name string, f func(context.Context) e
 // expected reports whether an error is about the request, not the database.
 func expected(err error) bool {
 	for _, target := range []error{
-		errNotFound, errKeyInUse, errSignupCode, errFull, errTooMany,
+		errNotFound, errFull, errTooMany, errLastPasskey, errDenied,
 		syncer.ErrConflict, syncer.ErrUnknownCursor, context.Canceled,
 	} {
 		if errors.Is(err, target) {
@@ -194,43 +229,6 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
-// login returns a new token for the user with a key. If there isn't one, it
-// creates them, unless allow returns an error given the number of users.
-func (s *store) login(ctx context.Context, key api.Key, allow func(users int) error) (login api.Login, userID string, err error) {
-	login.Token = "pln_" + rand.Text()
-	err = s.tx(ctx, "login", func(ctx context.Context, tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "SELECT user_id FROM keys WHERE fingerprint = ?", key.Fingerprint).Scan(&userID)
-		if errors.Is(err, sql.ErrNoRows) {
-			var users int
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&users); err != nil {
-				return err
-			}
-			if err := allow(users); err != nil {
-				return err
-			}
-			login.Created = true
-			userID = rand.Text()
-			if _, err := tx.ExecContext(ctx, "INSERT INTO users (id, created_at) VALUES (?, ?)", userID, now()); err != nil {
-				return err
-			}
-			if err := insertKey(ctx, tx, userID, key); err != nil {
-				return err
-			}
-			_, err = insertSpace(ctx, tx, userID, planner.DefaultSpace)
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM tokens WHERE used_at < ?", formatTime(time.Now().Add(-tokenLifetime))); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO tokens (hash, user_id, fingerprint, created_at, used_at) VALUES (?, ?, ?, ?, ?)",
-			hashToken(login.Token), userID, key.Fingerprint, now(), now())
-		return err
-	})
-	return login, userID, err
-}
-
 // authenticate returns the user with a token, or errNotFound.
 func (s *store) authenticate(ctx context.Context, token string) (userID string, err error) {
 	err = s.span(ctx, "authenticate", func(ctx context.Context) error {
@@ -248,56 +246,6 @@ func (s *store) authenticate(ctx context.Context, token string) (userID string, 
 		return err
 	})
 	return userID, err
-}
-
-func insertKey(ctx context.Context, tx *sql.Tx, userID string, key api.Key) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO keys (fingerprint, user_id, public_key, created_at) VALUES (?, ?, ?, ?)",
-		key.Fingerprint, userID, key.PublicKey, key.CreatedAt)
-	return err
-}
-
-func (s *store) keys(ctx context.Context, userID string) ([]api.Key, error) {
-	keys := []api.Key{}
-	err := s.span(ctx, "list keys", func(ctx context.Context) error {
-		rows, err := s.db.QueryContext(ctx, "SELECT fingerprint, public_key, created_at FROM keys WHERE user_id = ? ORDER BY created_at", userID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var k api.Key
-			if err := rows.Scan(&k.Fingerprint, &k.PublicKey, &k.CreatedAt); err != nil {
-				return err
-			}
-			keys = append(keys, k)
-		}
-		return rows.Err()
-	})
-	return keys, err
-}
-
-// addKey adds a key to a user. It does nothing if they already have it.
-func (s *store) addKey(ctx context.Context, userID string, key api.Key, limit int) error {
-	return s.tx(ctx, "add key", func(ctx context.Context, tx *sql.Tx) error {
-		var owner string
-		err := tx.QueryRowContext(ctx, "SELECT user_id FROM keys WHERE fingerprint = ?", key.Fingerprint).Scan(&owner)
-		switch {
-		case err == nil && owner == userID:
-			return nil
-		case err == nil:
-			return errKeyInUse
-		case !errors.Is(err, sql.ErrNoRows):
-			return err
-		}
-		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM keys WHERE user_id = ?", userID).Scan(&count); err != nil {
-			return err
-		}
-		if count >= limit {
-			return fmt.Errorf("%w keys", errTooMany)
-		}
-		return insertKey(ctx, tx, userID, key)
-	})
 }
 
 func insertSpace(ctx context.Context, tx *sql.Tx, userID, name string) (api.Space, error) {

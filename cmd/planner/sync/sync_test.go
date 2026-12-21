@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/internal/server"
+	"joelw.dev/planner/internal/server/servertest"
 )
 
 // computer has its own home directory, and one for tasks and events.
@@ -27,13 +27,6 @@ type computer struct {
 func newComputer(t *testing.T) computer {
 	t.Helper()
 	c := computer{t.TempDir(), t.TempDir()}
-	if err := os.Mkdir(filepath.Join(c.home, ".ssh"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	key := filepath.Join(c.home, ".ssh", "id_ed25519")
-	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
 	c.write(t, "", "")
 	return c
 }
@@ -70,16 +63,21 @@ func (c computer) lines(t *testing.T, name string) string {
 
 func (c computer) try(t *testing.T, args ...string) (stdout, logs string, err error) {
 	t.Helper()
+	return c.tryWith(t, io.Discard, args...)
+}
+
+func (c computer) tryWith(t *testing.T, stderr io.Writer, args ...string) (stdout, logs string, err error) {
+	t.Helper()
 	t.Setenv("HOME", c.home)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("SSH_AUTH_SOCK", "")
+	t.Setenv("BROWSER", "true") // a command that does nothing
 	t.Chdir(c.dir)
 	var out, logged bytes.Buffer
 	cmd := &cobra.Command{Use: "planner", SilenceUsage: true, SilenceErrors: true}
 	cmd.AddCommand(NewCommand())
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
-	cmd.SetErr(io.Discard)
+	cmd.SetErr(stderr)
 	err = cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&logged)))
 	return out.String(), logged.String(), err
 }
@@ -93,16 +91,47 @@ func (c computer) run(t *testing.T, args ...string) (logs string) {
 	return logs
 }
 
+// approver is a terminal with a user who approves the code that it shows.
+type approver struct {
+	t       *testing.T
+	browser *servertest.Browser
+}
+
+func (a approver) Write(p []byte) (int, error) {
+	if _, code, ok := strings.Cut(string(p), "/approve?code="); ok {
+		if err := a.browser.Approve(a.t.Context(), strings.TrimSpace(code)); err != nil {
+			a.t.Error(err)
+		}
+	}
+	return len(p), nil
+}
+
+func (c computer) login(t *testing.T, url string, b *servertest.Browser) {
+	t.Helper()
+	_, logs, err := c.tryWith(t, approver{t, b}, "sync", "login", url)
+	if err != nil || !strings.Contains(logs, "account=joel") {
+		t.Fatalf("got logs %s, error %v", logs, err)
+	}
+}
+
+func signUp(t *testing.T, url string) *servertest.Browser {
+	t.Helper()
+	b := servertest.NewBrowser(t, url, url)
+	if err := b.SignUp(t.Context(), "joel", ""); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func startServer(t *testing.T) string {
 	t.Helper()
-	if _, err := exec.LookPath("ssh-keygen"); err != nil {
-		t.Skip(err)
-	}
 	var handler http.Handler
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	// Passkeys don't work with an IP address.
+	url := strings.Replace(ts.URL, "127.0.0.1", "localhost", 1)
 	s, err := server.New(t.Context(), server.Config{
 		Database: filepath.Join(t.TempDir(), "plannerd.db"),
-		URL:      ts.URL,
+		URL:      url,
 		MaxUsers: 10,
 		Logger:   slog.New(slog.DiscardHandler),
 	})
@@ -114,7 +143,7 @@ func startServer(t *testing.T) string {
 		ts.Close()
 		s.Close()
 	})
-	return ts.URL
+	return url
 }
 
 func equal(t *testing.T, what, got, want string) {
@@ -133,22 +162,11 @@ func TestSync(t *testing.T) {
 		events = "2026-12-25 Christmas\n2027-01-05 10:30 Team sync every:tue id:sync\n2027-01-13 14:00 Team sync id:sync replaces:2027-01-12\n"
 	)
 	desktop.write(t, tasks, events)
-	if logs := desktop.run(t, "sync", "login", url); !strings.Contains(logs, "created a new account") {
-		t.Errorf("got logs %s", logs)
-	}
+	browser := signUp(t, url)
+	desktop.login(t, url, browser)
 	equal(t, "tasks before syncing", desktop.read(t, "todo.txt"), tasks)
 
-	// The laptop has the same key, and so the same account.
-	if err := os.CopyFS(filepath.Join(laptop.home, ".ssh2"), os.DirFS(filepath.Join(desktop.home, ".ssh"))); err != nil {
-		t.Fatal(err)
-	}
-	key := filepath.Join(laptop.home, ".ssh2", "id_ed25519")
-	if err := os.Chmod(key, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if logs := laptop.run(t, "sync", "login", url, "--key", key); !strings.Contains(logs, "existing account") {
-		t.Errorf("got logs %s", logs)
-	}
+	laptop.login(t, url, browser)
 	if _, _, err := desktop.try(t, "sync"); err == nil || !strings.Contains(err.Error(), "planner sync link") {
 		t.Errorf("syncing without a link: got error %v", err)
 	}
@@ -217,7 +235,7 @@ func TestSync(t *testing.T) {
 
 	// Another user has spaces of their own.
 	stranger := newComputer(t)
-	stranger.run(t, "sync", "login", url)
+	stranger.login(t, url, signUp(t, url))
 	stranger.run(t, "sync", "link", "personal")
 	stranger.run(t, "sync")
 	equal(t, "another user's tasks", stranger.read(t, "todo.txt"), "")
@@ -228,7 +246,7 @@ func TestSyncCopies(t *testing.T) {
 	url := startServer(t)
 	one := newComputer(t)
 	two := computer{one.home, t.TempDir()}
-	one.run(t, "sync", "login", url)
+	one.login(t, url, signUp(t, url))
 	for _, c := range []computer{one, two} {
 		c.write(t, "Call Mom\nCall Mom\nBuy milk\n", "2026-12-25 Christmas\n")
 		c.run(t, "sync", "link", "personal")
@@ -242,7 +260,7 @@ func TestSyncCopies(t *testing.T) {
 func TestPermissions(t *testing.T) {
 	url := startServer(t)
 	c := newComputer(t)
-	c.run(t, "sync", "login", url)
+	c.login(t, url, signUp(t, url))
 	c.run(t, "sync", "link", "personal")
 	config, err := os.UserConfigDir()
 	if err != nil {
@@ -267,9 +285,16 @@ func TestUnknownSubcommand(t *testing.T) {
 	}
 }
 
-func TestLoginInsecure(t *testing.T) {
+func TestLoginAddress(t *testing.T) {
 	c := newComputer(t)
-	if _, _, err := c.try(t, "sync", "login", "http://planner.example.com"); err == nil || !strings.Contains(err.Error(), "--insecure") {
-		t.Errorf("got error %v", err)
+	for address, want := range map[string]string{
+		"http://planner.example.com": "https://",
+		"https://192.0.2.1":          "IP address",
+		"http://127.0.0.1:8080":      "IP address",
+		"planner.example.com":        "invalid server address",
+	} {
+		if _, _, err := c.try(t, "sync", "login", address); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got error %v, want %q", address, err, want)
+		}
 	}
 }

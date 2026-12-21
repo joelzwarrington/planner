@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} – planner</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/passkeys.js" defer></script>
+</head>
+<body data-next="{{.Next}}">
+  <header>
+    <strong>planner</strong>
+    {{- if .SignedIn}}
+    <nav>
+      <a href="/settings">Settings</a>
+      <form method="post" action="/signout"><button class="link">Sign out</button></form>
+    </nav>
+    {{- end}}
+  </header>
+  <main>
+    <h1>{{.Title}}</h1>
+    <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
+    {{block "content" .}}{{end}}
+  </main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{{define "content"}}
+<form data-passkey="signin">
+  <button>Sign in with a passkey</button>
+</form>
+<p><a href="/recover?next={{.Next}}">Lost your passkeys?</a></p>
+
+<h2>New here?</h2>
+<form data-passkey="signup">
+  <label>Account name
+    <input name="name" required maxlength="100" autocomplete="username">
+    <small>Shown in your list of passkeys</small>
+  </label>
+  {{- if .Data.NeedsCode}}
+  <label>Signup code
+    <input name="code" required autocomplete="off">
+    <small>From whoever runs this server</small>
+  </label>
+  {{- end}}
+  <button>Sign up with a passkey</button>
+</form>
+
+{{- /* Submitted after signing up. */}}
+<form id="codes" method="post" action="/settings/recovery-codes" hidden>
+  <input type="hidden" name="next" value="{{.Next}}">
+</form>
+{{end}}

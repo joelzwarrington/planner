@@ -1,0 +1,332 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+)
+
+const (
+	ceremonyLifetime = 5 * time.Minute
+	maxCeremonies    = 10_000
+)
+
+func newWebAuthn(serverURL string) (*webauthn.WebAuthn, error) {
+	u, err := url.Parse(serverURL)
+	if err != nil {
+		return nil, err
+	}
+	timeout := webauthn.TimeoutConfig{Enforce: true, Timeout: ceremonyLifetime, TimeoutUVD: ceremonyLifetime}
+	return webauthn.New(&webauthn.Config{
+		RPID:          u.Hostname(),
+		RPDisplayName: "planner",
+		RPOrigins:     []string{serverURL},
+		AuthenticatorSelection: protocol.AuthenticatorSelection{
+			ResidentKey:      protocol.ResidentKeyRequirementRequired,
+			UserVerification: protocol.VerificationRequired,
+		},
+		Timeouts: webauthn.TimeoutsConfig{Login: timeout, Registration: timeout},
+	})
+}
+
+// ceremony is what has to be remembered while the browser asks for a passkey. It
+// belongs to the browser with its ID in a cookie.
+type ceremony struct {
+	kind    string // the route that it's for
+	data    webauthn.SessionData
+	user    *user // nil when signing in, as they aren't known yet
+	expires time.Time
+}
+
+type ceremonies struct {
+	mu   sync.Mutex
+	byID map[string]ceremony
+}
+
+func (c *ceremonies) add(cer ceremony) (id string, err error) {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.byID) >= maxCeremonies {
+		for id, old := range c.byID {
+			if now.After(old.expires) {
+				delete(c.byID, id)
+			}
+		}
+		if len(c.byID) >= maxCeremonies {
+			return "", &statusError{status: http.StatusServiceUnavailable, message: "too many people are signing in, try again later"}
+		}
+	}
+	id = rand.Text()
+	cer.expires = now.Add(ceremonyLifetime)
+	c.byID[id] = cer
+	return id, nil
+}
+
+// take returns a ceremony, which only works once.
+func (c *ceremonies) take(id, kind string) (ceremony, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cer, ok := c.byID[id]
+	delete(c.byID, id)
+	return cer, ok && cer.kind == kind && time.Now().Before(cer.expires)
+}
+
+// begin responds with the options for the browser to ask for a passkey.
+func (s *Server) begin(w http.ResponseWriter, kind string, u *user, data *webauthn.SessionData, options any) error {
+	id, err := s.ceremonies.add(ceremony{kind: kind, data: *data, user: u})
+	if err != nil {
+		return err
+	}
+	s.setCookie(w, ceremonyCookie, id, ceremonyLifetime)
+	writeJSON(w, http.StatusOK, options)
+	return nil
+}
+
+// finish returns the ceremony that a browser started.
+func (s *Server) finish(w http.ResponseWriter, r *http.Request, kind string) (ceremony, error) {
+	c, ok := s.ceremonies.take(s.cookie(r, ceremonyCookie), kind)
+	s.setCookie(w, ceremonyCookie, "", 0)
+	if !ok {
+		return ceremony{}, &statusError{status: http.StatusBadRequest, message: "that took too long, try again"}
+	}
+	return c, nil
+}
+
+// rejected hides why a passkey wasn't accepted from the browser, and has it
+// logged. The error's other fields may have challenges.
+func rejected(err error) error {
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
+	if e, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return e
+	}
+	reason := "unknown"
+	if e, ok := errors.AsType[*protocol.Error](err); ok {
+		reason = e.Details
+	}
+	return &statusError{status: http.StatusBadRequest, message: "the passkey wasn't accepted", reason: reason}
+}
+
+func (s *Server) beginRegistration(w http.ResponseWriter, kind string, u *user) error {
+	options, data, err := s.webauthn.BeginRegistration(u, webauthn.WithExclusions(u.descriptors()))
+	if err != nil {
+		return err
+	}
+	return s.begin(w, kind, u, data, options)
+}
+
+func (s *Server) finishRegistration(r *http.Request, c ceremony) (passkey, error) {
+	response, err := protocol.ParseCredentialCreationResponseBody(r.Body)
+	if err != nil {
+		return passkey{}, rejected(err)
+	}
+	credential, err := s.webauthn.CreateCredential(c.user, c.data, response)
+	if err != nil {
+		return passkey{}, rejected(err)
+	}
+	return passkey{name: browserName(r.UserAgent()), credential: *credential}, nil
+}
+
+func (s *Server) beginSignup(w http.ResponseWriter, r *http.Request) error {
+	var req struct{ Name, Code string }
+	if err := readJSON(r, &req); err != nil {
+		return err
+	}
+	if s.config.SignupCode != "" && subtle.ConstantTimeCompare([]byte(req.Code), []byte(s.config.SignupCode)) != 1 {
+		return &statusError{status: http.StatusForbidden, message: "the signup code is wrong"}
+	}
+	name, err := checkName(req.Name)
+	if err != nil {
+		return err
+	}
+	// This is checked again later, but by then there's a passkey that doesn't work.
+	if err := checkUsers(r.Context(), s.store.db, s.config.MaxUsers); err != nil {
+		return err
+	}
+	return s.beginRegistration(w, "signup", &user{id: rand.Text(), name: name})
+}
+
+func (s *Server) finishSignup(w http.ResponseWriter, r *http.Request) error {
+	c, err := s.finish(w, r, "signup")
+	if err != nil {
+		return err
+	}
+	p, err := s.finishRegistration(r, c)
+	if err != nil {
+		return err
+	}
+	token, err := s.store.createUser(r.Context(), c.user, p, s.config.MaxUsers)
+	if err != nil {
+		return err
+	}
+	setUser(w, r, c.user.id)
+	s.signups.Add(r.Context(), 1)
+	s.countLogin(r.Context(), "passkey")
+	s.setCookie(w, sessionCookie, token, sessionLifetime)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) beginSignIn(w http.ResponseWriter, r *http.Request) error {
+	options, data, err := s.webauthn.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
+	if err != nil {
+		return err
+	}
+	return s.begin(w, "signin", nil, data, options)
+}
+
+func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request) error {
+	c, err := s.finish(w, r, "signin")
+	if err != nil {
+		return err
+	}
+	response, err := protocol.ParseCredentialRequestResponseBody(r.Body)
+	if err != nil {
+		return rejected(err)
+	}
+	var lookupErr error
+	u, credential, err := s.webauthn.ValidatePasskeyLogin(func(_, userID []byte) (webauthn.User, error) {
+		u, err := s.store.user(r.Context(), string(userID))
+		if err != nil {
+			lookupErr = err
+			return nil, err
+		}
+		return u, nil
+	}, c.data, response)
+	if lookupErr != nil && !errors.Is(lookupErr, errNotFound) {
+		return lookupErr
+	}
+	if err != nil {
+		return rejected(err)
+	}
+	userID := string(u.WebAuthnID())
+	token, err := s.store.signIn(r.Context(), userID, credential)
+	if err != nil {
+		return err
+	}
+	setUser(w, r, userID)
+	s.countLogin(r.Context(), "passkey")
+	s.setCookie(w, sessionCookie, token, sessionLifetime)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// beginVerify asks a user who's signed in for a passkey, unless they used one
+// recently.
+func (s *Server) beginVerify(w http.ResponseWriter, r *http.Request, sess *session) error {
+	if sess.verified() {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	u, err := s.store.user(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
+	options, data, err := s.webauthn.BeginLogin(u, webauthn.WithUserVerification(protocol.VerificationRequired))
+	if err != nil {
+		return err
+	}
+	return s.begin(w, "verify", u, data, options)
+}
+
+func (s *Server) finishVerify(w http.ResponseWriter, r *http.Request, sess *session) error {
+	c, err := s.finish(w, r, "verify")
+	if err != nil {
+		return err
+	}
+	if c.user.id != sess.userID {
+		return errNotFound
+	}
+	response, err := protocol.ParseCredentialRequestResponseBody(r.Body)
+	if err != nil {
+		return rejected(err)
+	}
+	credential, err := s.webauthn.ValidateLogin(c.user, c.data, response)
+	if err != nil {
+		return rejected(err)
+	}
+	if err := s.store.verify(r.Context(), sess, credential); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// Adding a passkey is what a restricted session is for. Others need a passkey
+// first.
+func canAddPasskey(sess *session) error {
+	if sess.restricted() || sess.verified() {
+		return nil
+	}
+	return errUnverified
+}
+
+func (s *Server) beginAddPasskey(w http.ResponseWriter, r *http.Request, sess *session) error {
+	if err := canAddPasskey(sess); err != nil {
+		return err
+	}
+	u, err := s.store.user(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
+	return s.beginRegistration(w, "add", u)
+}
+
+// The session was checked when this began, and the ceremony doesn't last longer
+// than a check does.
+func (s *Server) finishAddPasskey(w http.ResponseWriter, r *http.Request, sess *session) error {
+	c, err := s.finish(w, r, "add")
+	if err != nil {
+		return err
+	}
+	if c.user.id != sess.userID {
+		return errNotFound
+	}
+	p, err := s.finishRegistration(r, c)
+	if err != nil {
+		return err
+	}
+	token, err := s.store.addPasskey(r.Context(), sess, p)
+	if err != nil {
+		return err
+	}
+	s.setCookie(w, sessionCookie, token, sessionLifetime)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// browserName describes a browser, to tell passkeys apart.
+func browserName(userAgent string) string {
+	find := func(names [][2]string) string {
+		for _, n := range names {
+			if strings.Contains(userAgent, n[0]) {
+				return n[1]
+			}
+		}
+		return ""
+	}
+	// Browsers pretend to be others, so the order matters.
+	browser := find([][2]string{
+		{"Edg", "Edge"}, {"OPR/", "Opera"}, {"Firefox/", "Firefox"}, {"FxiOS/", "Firefox"},
+		{"CriOS/", "Chrome"}, {"Chrome/", "Chrome"}, {"Safari/", "Safari"},
+	})
+	system := find([][2]string{
+		{"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Android", "Android"}, {"Mac OS X", "Mac"},
+		{"Windows", "Windows"}, {"CrOS", "Chromebook"}, {"Linux", "Linux"},
+	})
+	if browser == "" || system == "" {
+		return "Unknown browser"
+	}
+	return browser + " on " + system
+}

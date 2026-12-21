@@ -67,37 +67,26 @@ elsewhere, both versions are kept.`,
 }
 
 func newLoginCommand() *cobra.Command {
-	var opts planner.LoginOptions
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "login <server>",
-		Short: "Log in to a server with your SSH key",
-		Long: `Log in to a server with your SSH key.
+		Short: "Log in to a server with your browser",
+		Long: `Log in to a server with your browser.
 
-If the key is new to the server, this creates an account. To use the same account
-on another computer, log in there with the same key.`,
+This opens a page where you sign in or sign up with a passkey, and approve this
+computer. You can also open the link on another device, such as your phone.`,
 		Example: `  planner sync login https://planner.example.com`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			created, err := planner.Login(cmd.Context(), args[0], opts, cmd.ErrOrStderr())
-			if errors.Is(err, planner.ErrInsecure) {
-				return fmt.Errorf("%w, use --insecure to log in anyway", err)
-			}
+			account, err := planner.Login(cmd.Context(), args[0], func(code, link string) {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Your code is %s\n\nApprove this computer if the page shows the same code:\n%s\n\n", code, link)
+			})
 			if err != nil {
 				return err
 			}
-			message := "signed in to your existing account"
-			if created {
-				message = "created a new account"
-			}
-			log.FromContext(cmd.Context()).Info(message, "server", args[0])
+			log.FromContext(cmd.Context()).Info("logged in", "account", account, "server", args[0])
 			return nil
 		},
 	}
-	flags := cmd.Flags()
-	flags.StringVarP(&opts.Key, "key", "k", "", "SSH key `file` (default is the first one in ~/.ssh)")
-	flags.StringVar(&opts.Code, "code", "", "signup `code`, which some servers need to create an account")
-	flags.BoolVar(&opts.Insecure, "insecure", false, "allow a server without HTTPS")
-	return cmd
 }
 
 func newLinkCommand() *cobra.Command {

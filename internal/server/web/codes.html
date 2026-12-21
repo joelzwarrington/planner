@@ -1,0 +1,9 @@
+{{define "content"}}
+<p>If you lose your passkeys, these are the only way back into your account. Each code works once, and they won't be shown again.</p>
+<ul class="codes">
+  {{- range .Data}}
+  <li>{{.}}</li>
+  {{- end}}
+</ul>
+<p><a class="button" href="{{.Next}}">I've saved them</a></p>
+{{end}}

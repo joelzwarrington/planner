@@ -3,16 +3,13 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/sha512"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,10 +20,10 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-	"golang.org/x/crypto/ssh"
 
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/internal/server/servertest"
 	"joelw.dev/planner/syncer"
 )
 
@@ -56,61 +53,38 @@ func start(t *testing.T, config Config) (*Server, string) {
 	return s, ts.URL
 }
 
-func newSigner(t *testing.T) ssh.Signer {
+func newBrowser(t *testing.T, url string) *servertest.Browser {
 	t.Helper()
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := ssh.NewSignerFromKey(private)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return signer
+	return servertest.NewBrowser(t, serverURL, url)
 }
 
-func sign(t *testing.T, signer ssh.Signer, message []byte) string {
-	t.Helper()
-	hash := sha512.Sum512(message)
-	fields := struct {
-		Namespace, Reserved, HashAlgorithm string
-		Hash                               []byte
-	}{api.SignatureNamespace, "", "sha512", hash[:]}
-	sig, err := signer.Sign(rand.Reader, append([]byte("SSHSIG"), ssh.Marshal(fields)...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	blob := append([]byte("SSHSIG"), ssh.Marshal(struct {
-		Version                            uint32
-		PublicKey                          []byte
-		Namespace, Reserved, HashAlgorithm string
-		Signature                          []byte
-	}{1, signer.PublicKey().Marshal(), api.SignatureNamespace, "", "sha512", ssh.Marshal(sig)})...)
-	return string(pem.EncodeToMemory(&pem.Block{Type: "SSH SIGNATURE", Bytes: blob}))
-}
-
-func login(t *testing.T, url string, signer ssh.Signer, code string) (api.Login, error) {
+// login logs in a CLI, approved by a user who's signed in.
+func login(t *testing.T, url string, b *servertest.Browser) string {
 	t.Helper()
 	client := api.NewClient(url, "")
-	challenge, err := client.Challenge(t.Context())
+	pending, err := client.StartLogin(t.Context(), "laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client.Login(t.Context(), api.LoginRequest{
-		Challenge: challenge.Challenge,
-		Signature: sign(t, signer, challenge.Message()),
-		Code:      code,
-	})
+	if err := b.Approve(t.Context(), pending.Code); err != nil {
+		t.Fatal(err)
+	}
+	l, err := client.PollLogin(t.Context(), pending.Secret)
+	if err != nil || l.Token == "" {
+		t.Fatalf("got %+v, %v", l, err)
+	}
+	return l.Token
 }
 
 // signup returns a client for a new user, and the user's first space.
 func signup(t *testing.T, url string) (*api.Client, api.Space, string) {
 	t.Helper()
-	l, err := login(t, url, newSigner(t), "")
-	if err != nil {
+	b := newBrowser(t, url)
+	if err := b.SignUp(t.Context(), "joel", ""); err != nil {
 		t.Fatal(err)
 	}
-	client := api.NewClient(url, l.Token)
+	token := login(t, url, b)
+	client := api.NewClient(url, token)
 	spaces, err := client.Spaces(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -118,95 +92,7 @@ func signup(t *testing.T, url string) (*api.Client, api.Space, string) {
 	if len(spaces) != 1 || spaces[0].Name != "personal" {
 		t.Fatalf("got spaces %v", spaces)
 	}
-	return client, spaces[0], l.Token
-}
-
-func TestLogin(t *testing.T) {
-	_, url := start(t, Config{SignupCode: "secret", MaxUsers: 1})
-	signer := newSigner(t)
-	if _, err := login(t, url, signer, "wrong"); err == nil || !strings.Contains(err.Error(), "signup code") {
-		t.Errorf("wrong code: got error %v", err)
-	}
-	first, err := login(t, url, signer, "secret")
-	if err != nil || !first.Created {
-		t.Fatalf("got %+v, %v", first, err)
-	}
-	// An existing user doesn't need the code.
-	second, err := login(t, url, signer, "")
-	if err != nil || second.Created || second.Token == first.Token {
-		t.Errorf("got %+v, %v", second, err)
-	}
-	if _, err := login(t, url, newSigner(t), "secret"); err == nil || !strings.Contains(err.Error(), "new accounts") {
-		t.Errorf("too many users: got error %v", err)
-	}
-	if _, err := api.NewClient(url, "pln_wrong").Spaces(t.Context()); !errors.Is(err, api.ErrUnauthorized) {
-		t.Errorf("wrong token: got error %v", err)
-	}
-}
-
-func TestLoginRejected(t *testing.T) {
-	_, url := start(t, Config{})
-	client := api.NewClient(url, "")
-	signer := newSigner(t)
-	challenge, err := client.Challenge(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := api.LoginRequest{Challenge: challenge.Challenge, Signature: sign(t, signer, challenge.Message())}
-	if _, err := client.Login(t.Context(), req); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.Login(t.Context(), req); err == nil {
-		t.Error("used a challenge twice")
-	}
-
-	// A signature that was made for another server.
-	if challenge, err = client.Challenge(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	challenge.URL = "https://evil.example.com"
-	req = api.LoginRequest{Challenge: challenge.Challenge, Signature: sign(t, signer, challenge.Message())}
-	if _, err := client.Login(t.Context(), req); err == nil {
-		t.Error("used a signature for another server")
-	}
-	if _, err := client.Login(t.Context(), api.LoginRequest{Challenge: "made up", Signature: "x"}); err == nil {
-		t.Error("used a made up challenge")
-	}
-}
-
-func TestLoginRateLimit(t *testing.T) {
-	_, url := start(t, Config{})
-	client := api.NewClient(url, "")
-	var err error
-	for range limitBurst + 1 {
-		_, err = client.Challenge(t.Context())
-	}
-	if err == nil || !strings.Contains(err.Error(), "too many requests") {
-		t.Errorf("got error %v", err)
-	}
-}
-
-func TestKeys(t *testing.T) {
-	_, url := start(t, Config{})
-	client, _, _ := signup(t, url)
-	laptop := newSigner(t)
-	key := string(ssh.MarshalAuthorizedKey(laptop.PublicKey()))
-	for range 2 { // adding it again does nothing
-		if _, err := client.AddKey(t.Context(), key); err != nil {
-			t.Fatal(err)
-		}
-	}
-	l, err := login(t, url, laptop, "")
-	if err != nil || l.Created {
-		t.Errorf("got %+v, %v, want the existing account", l, err)
-	}
-	other, _, _ := signup(t, url)
-	if _, err := other.AddKey(t.Context(), key); err == nil {
-		t.Error("added the key of another user")
-	}
-	if _, err := client.AddKey(t.Context(), "nonsense"); err == nil {
-		t.Error("added an invalid key")
-	}
+	return client, spaces[0], token
 }
 
 func TestItems(t *testing.T) {
@@ -404,11 +290,30 @@ func TestTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, url := start(t, Config{Logger: logger, SignupCode: "hunter2"})
-	l, err := login(t, url, newSigner(t), "hunter2")
+	b := newBrowser(t, url)
+	if err := b.SignUp(t.Context(), "Zebedee", "hunter2"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := api.NewClient(url, "").StartLogin(t.Context(), "zeb-laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := api.NewClient(url, l.Token)
+	stranger := newBrowser(t, url) // is redirected, which puts the code in another query
+	for _, b := range []*servertest.Browser{b, stranger} {
+		if _, err := b.Do(t.Context(), "GET", "/approve?code="+pending.Code, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	codes := newRecoveryCodes(t, b)
+	if res, err := stranger.Do(t.Context(), "POST", "/recover", neturl.Values{"code": {codes[0]}}); err != nil || res.Status != http.StatusOK {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	b.Origin = "https://evil.example.com"
+	if err := b.Use(t.Context(), "/signin", b.Passkeys[0]); err == nil {
+		t.Fatal("used a passkey on another site")
+	}
+	token := login(t, url, b)
+	client := api.NewClient(url, token)
 	space, err := client.CreateSpace(t.Context(), "Surprise party")
 	if err != nil {
 		t.Fatal(err)
@@ -448,7 +353,7 @@ func TestTelemetry(t *testing.T) {
 			"plannerd.logins", "plannerd.signups", "plannerd.items.written", "plannerd.items.conflicts",
 			"http.server.request.duration", "/api/spaces/{space}/tasks/{id}",
 		},
-		"logs":  {"trace_id=", "status=412", "status=400", "ERROR", "database is closed"},
+		"logs":  {"trace_id=", "status=412", "status=400", "origin", "ERROR", "database is closed"},
 		"spans": {"PUT /api/spaces/{space}/tasks/{id}", "db write item", "user.id"},
 	} {
 		for _, want := range wants {
@@ -458,7 +363,7 @@ func TestTelemetry(t *testing.T) {
 		}
 	}
 	for signal, text := range all {
-		for _, secret := range []string{"cake", "candles", "Surprise", "hunter2", l.Token, "SSH SIGNATURE"} {
+		for _, secret := range []string{"cake", "candles", "Surprise", "hunter2", token, "Zebedee", "zeb-laptop", pending.Code, pending.Secret, codes[0]} {
 			if strings.Contains(text, secret) {
 				t.Errorf("%s have %q", signal, secret)
 			}
