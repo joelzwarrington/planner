@@ -31,7 +31,7 @@ var pages = func() map[string]*template.Template {
 		},
 	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html"))
 	pages := make(map[string]*template.Template)
-	for _, name := range []string{"home", "signin", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
+	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -74,7 +74,8 @@ func (s *Server) handleWeb() {
 	page("POST /spaces/{space}/tasks/edit", s.inSpace(s.editTask))
 	page("POST /spaces/{space}/tasks/done", s.inSpace(s.setTaskDone))
 	page("POST /spaces/{space}/events", s.inSpace(s.addEvent))
-	page("GET /signin", s.signInPage)
+	page("GET /login", s.signInPage("login", "Sign in"))
+	page("GET /register", s.signInPage("register", "Create an account"))
 	page("GET /recover", s.recoverPage)
 	page("POST /recover", s.limit(s.limiter, s.useRecoveryCode))
 	page("GET /approve", s.limit(s.limiter, s.signedIn(s.approvePage)))
@@ -181,7 +182,7 @@ func (s *Server) anySession(h sessionHandler) handler {
 		sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
 		if errors.Is(err, errNotFound) {
 			if r.Method == http.MethodGet {
-				redirect(w, r, "/signin", r.URL.RequestURI())
+				redirect(w, r, "/login", r.URL.RequestURI())
 				return nil
 			}
 			return &statusError{status: http.StatusUnauthorized, message: "you're signed out, reload the page to sign in"}
@@ -256,21 +257,25 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) error {
 	return render(w, http.StatusOK, "home", page{Title: "Plain text tasks and events", Data: s.config.URL})
 }
 
-func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) error {
-	next := safeNext(r.FormValue("next"))
-	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
-	if err == nil && !sess.restricted() {
-		http.Redirect(w, r, next, http.StatusSeeOther)
-		return nil
+// signInPage returns the page to sign in or to sign up, which go to the next
+// page instead if the browser is already signed in.
+func (s *Server) signInPage(name, title string) handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		next := safeNext(r.FormValue("next"))
+		sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+		if err == nil && !sess.restricted() {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return nil
+		}
+		if err != nil && !errors.Is(err, errNotFound) {
+			return err
+		}
+		return render(w, http.StatusOK, name, page{
+			Title: title,
+			Next:  next,
+			Data:  struct{ NeedsCode bool }{s.config.SignupCode != ""},
+		})
 	}
-	if err != nil && !errors.Is(err, errNotFound) {
-		return err
-	}
-	return render(w, http.StatusOK, "signin", page{
-		Title: "Sign in",
-		Next:  next,
-		Data:  struct{ NeedsCode bool }{s.config.SignupCode != ""},
-	})
 }
 
 // recoverPage asks for a recovery code, and then for a new passkey.
@@ -431,6 +436,6 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.setCookie(w, sessionCookie, "", 0)
-	http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
 	return nil
 }

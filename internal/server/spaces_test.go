@@ -46,7 +46,7 @@ func TestSpacePages(t *testing.T) {
 		if res := get(t, other, path+"/"+kind); res.Status != http.StatusNotFound || strings.Contains(res.Body, "Secret") {
 			t.Errorf("%s as another user: got %+v", kind, res)
 		}
-		if res := get(t, stranger, path+"/"+kind); !strings.HasPrefix(res.Path, "/signin?next=%2Fspaces%2F") {
+		if res := get(t, stranger, path+"/"+kind); !strings.HasPrefix(res.Path, "/login?next=%2Fspaces%2F") {
 			t.Errorf("%s when signed out: got %s", kind, res.Path)
 		}
 	}

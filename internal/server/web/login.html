@@ -1,0 +1,7 @@
+{{define "content"}}
+<form data-passkey="signin">
+  <button>Sign in with a passkey</button>
+</form>
+<p><a href="/recover?next={{.Next}}">Lost your passkeys?</a></p>
+<p>New here? <a href="/register?next={{.Next}}">Create an account</a></p>
+{{end}}

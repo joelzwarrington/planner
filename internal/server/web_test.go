@@ -105,13 +105,35 @@ func TestSignUp(t *testing.T) {
 	wantError(t, "too many users", newBrowser(t, url).SignUp(t.Context(), "bob", "secret"), "new accounts")
 }
 
+func TestSignInPages(t *testing.T) {
+	_, url := start(t, Config{SignupCode: "secret"})
+	b := newBrowser(t, url)
+	login := get(t, b, "/login?next=/settings")
+	if login.Status != http.StatusOK || !strings.Contains(login.Body, `data-passkey="signin"`) || strings.Contains(login.Body, `data-passkey="signup"`) ||
+		!strings.Contains(login.Body, `href="/register?next=%2fsettings"`) {
+		t.Errorf("login page: got %+v", login)
+	}
+	register := get(t, b, "/register")
+	if register.Status != http.StatusOK || !strings.Contains(register.Body, `data-passkey="signup"`) || !strings.Contains(register.Body, `name="code"`) {
+		t.Errorf("register page: got %+v", register)
+	}
+	if err := b.SignUp(t.Context(), "joel", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/login", "/register"} {
+		if res := get(t, b, path); res.Path != "/spaces" {
+			t.Errorf("%s when signed in went to %s", path, res.Path)
+		}
+	}
+}
+
 func TestSignIn(t *testing.T) {
 	s, url := start(t, Config{})
 	b := signedUp(t, url)
-	if res := post(t, b, "/signout"); res.Path != "/signin" {
+	if res := post(t, b, "/signout"); res.Path != "/login" {
 		t.Errorf("signing out went to %s", res.Path)
 	}
-	if res := get(t, b, "/settings"); res.Path != "/signin?next=%2Fsettings" {
+	if res := get(t, b, "/settings"); res.Path != "/login?next=%2Fsettings" {
 		t.Errorf("still signed in after signing out: got %s", res.Path)
 	}
 
@@ -144,7 +166,7 @@ func TestSignIn(t *testing.T) {
 	wantError(t, "forged", b.Use(t.Context(), "/signin", &forged), "wasn't accepted")
 
 	exec(t, s, "UPDATE sessions SET expires_at = ?", formatTime(time.Now().Add(-time.Second)))
-	if res := get(t, b, "/settings"); !strings.HasPrefix(res.Path, "/signin") {
+	if res := get(t, b, "/settings"); !strings.HasPrefix(res.Path, "/login") {
 		t.Errorf("an expired session works: got %s", res.Path)
 	}
 }
@@ -173,7 +195,7 @@ func TestLogin(t *testing.T) {
 	link := strings.TrimPrefix(api.ApproveURL(serverURL, pending.Code), serverURL)
 	stranger := newBrowser(t, url)
 	res := get(t, stranger, link)
-	if res.Path != "/signin?next="+neturl.QueryEscape(link) || strings.Contains(res.Body, "laptop") {
+	if res.Path != "/login?next="+neturl.QueryEscape(link) || strings.Contains(res.Body, "laptop") {
 		t.Errorf("got %+v", res)
 	}
 	if err := stranger.Approve(t.Context(), pending.Code); err == nil {
@@ -330,7 +352,7 @@ func TestPasskeys(t *testing.T) {
 	if res := post(t, b, "/settings/passkeys/remove", "id", encodeID(first.ID)); res.Status != http.StatusOK || res.Path != "/settings" {
 		t.Errorf("removing a passkey: got %+v", res)
 	}
-	if res := get(t, phone, "/settings"); !strings.HasPrefix(res.Path, "/signin") {
+	if res := get(t, phone, "/settings"); !strings.HasPrefix(res.Path, "/login") {
 		t.Error("a browser is signed in with a passkey that was removed")
 	}
 	if err := phone.Use(t.Context(), "/signin", first); err == nil {
@@ -359,7 +381,7 @@ func TestRateLimit(t *testing.T) {
 func TestWebSecurity(t *testing.T) {
 	_, url := start(t, Config{})
 	b := newBrowser(t, url)
-	for _, path := range []string{"/", "/signin", "/approve", "/recover", "/static/passkeys.js"} {
+	for _, path := range []string{"/", "/login", "/register", "/approve", "/recover", "/static/passkeys.js"} {
 		if csp := get(t, b, path).Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") {
 			t.Errorf("%s has policy %q", path, csp)
 		}

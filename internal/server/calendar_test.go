@@ -133,7 +133,7 @@ func TestCalendarPage(t *testing.T) {
 	if res := get(t, signedUp(t, url), path); res.Status != http.StatusNotFound || strings.Contains(res.Body, "Task") {
 		t.Errorf("as another user: got %+v", res)
 	}
-	if res := get(t, newBrowser(t, url), path); !strings.HasPrefix(res.Path, "/signin?next=%2Fspaces%2F") {
+	if res := get(t, newBrowser(t, url), path); !strings.HasPrefix(res.Path, "/login?next=%2Fspaces%2F") {
 		t.Errorf("when signed out: got %s", res.Path)
 	}
 }

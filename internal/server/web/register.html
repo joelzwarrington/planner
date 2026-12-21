@@ -1,11 +1,4 @@
 {{define "content"}}
-<form data-passkey="signin">
-  <button>Sign in with a passkey</button>
-</form>
-<p><a href="/recover?next={{.Next}}">Lost your passkeys?</a></p>
-
-<section id="signup">
-<h2>New here?</h2>
 <form class="rows" data-passkey="signup">
   <label>Account name
     <input name="name" required maxlength="100" autocomplete="username">
@@ -19,7 +12,7 @@
   {{- end}}
   <button>Sign up with a passkey</button>
 </form>
-</section>
+<p>Already have an account? <a href="/login?next={{.Next}}">Sign in</a></p>
 
 {{- /* Submitted after signing up. */}}
 <form id="codes" method="post" action="/settings/recovery-codes" hidden>
