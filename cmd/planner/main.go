@@ -6,12 +6,14 @@ import (
 	"os"
 
 	"charm.land/log/v2"
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/cmd/planner/events"
 	"joelw.dev/planner/cmd/planner/initialize"
 	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
+	"joelw.dev/planner/internal/tui"
 )
 
 func main() {
@@ -29,12 +31,15 @@ func newCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:          "planner",
 		Short:        "Manage tasks and calendar events",
+		Long:         "Manage tasks and calendar events.\n\nWithout a command, this shows them and keeps them synced.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		// main logs the error instead.
 		SilenceErrors: true,
-		// TODO: open the TUI when run in a terminal.
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()) {
+				return tui.Run(cmd.Context())
+			}
 			return cmd.Help()
 		},
 	}

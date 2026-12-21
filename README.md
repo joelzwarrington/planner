@@ -15,6 +15,8 @@ planner events export -o calendar.ics
 planner events import calendar.ics
 ```
 
+Run `planner` by itself to see your tasks and upcoming events. It updates when the files change, and syncs automatically if you've set that up.
+
 To sync between computers, run your own [plannerd](docs/plannerd.md) server.
 
 ## Packages
