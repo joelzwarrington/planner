@@ -481,6 +481,17 @@ func revision(r *http.Request) (string, error) {
 	return tag, nil
 }
 
+// checkItem returns an error if an item can't be stored.
+func checkItem(kind, id, text string) error {
+	if len(id) > maxID || len(text) > maxText {
+		return &statusError{status: http.StatusRequestEntityTooLarge, message: fmt.Sprintf("items can't be larger than %d KiB", maxText>>10)}
+	}
+	if err := planner.CheckItem(kind, id, text); err != nil {
+		return badRequest("%v", err)
+	}
+	return nil
+}
+
 func (s *Server) putItem(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 		rev, err := revision(r)
@@ -492,11 +503,8 @@ func (s *Server) putItem(kind string) memberHandler {
 			return err
 		}
 		id := r.PathValue("id")
-		if len(id) > maxID || len(req.Text) > maxText {
-			return &statusError{status: http.StatusRequestEntityTooLarge, message: fmt.Sprintf("items can't be larger than %d KiB", maxText>>10)}
-		}
-		if err := planner.CheckItem(kind, id, req.Text); err != nil {
-			return badRequest("%v", err)
+		if err := checkItem(kind, id, req.Text); err != nil {
+			return err
 		}
 		op, status := syncer.Update, http.StatusOK
 		if rev == "" {

@@ -73,6 +73,17 @@ summary { font-size: 13.5px; font-weight: 600; text-decoration: underline; text-
 summary + .rows { margin-top: 12px; }
 .links { display: flex; gap: 16px; }
 
+/* Changing tasks */
+.fields { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.fields label { flex: 0 0 auto; }
+.fields label:first-child { flex: 1 1 260px; }
+.fields .letter { width: 72px; text-transform: uppercase; }
+.fields [type=date] { width: 170px; }
+.add { margin-bottom: 28px; }
+.rows li .check { justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--ink); background: transparent; font: 700 13px/1 var(--mono); }
+.rows li .check:hover { box-shadow: inset 0 0 0 2px var(--ink); }
+.edit { font-size: 13px; }
+
 /* Switches between tasks and events */
 .switch { display: flex; width: fit-content; margin-bottom: 24px; padding: 2px; border: 2px solid var(--ink); }
 .switch a { padding: 6px 14px; font-size: 13.5px; font-weight: 500; text-decoration: none; }
@@ -94,7 +105,7 @@ button, .button {
   text-decoration: none;
   cursor: pointer;
 }
-button.secondary { color: var(--ink); background: var(--paper); }
+button.secondary, .button.secondary { color: var(--ink); background: var(--paper); }
 .rows li button { height: 34px; padding: 0 10px; font-size: 13.5px; }
 button.link { height: auto; padding: 0; border: 0; color: inherit; background: none; font: inherit; }
 button:disabled { opacity: .5; cursor: default; }
@@ -117,6 +128,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .items li { align-items: flex-start; }
   .items li div { display: block; }
   .items .details { display: block; margin-top: 3px; }
+  .fields label:first-child { flex-basis: 100%; }
   .switch { width: auto; margin-bottom: 16px; }
   .switch a { flex: 1; text-align: center; }
 }

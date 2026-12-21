@@ -1,0 +1,13 @@
+{{define "taskfields"}}
+  <div class="fields">
+    <label>Task
+      <input name="text" value="{{.Text}}" required autocomplete="off" placeholder="Call Mom +Family @phone">
+    </label>
+    <label>Priority
+      <input name="priority" value="{{.Priority}}" class="letter" maxlength="1" pattern="[A-Za-z]" title="A letter from A (highest) to Z" autocomplete="off" placeholder="A–Z">
+    </label>
+    <label>Due
+      <input name="due" value="{{.Due}}" type="date">
+    </label>
+  </div>
+{{- end}}

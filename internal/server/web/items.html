@@ -14,6 +14,12 @@
   <a href="/spaces/{{.Data.Space.ID}}/tasks"{{if eq .Data.Kind "tasks"}} aria-current="page"{{end}}>Tasks</a>
   <a href="/spaces/{{.Data.Space.ID}}/events"{{if eq .Data.Kind "events"}} aria-current="page"{{end}}>Events</a>
 </nav>
+{{- if eq .Data.Kind "tasks"}}
+<form class="add" method="post" action="tasks">
+  {{- template "taskfields" .Data.Form}}
+  <button>Add task</button>
+</form>
+{{- end}}
 {{- range .Data.Groups}}
 <section class="group">
   <h2>{{.Title}} · {{len .Rows}}</h2>
@@ -33,9 +39,17 @@
   <ul class="rows items">
     {{- range .}}
     <li>
+      {{- if .ID}}
+      <form method="post" action="tasks/done">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <input type="hidden" name="done" value="{{not .Done}}">
+        <button class="check" aria-label="{{if .Done}}Mark as not done{{else}}Mark as done{{end}}: {{.Title}}">{{if .Done}}✓{{end}}</button>
+      </form>
+      {{- end}}
       {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
       <div>{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{with .Details}} <span class="details">{{.}}</span>{{end}}</div>
       {{- if .When}}<span class="when{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
+      {{- if .ID}}<a class="edit" href="tasks/edit?id={{.ID}}" aria-label="Edit {{.Title}}">Edit</a>{{end}}
     </li>
     {{- end}}
   </ul>

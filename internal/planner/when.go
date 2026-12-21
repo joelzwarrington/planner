@@ -114,7 +114,7 @@ func reschedule(e calendartxt.Event, newStart, newEnd *string) (calendartxt.Even
 		return parseEvent(start, "", text)
 	}
 	if e.AllDay {
-		first, last := utcDate(e.Start), utcDate(e.End)
+		first, last := DateOf(e.Start), DateOf(e.End)
 		date, err := ParseDate(start)
 		if err != nil {
 			return e, err
@@ -136,9 +136,4 @@ func reschedule(e calendartxt.Event, newStart, newEnd *string) (calendartxt.Even
 		return moved, nil
 	}
 	return parseEvent(start, last.Format(time.DateOnly)+" "+clock, text)
-}
-
-func utcDate(t time.Time) time.Time {
-	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }

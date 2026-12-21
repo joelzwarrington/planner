@@ -85,7 +85,7 @@ func TestAddTasks(t *testing.T) {
 			}},
 			{"No priority", []itemRow{{Title: "No date"}}},
 		},
-		Done: []itemRow{{Title: "Newer", When: "Done Dec 2"}, {Title: "Older", When: "Done Dec 1"}},
+		Done: []itemRow{{Done: true, Title: "Newer", When: "Done Dec 2"}, {Done: true, Title: "Older", When: "Done Dec 1"}},
 	}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("got  %+v\nwant %+v", p, want)

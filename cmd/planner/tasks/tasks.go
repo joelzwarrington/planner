@@ -59,7 +59,7 @@ The text can include +projects, @contexts and key:value tags.`,
 				Projects: projects,
 				Contexts: contexts,
 				Due:      cli.NonEmpty(due),
-			})
+			}, planner.Today())
 			if err != nil {
 				return cli.FlagError(err)
 			}
@@ -251,7 +251,7 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 	}
 	var changed []int
 	for _, i := range indexes {
-		if !planner.SetDone(&tasks[i], done) {
+		if !planner.SetDone(&tasks[i], done, planner.Today()) {
 			logTask(cmd, unchanged, tasks, i)
 			continue
 		}

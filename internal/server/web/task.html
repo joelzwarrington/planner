@@ -1,0 +1,14 @@
+{{define "content"}}
+{{- with .Data.Current}}
+<p>It's now: <strong>{{.}}</strong></p>
+{{- end}}
+<form method="post" action="edit">
+  <input type="hidden" name="id" value="{{.Data.ID}}">
+  <input type="hidden" name="revision" value="{{.Data.Revision}}">
+  {{- template "taskfields" .Data}}
+  <div class="actions">
+    <button>Save</button>
+    <a class="button secondary" href="../tasks">Cancel</a>
+  </div>
+</form>
+{{end}}

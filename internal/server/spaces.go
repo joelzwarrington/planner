@@ -34,6 +34,7 @@ type itemsPage struct {
 	Groups  []itemGroup
 	Done    []itemRow // tasks
 	Empty   string    // shown if there are no groups
+	Form    taskForm  // to add a task
 }
 
 type itemGroup struct {
@@ -43,6 +44,8 @@ type itemGroup struct {
 
 // itemRow is a task or an occurrence of an event.
 type itemRow struct {
+	ID       string // of a task
+	Done     bool
 	Priority string
 	Title    string
 	Details  string // such as projects and contexts
@@ -68,38 +71,47 @@ func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *sessio
 
 func (s *Server) itemsPage(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-		spaces, err := s.store.spaces(r.Context(), userID)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(spaces, func(space api.Space) bool { return space.ID == spaceID })
-		if i < 0 {
-			return errNotFound
-		}
-		all, err := s.store.changes(r.Context(), spaceID, kind, "")
-		if err != nil {
-			return err
-		}
-		texts := make([]string, len(all.Items))
-		for i, item := range all.Items {
-			texts[i] = item.Text
-		}
-
-		data := itemsPage{Space: spaces[i], Spaces: spaces, Kind: kind}
-		now := time.Now().In(s.timeZone(r))
-		title := "Tasks"
-		if kind == planner.KindEvents {
-			title = "Events"
-			err = data.addEvents(strings.Join(texts, "\n"), now)
-		} else {
-			err = data.addTasks(strings.Join(texts, "\n"), now)
-		}
-		if err != nil {
-			return err
-		}
-		return render(w, http.StatusOK, "items", page{Title: title, SignedIn: true, Data: data})
+		return s.renderItems(w, r, userID, spaceID, kind, http.StatusOK, taskForm{}, "")
 	}
 }
+
+// renderItems shows the items of a space. The form is for adding a task, and
+// message is an error with it, if any.
+func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spaceID, kind string, status int, form taskForm, message string) error {
+	spaces, err := s.store.spaces(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(spaces, func(space api.Space) bool { return space.ID == spaceID })
+	if i < 0 {
+		return errNotFound
+	}
+	all, err := s.store.changes(r.Context(), spaceID, kind, "")
+	if err != nil {
+		return err
+	}
+	texts := make([]string, len(all.Items))
+	for i, item := range all.Items {
+		texts[i] = item.Text
+	}
+
+	data := itemsPage{Space: spaces[i], Spaces: spaces, Kind: kind, Form: form}
+	now := s.now(r)
+	title := "Tasks"
+	if kind == planner.KindEvents {
+		title = "Events"
+		err = data.addEvents(strings.Join(texts, "\n"), now)
+	} else {
+		err = data.addTasks(strings.Join(texts, "\n"), now)
+	}
+	if err != nil {
+		return err
+	}
+	return render(w, status, "items", page{Title: title, SignedIn: true, Error: message, Data: data})
+}
+
+// now returns the time in the time zone of the browser.
+func (s *Server) now(r *http.Request) time.Time { return time.Now().In(s.timeZone(r)) }
 
 // timeZone returns the time zone of the browser, which a script puts in a cookie.
 // Until it has, that's the server's.
@@ -162,7 +174,7 @@ func (p *itemsPage) addTasks(text string, now time.Time) error {
 }
 
 func taskRow(t todotxt.Task) itemRow {
-	row := itemRow{Title: t.Description, Details: names(t.Projects, t.Contexts)}
+	row := itemRow{ID: t.Tags["id"], Done: t.Done, Title: t.Description, Details: names(t.Projects, t.Contexts)}
 	if row.Title == "" {
 		row.Title, row.Details = row.Details, ""
 	}

@@ -22,12 +22,13 @@ type TaskFields struct {
 	Due         *string // a date
 }
 
-// NewTask returns a task created today, with text in the todo.txt format and
-// with fields. Projects and contexts are added to those in the text.
-func NewTask(text string, fields TaskFields) (todotxt.Task, error) {
+// NewTask returns a task with text in the todo.txt format and with fields. It's
+// created today, unless the text has a date. Projects and contexts are added to
+// those in the text.
+func NewTask(text string, fields TaskFields, today time.Time) (todotxt.Task, error) {
 	t := todotxt.ParseTask(text)
 	if t.CreatedOn.IsZero() {
-		t.CreatedOn = Today()
+		t.CreatedOn = today
 	}
 	err := setTaskFields(&t, fields, AddNames)
 	return t, err
@@ -72,15 +73,57 @@ func setTaskFields(t *todotxt.Task, fields TaskFields, mergeNames func(old, give
 	return nil
 }
 
+// TaskWords returns a task's text for the user to edit, without what has a field
+// of its own in [RewriteTask] and without the ID.
+func TaskWords(t todotxt.Task) string {
+	_, hasDue := Due(t)
+	tags := make(map[string]string)
+	for key, value := range t.Tags {
+		if key != "id" && !(key == "due" && hasDue) {
+			tags[key] = value
+		}
+	}
+	t.Done, t.Priority, t.CreatedOn, t.Tags = false, todotxt.NoPriority, time.Time{}, tags
+	return t.Raw()
+}
+
+// RewriteTask replaces the text of a task, along with its priority and due date,
+// which are removed if they're empty. A due date in the text is only used if due
+// is empty. The task is unchanged if there is an error.
+func RewriteTask(t *todotxt.Task, text, priority, due string) error {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return &FieldError{"text", errEmpty}
+	}
+	words := todotxt.ParseTask(text)
+	if words.Done || words.Priority != todotxt.NoPriority || !words.CreatedOn.IsZero() {
+		return &FieldError{"text", errors.New("can't start with a completion mark, priority or date")}
+	}
+	fields := TaskFields{Priority: &priority}
+	if due != "" {
+		fields.Due = &due
+	}
+	if err := EditTask(&words, fields); err != nil {
+		return err
+	}
+	delete(words.Tags, "id")
+	if id, exists := t.Tags["id"]; exists {
+		words.Tags["id"] = id
+	}
+	words.Done, words.CompletedOn, words.CreatedOn = t.Done, t.CompletedOn, t.CreatedOn
+	*t = words
+	return nil
+}
+
 // SetDone marks a task as done today, or as not done. It reports whether that
 // changed the task.
-func SetDone(t *todotxt.Task, done bool) bool {
+func SetDone(t *todotxt.Task, done bool, today time.Time) bool {
 	if t.Done == done {
 		return false
 	}
 	t.Done, t.CompletedOn = done, time.Time{}
 	if done {
-		t.CompletedOn = Today()
+		t.CompletedOn = today
 	}
 	return true
 }

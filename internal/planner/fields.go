@@ -18,8 +18,11 @@ func (e *FieldError) Error() string { return e.Field + ": " + e.Err.Error() }
 func (e *FieldError) Unwrap() error { return e.Err }
 
 // Today returns the current date in local time, as midnight UTC.
-func Today() time.Time {
-	y, m, d := time.Now().Date()
+func Today() time.Time { return DateOf(time.Now()) }
+
+// DateOf returns the date of t in its own location, as midnight UTC.
+func DateOf(t time.Time) time.Time {
+	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 

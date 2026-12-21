@@ -161,7 +161,7 @@ func SkipOccurrence(events []calendartxt.Event, i int, date time.Time) error {
 	for _, o := range Occurrences(events, date, date) {
 		if o.Index == i && !o.Start.Before(midnight(date)) {
 			// Except has dates in the event's own time zone.
-			e.Except = append(e.Except, utcDate(o.Start))
+			e.Except = append(e.Except, DateOf(o.Start))
 			found = true
 		}
 	}
@@ -240,7 +240,7 @@ func setUntil(e *calendartxt.Event, until string) error {
 	if err != nil {
 		return &FieldError{"until", err}
 	}
-	if date.Before(utcDate(e.Start)) {
+	if date.Before(DateOf(e.Start)) {
 		return &FieldError{"until", errors.New("can't be before the event starts")}
 	}
 	e.Repeat.Until = date
@@ -255,5 +255,5 @@ func midnight(date time.Time) time.Time {
 
 // DaysBetween returns the number of days from the date of a to that of b.
 func DaysBetween(a, b time.Time) int {
-	return int(utcDate(b).Sub(utcDate(a)) / (24 * time.Hour))
+	return int(DateOf(b).Sub(DateOf(a)) / (24 * time.Hour))
 }
