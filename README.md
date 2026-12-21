@@ -22,3 +22,4 @@ planner events import calendar.ics
 | [todotxt](todotxt)         | Reads and writes `todo.txt`        |
 | [calendartxt](calendartxt) | Reads and writes `calendar.txt`    |
 | [ics](ics)                 | Converts events to and from `.ics` |
+| [syncer](syncer)           | Syncs items with a remote service  |
