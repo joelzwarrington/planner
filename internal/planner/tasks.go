@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -89,6 +90,28 @@ func SetDone(t *todotxt.Task, done bool) bool {
 func Due(t todotxt.Task) (time.Time, bool) {
 	date, err := time.Parse(time.DateOnly, t.Tags["due"])
 	return date, err == nil
+}
+
+// CompareTasks orders tasks by priority and then by due date, with those that
+// don't have one last.
+func CompareTasks(a, b todotxt.Task) int {
+	if a.Priority != b.Priority {
+		if a.Priority == todotxt.NoPriority || b.Priority == todotxt.NoPriority {
+			return cmp.Compare(b.Priority, a.Priority)
+		}
+		return cmp.Compare(a.Priority, b.Priority)
+	}
+	dueA, okA := Due(a)
+	dueB, okB := Due(b)
+	switch {
+	case okA && okB:
+		return dueA.Compare(dueB)
+	case okA:
+		return -1
+	case okB:
+		return 1
+	}
+	return 0
 }
 
 // ParsePriority parses a letter from A to Z, in either case.

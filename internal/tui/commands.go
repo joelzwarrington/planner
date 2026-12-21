@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"context"
 	"os"
 	"slices"
@@ -68,34 +67,12 @@ func load() tea.Msg {
 
 	msg.tasks, msg.tasksErr = planner.LoadTasks()
 	msg.tasks = slices.DeleteFunc(msg.tasks, func(t todotxt.Task) bool { return t.Done })
-	slices.SortStableFunc(msg.tasks, compareTasks)
+	slices.SortStableFunc(msg.tasks, planner.CompareTasks)
 
 	var events []calendartxt.Event
 	events, msg.eventsErr = planner.LoadEvents()
 	msg.events = planner.Occurrences(events, msg.today, msg.today.AddDate(0, 0, eventDays-1))
 	return msg
-}
-
-// compareTasks orders tasks by priority and then by due date, with those that
-// don't have one last.
-func compareTasks(a, b todotxt.Task) int {
-	if a.Priority != b.Priority {
-		if a.Priority == todotxt.NoPriority || b.Priority == todotxt.NoPriority {
-			return cmp.Compare(b.Priority, a.Priority)
-		}
-		return cmp.Compare(a.Priority, b.Priority)
-	}
-	dueA, okA := planner.Due(a)
-	dueB, okB := planner.Due(b)
-	switch {
-	case okA && okB:
-		return dueA.Compare(dueB)
-	case okA:
-		return -1
-	case okB:
-		return 1
-	}
-	return 0
 }
 
 type syncedMsg struct {

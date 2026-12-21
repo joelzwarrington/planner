@@ -126,25 +126,7 @@ func (p *itemsPage) addTasks(text string, now time.Time) error {
 			open = append(open, t)
 		}
 	}
-	// Those without a priority or date go last.
-	priority := func(t todotxt.Task) int { return (int(t.Priority) + 255) % 256 }
-	slices.SortStableFunc(open, func(a, b todotxt.Task) int {
-		if c := cmp.Compare(priority(a), priority(b)); c != 0 {
-			return c
-		}
-		dueA, okA := planner.Due(a)
-		dueB, okB := planner.Due(b)
-		if okA && okB {
-			return dueA.Compare(dueB)
-		}
-		if okA {
-			return -1
-		}
-		if okB {
-			return 1
-		}
-		return 0
-	})
+	slices.SortStableFunc(open, planner.CompareTasks)
 	slices.SortStableFunc(done, func(a, b todotxt.Task) int { return b.CompletedOn.Compare(a.CompletedOn) })
 
 	late := 0
