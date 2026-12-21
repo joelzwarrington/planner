@@ -464,7 +464,25 @@ func TestEventRawAfterEdit(t *testing.T) {
 			"changing the text keeps the time",
 			"2026-12-21 09:00:00 Meet @bob about +Launch",
 			func(e *calendartxt.Event) { e.Location = "Room 4" },
-			`2026-12-21 09:00:00 Meet about +Launch @bob loc:"Room 4"`,
+			`2026-12-21 09:00:00 Meet @bob about +Launch loc:"Room 4"`,
+		},
+		{
+			"changing an attribute keeps other words in place",
+			`2026-12-21 Meet @bob loc:"Room 4" about +Launch remind:1d remind:2h`,
+			func(e *calendartxt.Event) { e.Location, e.Reminders = "Cafe", nil },
+			"2026-12-21 Meet @bob loc:Cafe about +Launch",
+		},
+		{
+			"changing the description",
+			"2026-12-21 Meet @bob about +Launch every:1week",
+			func(e *calendartxt.Event) { e.Description = "Call" },
+			"2026-12-21 Call @bob +Launch every:1week",
+		},
+		{
+			"skipping an occurrence",
+			"2026-12-21 Meet @bob every:week except:2026-12-28 about +Launch",
+			func(e *calendartxt.Event) { e.Except = append(e.Except, date(2027, 1, 4)) },
+			"2026-12-21 Meet @bob every:week except:2026-12-28,2027-01-04 about +Launch",
 		},
 		{
 			"changing the time zone keeps the instant",

@@ -160,9 +160,11 @@ func Parse(r io.Reader, loc *time.Location) ([]Event, error) {
 
 // Raw formats the event as a line of a calendar file, without a newline.
 //
-// The time and the text after it each keep their original wording if they are
-// unchanged since the event was parsed. Raw doesn't validate the event; Write
-// does.
+// A parsed event keeps its original wording. If its projects, contexts,
+// attributes or tags have changed, only those words are replaced or removed, and
+// new ones are added at the end. A changed description is written first.
+//
+// Raw doesn't validate the event; Write does.
 func (e Event) Raw() string {
 	when, text := e.formatWhen(), " "+e.formatText()
 	if e.raw != "" {
@@ -172,6 +174,8 @@ func (e Event) Raw() string {
 			}
 			if text == " "+orig.formatText() {
 				text = origText
+			} else if edited, ok := e.editText(orig, origText); ok {
+				text = " " + edited
 			}
 		}
 	}
@@ -485,6 +489,7 @@ func (e *Event) setDetails(attrs map[string][]string) (err error) {
 // token is a word of an event's text. Its key is empty unless it's key:value.
 type token struct {
 	key, value string
+	raw        string // as it was written
 }
 
 func scan(text string) ([]token, error) {
@@ -501,14 +506,15 @@ func scan(text string) ([]token, error) {
 			if strings.HasPrefix(value, `"`) {
 				value, after, ok := unquote(text[len(key)+1:])
 				if ok {
-					tok, rest = token{key, value}, after
+					tok.key, tok.value, rest = key, value, after
 				} else if known {
 					return nil, fmt.Errorf("%s: has an invalid quoted value", key)
 				}
 			} else if value != "" && (known || plainTagValue(value)) {
-				tok = token{key, value}
+				tok.key, tok.value = key, value
 			}
 		}
+		tok.raw = text[:len(text)-len(rest)]
 		tokens = append(tokens, tok)
 		text = rest
 	}
@@ -816,6 +822,78 @@ func (e Event) formatText() string {
 }
 
 // formatAlso leaves out the time if it's the same as the event's.
+// editText applies the differences between orig and e to text, which orig was
+// parsed from, leaving its other words where they are. It reports false if the
+// result wouldn't be read back as e.
+func (e Event) editText(orig Event, text string) (edited string, ok bool) {
+	tokens, err1 := scan(text)
+	oldTokens, err2 := scan(orig.formatText())
+	newTokens, err3 := scan(e.formatText())
+	if err1 != nil || err2 != nil || err3 != nil {
+		return "", false
+	}
+	before, after := wordsByKey(oldTokens), wordsByKey(newTokens)
+
+	var words []string
+	newDescription := e.Description != orig.Description
+	if newDescription {
+		words = strings.Fields(e.Description)
+	}
+	projects, contexts := e.Projects, e.Contexts
+	written := make(map[string]bool) // changed keys
+	for _, tok := range tokens {
+		if tok.key != "" {
+			if !slices.Equal(before[tok.key], after[tok.key]) {
+				if !written[tok.key] {
+					words = append(words, after[tok.key]...)
+					written[tok.key] = true
+				}
+				continue
+			}
+		} else if name, ok := strings.CutPrefix(tok.value, "+"); ok && name != "" {
+			if len(projects) == 0 || projects[0] != name {
+				continue
+			}
+			projects = projects[1:]
+		} else if name, ok := strings.CutPrefix(tok.value, "@"); ok && name != "" {
+			if len(contexts) == 0 || contexts[0] != name {
+				continue
+			}
+			contexts = contexts[1:]
+		} else if newDescription {
+			continue
+		}
+		words = append(words, tok.raw)
+	}
+	for _, name := range projects {
+		words = append(words, "+"+name)
+	}
+	for _, name := range contexts {
+		words = append(words, "@"+name)
+	}
+	for _, tok := range newTokens {
+		if tok.key != "" && !written[tok.key] && !slices.Equal(before[tok.key], after[tok.key]) {
+			words = append(words, after[tok.key]...)
+			written[tok.key] = true
+		}
+	}
+
+	edited = strings.Join(words, " ")
+	got, _, err := parseLine(e.formatWhen()+" "+edited, e.local())
+	return edited, err == nil && got.formatText() == e.formatText()
+}
+
+// wordsByKey groups the words of the tokens that have a key.
+func wordsByKey(tokens []token) map[string][]string {
+	words := make(map[string][]string)
+	for _, tok := range tokens {
+		if tok.key != "" {
+			words[tok.key] = append(words[tok.key], tok.raw)
+		}
+	}
+	return words
+}
+
 func (e Event) formatAlso(t time.Time) string {
 	if e.AllDay {
 		return formatDate(t)
