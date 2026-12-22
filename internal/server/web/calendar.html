@@ -16,21 +16,13 @@
     {{- range .Data.Weeks}}
     <tr>
       {{- range .}}
-      <td class="{{if .Outside}}outside{{end}}{{if .Today}} today{{end}}{{if not .Items}} empty{{end}}"{{if .Today}} aria-current="date"{{end}}>
-        <time datetime="{{.Date}}"><span class="number">{{.Number}}</span><span class="label">{{.Label}}</span></time>
-        {{- with .Items}}
-        <ul>
-          {{- range .}}
-          <li class="{{if .Task}}task{{else}}event{{end}}{{if .Late}} late-task{{end}}">
-            {{- if .Task}}<span class="box" aria-label="{{if .Struck}}Done task{{else}}Task{{end}}">{{if .Struck}}✓{{end}}</span>{{end}}
-            {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
-            {{- with .Time}}<span class="time">{{.}}</span>{{end}}
-            <span class="title">{{if .Href}}<a href="{{.Href}}">{{end}}{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{if .Href}}</a>{{end}}</span>
-            {{- with .Details}}<span class="details">{{.}}</span>{{end}}
-            {{- if .Late}}<span class="late">Late</span>{{end}}
-          </li>
-          {{- end}}
-        </ul>
+      <td class="{{if .Outside}}outside{{end}}{{if .Today}} today{{end}}"{{if .Today}} aria-current="date"{{end}}>
+        <time datetime="{{.Date}}">{{.Number}}</time>
+        {{- if .Items}}
+        {{template "dayitems" .Items}}
+        {{- if not .Outside}}
+        <a class="marks" href="#day-{{.Date}}" aria-label="{{.Label}}, {{len .Items}} {{if eq (len .Items) 1}}item{{else}}items{{end}}">{{range .Items}}<i class="{{if .Task}}task{{else}}event{{end}}"></i>{{end}}</a>
+        {{- end}}
         {{- end}}
       </td>
       {{- end}}
@@ -38,7 +30,32 @@
     {{- end}}
   </tbody>
 </table>
+{{- /* Phones have no room for items in the table. */}}
+<div class="agenda">
+  {{- range .Data.Weeks}}
+  {{- range .}}
+  {{- if and .Items (not .Outside)}}
+  <section id="day-{{.Date}}">
+    <h3{{if .Today}} class="today"{{end}}><time datetime="{{.Date}}">{{.Label}}</time></h3>
+    {{template "dayitems" .Items}}
+  </section>
+  {{- end}}
+  {{- end}}
+  {{- end}}
+</div>
 {{- with .Data.Undated}}
 <p><a href="/spaces/{{$.Data.Space.ID}}/tasks">{{if eq . 1}}1 open task has{{else}}{{.}} open tasks have{{end}} no due date</a></p>
 {{- end}}
 {{end}}
+{{define "dayitems"}}<ul class="day">
+  {{- range .}}
+  <li class="{{if .Task}}task{{else}}event{{end}}{{if .Late}} late-task{{end}}">
+    {{- if .Task}}<span class="box" aria-label="{{if .Struck}}Done task{{else}}Task{{end}}">{{if .Struck}}✓{{end}}</span>{{end}}
+    {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
+    {{- with .Time}}<span class="time">{{.}}</span>{{end}}
+    <span class="title">{{if .Href}}<a href="{{.Href}}">{{end}}{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{if .Href}}</a>{{end}}</span>
+    {{- with .Details}}<span class="details">{{.}}</span>{{end}}
+    {{- if .Late}}<span class="late">Late</span>{{end}}
+  </li>
+  {{- end}}
+</ul>{{end}}

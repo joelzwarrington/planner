@@ -131,22 +131,22 @@ summary + .rows { margin-top: 12px; }
 .calendar td { height: 116px; padding: 6px; border: 2px solid var(--ink); vertical-align: top; }
 .calendar thead + tbody tr:first-child td { border-top-width: 3px; }
 .calendar .outside { color: light-dark(#767676, #8c8c8c); }
-.calendar .label { display: none; }
-.calendar .number { display: inline-block; min-width: 24px; height: 22px; font: 700 12.5px/22px var(--mono); }
-.calendar .today .number { padding: 0 5px; color: var(--paper); background: var(--ink); text-align: center; }
-.calendar ul { margin: 4px 0 0; padding: 0; list-style: none; }
-.calendar li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; padding: 2px 0; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
-.calendar li + li { border-top: 1px solid light-dark(#d0d0d0, #333); }
-.calendar .event { padding-left: 6px; border-left: 3px solid currentColor; }
-.calendar li + .event { margin-top: 2px; }
-.calendar .time { font: 500 11.5px var(--mono); }
-.calendar .title { font-weight: 500; }
-.calendar .details { display: none; font: 400 11.5px var(--mono); }
-.calendar .box { flex: 0 0 11px; align-self: center; width: 11px; height: 11px; border: 2px solid currentColor; font: 700 8px/7px var(--mono); text-align: center; }
-.calendar .priority { font: 700 11px var(--mono); }
-.calendar .late { padding: 0 4px; font-size: 10.5px; }
-.calendar a { text-decoration: none; }
-.calendar a:hover { text-decoration: underline; }
+.calendar time { display: inline-block; min-width: 24px; height: 22px; font: 700 12.5px/22px var(--mono); }
+.calendar .today time { padding: 0 5px; color: var(--paper); background: var(--ink); text-align: center; }
+.day { margin: 4px 0 0; padding: 0; list-style: none; }
+.day li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; padding: 2px 0; font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.day li + li { border-top: 1px solid light-dark(#d0d0d0, #333); }
+.day .event { padding-left: 6px; border-left: 3px solid currentColor; }
+.day li + .event { margin-top: 2px; }
+.day .time { font: 500 11.5px var(--mono); }
+.day .title { font-weight: 500; }
+.day .details { display: none; font: 400 11.5px var(--mono); }
+.day .box { flex: 0 0 11px; align-self: center; width: 11px; height: 11px; border: 2px solid currentColor; font: 700 8px/7px var(--mono); text-align: center; }
+.day .priority { font: 700 11px var(--mono); }
+.day .late { padding: 0 4px; font-size: 10.5px; }
+.day a { text-decoration: none; }
+.day a:hover { text-decoration: underline; }
+.marks, .agenda { display: none; }
 
 /* Forms */
 label { display: block; margin-bottom: 16px; font-weight: 500; }
@@ -200,14 +200,22 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .add > .fields label:not(:first-child) { order: 1; }
   .switch { flex: 1 0 100%; margin: 6px 0 0; }
   .switch a { flex: 1 0 auto; padding: 6px 8px; text-align: center; }
-  .calendar, .calendar tbody, .calendar tr, .calendar td { display: block; }
-  .calendar thead, .calendar .outside, .calendar .empty:not(.today), .calendar .number { display: none; }
-  .calendar td { height: auto; padding: 12px 2px; border-width: 0 0 2px; }
-  .calendar tbody { border-top: 3px solid var(--ink); }
-  .calendar .label { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-  .calendar .today .label { padding: 0 6px; color: var(--paper); background: var(--ink); }
-  .calendar li { font-size: 14px; padding: 4px 0; }
-  .calendar .details { display: inline; }
+  .calendar { margin-bottom: 16px; }
+  .calendar th { padding: 0 0 4px; font-size: 10.5px; letter-spacing: 0; text-align: center; }
+  .calendar td { position: relative; height: 50px; padding: 4px 2px; text-align: center; }
+  .calendar .day { display: none; }
+  .marks { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding: 0 4px 6px; overflow: hidden; }
+  .marks i { flex: 0 0 7px; height: 7px; border: 2px solid var(--ink); }
+  .marks .event { background: var(--ink); }
+  .marks i:nth-child(n+5) { display: none; }
+  .agenda { display: block; border-top: 3px solid var(--ink); }
+  .agenda:not(:has(section)) { display: none; }
+  .agenda section { margin: 0; padding: 12px 2px; border-bottom: 2px solid var(--ink); }
+  .agenda h3 { width: fit-content; margin: 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+  .agenda .today { padding: 0 6px; color: var(--paper); background: var(--ink); }
+  .agenda section:target h3 { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .day li { padding: 4px 0; font-size: 14px; }
+  .day .details { display: inline; }
 }
 
 /* Until it's used, only the text is shown. See add.js. */
