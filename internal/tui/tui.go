@@ -156,6 +156,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.missing, m.dir = msg.missing, msg.dir
 		if len(m.missing) > 0 {
 			m.loadErr = nil
+			// A linked directory has a space already, with items in it.
+			m.createKeys.Examples.SetEnabled(!m.files.linked)
+			m.createKeys.Create.SetHelp("n", "new space")
+			if m.files.linked {
+				m.createKeys.Create.SetHelp("n", "create")
+			}
 			m.layout()
 			return m, nil
 		}
@@ -221,7 +227,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, m.createKeys.Quit):
 			return m, tea.Quit
 		case key.Matches(msg, m.createKeys.Create):
-			return m, createFiles(m.missing)
+			return m, createFiles(m.missing, false)
+		case key.Matches(msg, m.createKeys.Examples):
+			return m, createFiles(m.missing, true)
 		}
 		return m, nil
 	case key.Matches(msg, m.keys.Quit):

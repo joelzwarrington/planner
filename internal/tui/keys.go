@@ -77,17 +77,19 @@ func (k formKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortH
 
 // createKeyMap has the keys that work when asking to create the files.
 type createKeyMap struct {
-	Create key.Binding
-	Quit   key.Binding
+	Create   key.Binding
+	Examples key.Binding // creates them with example items
+	Quit     key.Binding
 }
 
 func newCreateKeyMap() createKeyMap {
 	return createKeyMap{
-		Create: key.NewBinding(key.WithKeys("enter", "y"), key.WithHelp("enter", "create")),
-		Quit:   key.NewBinding(key.WithKeys("q", "n", "esc", "ctrl+c"), key.WithHelp("q", "quit")),
+		Create:   key.NewBinding(key.WithKeys("n", "enter"), key.WithHelp("n", "new space")),
+		Examples: key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "new space with examples")),
+		Quit:     key.NewBinding(key.WithKeys("q", "esc", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
 }
 
-func (k createKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Create, k.Quit} }
+func (k createKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Create, k.Examples, k.Quit} }
 
 func (k createKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }

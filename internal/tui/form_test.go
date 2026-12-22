@@ -102,13 +102,13 @@ func read(t *testing.T, name string) string {
 func TestCreateFiles(t *testing.T) {
 	t.Chdir(t.TempDir())
 	m := update(t, newModel(t.Context(), start), tea.WindowSizeMsg{Width: 100, Height: 20}, load())
-	if s := screen(m); !strings.Contains(s, "no todo.txt or calendar.txt") || !strings.Contains(s, "enter create") {
+	if s := screen(m); !strings.Contains(s, "☐ todo.txt") || !strings.Contains(s, "☐ calendar.txt") || !strings.Contains(s, "n new space") {
 		t.Errorf("didn't ask:\n%s", s)
 	}
-	if m = update(t, m, press("n")); m.form != nil {
+	if m = update(t, m, press("x")); m.form != nil {
 		t.Error("opened a form without files")
 	}
-	m = run(t, m, enter)
+	m = run(t, m, press("n"))
 	if missing := planner.MissingFiles(); len(missing) > 0 {
 		t.Errorf("%v are still missing", missing)
 	}
@@ -121,8 +121,45 @@ func TestCreateFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = update(t, m, load())
-	if s := screen(m); !strings.Contains(s, "no calendar.txt in") {
+	if s := screen(m); !strings.Contains(s, "☑ todo.txt") || !strings.Contains(s, "☐ calendar.txt") {
 		t.Errorf("didn't ask for one file:\n%s", s)
+	}
+}
+
+func lineWith(s, text string) string {
+	for line := range strings.Lines(s) {
+		if strings.Contains(line, text) {
+			return line
+		}
+	}
+	return ""
+}
+
+func TestCreateExamples(t *testing.T) {
+	t.Chdir(t.TempDir())
+	msg := load().(loadedMsg)
+	m := update(t, newModel(t.Context(), start), tea.WindowSizeMsg{Width: 100, Height: 24}, msg)
+	if s := screen(m); !strings.Contains(s, "◆") || !strings.Contains(s, "new space with examples") {
+		t.Errorf("got:\n%s", s)
+	} else if a, b := lineWith(s, "☐ todo.txt"), lineWith(s, "☐ calendar.txt"); strings.Index(a, "☐") != strings.Index(b, "☐") {
+		t.Errorf("the files don't line up:\n%s", s)
+	}
+	m = update(t, run(t, m, press("e")), load())
+	if m.asksToCreate() || len(m.tasks) == 0 || len(m.events) == 0 {
+		t.Errorf("got %d tasks and %d events", len(m.tasks), len(m.events))
+	}
+
+	// A space has items already.
+	msg.files.linked = true
+	m = update(t, newModel(t.Context(), start), tea.WindowSizeMsg{Width: 100, Height: 24}, msg)
+	if s := screen(m); strings.Contains(s, "examples") || strings.Contains(s, "new space") || !strings.Contains(s, "from your space") {
+		t.Errorf("linked: got:\n%s", s)
+	}
+
+	// Errors are shown even if there isn't room for the rest.
+	m = update(t, m, tea.WindowSizeMsg{Width: 40, Height: 9}, createdMsg{errors.New("read-only file system")})
+	if s := screen(m); !strings.Contains(s, "read-only file system") {
+		t.Errorf("the error isn't shown:\n%s", s)
 	}
 }
 

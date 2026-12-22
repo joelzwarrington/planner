@@ -102,7 +102,7 @@ func (m model) View() tea.View {
 
 	main := m.viewPane(m.focus)
 	if m.asksToCreate() {
-		main = m.viewCreate()
+		main = m.viewLanding(m.width, height)
 	}
 	layers := []*lipgloss.Layer{
 		lipgloss.NewLayer(main).X(left),
@@ -134,31 +134,6 @@ func (m model) viewHelp() string {
 	}
 	m.help.Styles = m.styles.help
 	return m.help.FullHelpView(m.keys.FullHelp())
-}
-
-// viewCreate asks to create the missing files, in place of the panes.
-func (m model) viewCreate() string {
-	body := m.panes[paneTasks]
-	width := max(0, m.width-m.styles.pane.GetHorizontalFrameSize())
-	body.SetWidth(width)
-	wrap := lipgloss.NewStyle().Width(max(1, width))
-	them := "it"
-	if len(m.missing) > 1 {
-		them = "them"
-	}
-	rows := []string{
-		"",
-		wrap.Render(clean(fmt.Sprintf("There's no %s in %s.", strings.Join(m.missing, " or "), m.dir))),
-		"",
-		wrap.Render(fmt.Sprintf("Create %s to keep your tasks and events here?", them)),
-	}
-	if m.createErr != nil {
-		rows = append(rows, "", wrap.Inherit(m.styles.alert).Render(clean(m.createErr.Error())))
-	}
-	body.SetContent(strings.Join(rows, "\n"))
-	body.SetYOffset(0)
-	title := ansi.Truncate("Welcome to planner", width, "…")
-	return m.styles.focusedPane.Width(m.width).Render(m.styles.title.Render(title) + "\n" + body.View())
 }
 
 // viewPane returns the focused pane, with the tabs to switch to the others above

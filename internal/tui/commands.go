@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -77,7 +78,7 @@ func load() tea.Msg {
 	msg := loadedMsg{files: stampFiles(), today: planner.Today()}
 
 	if msg.missing = planner.MissingFiles(); len(msg.missing) > 0 {
-		msg.dir, _ = os.Getwd() // it's only to show
+		msg.dir = currentDir()
 		return msg
 	}
 
@@ -89,13 +90,31 @@ func load() tea.Msg {
 	return msg
 }
 
+// currentDir returns the current directory to show to the user, with ~ for their
+// home directory.
+func currentDir() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "this directory"
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return dir
+	}
+	if rel, err := filepath.Rel(home, dir); err == nil && filepath.IsLocal(rel) {
+		return filepath.Join("~", rel)
+	}
+	return dir
+}
+
 type createdMsg struct{ err error }
 
-// createFiles returns a command that creates the named files.
-func createFiles(names []string) tea.Cmd {
+// createFiles returns a command that creates the named files, with example items if
+// examples is set.
+func createFiles(names []string, examples bool) tea.Cmd {
 	return func() tea.Msg {
 		for _, name := range names {
-			if _, err := planner.InitFile(name, false); err != nil && !errors.Is(err, fs.ErrExist) {
+			if _, err := planner.InitFile(name, examples); err != nil && !errors.Is(err, fs.ErrExist) {
 				return createdMsg{err}
 			}
 		}
