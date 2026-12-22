@@ -310,7 +310,7 @@ func TestLoad(t *testing.T) {
 	for _, task := range msg.tasks {
 		tasks = append(tasks, task.Description)
 	}
-	if got, want := strings.Join(tasks, " "), "a b sooner later none"; got != want {
+	if got, want := strings.Join(tasks, " "), "a b sooner later none done"; got != want {
 		t.Errorf("got tasks %q, want %q", got, want)
 	}
 	if len(msg.events) != eventDays {

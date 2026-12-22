@@ -165,7 +165,7 @@ func (p *itemsPage) addTasks(text string, now time.Time) error {
 		}
 	}
 	slices.SortStableFunc(open, planner.CompareTasks)
-	slices.SortStableFunc(done, func(a, b todotxt.Task) int { return b.CompletedOn.Compare(a.CompletedOn) })
+	slices.SortStableFunc(done, planner.CompareTasks)
 
 	late := 0
 	for _, t := range open {

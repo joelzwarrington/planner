@@ -1,5 +1,5 @@
 // Package tui is planner's interactive terminal interface. Like the website, it
-// shows a calendar of the events and due tasks in the current directory, the open
+// shows a calendar of the events and due tasks in the current directory, the
 // tasks and the upcoming events, with their projects and contexts on the left and
 // details of what's selected on the right. It lets the user add and edit both and complete
 // tasks, and keeps them synced.
@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -55,7 +56,7 @@ type model struct {
 	ctx context.Context // for syncing, as Update isn't given one
 	now time.Time       // as of the last tick
 
-	tasks    []todotxt.Task
+	tasks    []todotxt.Task // the completed ones are last
 	calendar []calendartxt.Event
 	events   []calendartxt.Occurrence // of those in calendar
 	files    fileStamps               // when they were last loaded
@@ -249,13 +250,7 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		t := m.tasks[m.selected[paneTasks]]
 		return m, m.openForm(paneTasks, newTaskForm(&t))
 	case key.Matches(msg, m.keys.Done):
-		t := m.tasks[m.selected[paneTasks]]
-		// Don't wait for the file, so that the key can be pressed again for the next
-		// task.
-		m.saved = nil
-		m.setTasks(planner.Remove(m.tasks, []int{m.selected[paneTasks]}))
-		m.layout()
-		return m, setDone(t, true)
+		return m, m.toggleDone()
 	case key.Matches(msg, m.keys.Undo):
 		last := len(m.done) - 1
 		t := m.done[last]
@@ -309,6 +304,36 @@ func addMonths(date time.Time, n int) time.Time {
 	first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, date.Location())
 	last := first.AddDate(0, 1, -1).Day()
 	return first.AddDate(0, 0, min(d, last)-1)
+}
+
+// toggleDone marks the selected task as done, or as not done if it was.
+func (m *model) toggleDone() tea.Cmd {
+	i := m.selected[paneTasks]
+	seen := m.tasks[i]
+	changed := seen
+	planner.SetDone(&changed, !seen.Done, m.today)
+
+	// Don't wait for the file, so that the key can be pressed again for the next
+	// task.
+	m.saved = nil
+	rest := planner.Remove(m.tasks, []int{i})
+	m.setTasks(rest)
+	if changed.Done {
+		// The selected task is the next one, unless that's already completed.
+		if open := m.openTasks(); open > 0 {
+			m.selected[paneTasks] = min(m.selected[paneTasks], open-1)
+		}
+	} else {
+		m.saved = &savedMsg{task: &changed}
+		if undo := planner.FindTask(m.done, seen); undo >= 0 {
+			m.done = planner.Remove(m.done, []int{undo})
+		}
+	}
+	tasks := append(slices.Clone(rest), changed)
+	slices.SortStableFunc(tasks, planner.CompareTasks)
+	m.setTasks(tasks)
+	m.layout()
+	return setDone(seen, changed.Done)
 }
 
 func (m model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
@@ -411,7 +436,7 @@ func (m *model) moveSelection(msg tea.KeyPressMsg) {
 	}
 	m.saved = nil // the user chose another
 	m.selected[m.focus] = max(0, min(to, count-1))
-	m.renderPanes()
+	m.layout() // as the keys depend on it
 }
 
 // itemAway returns the index of the item that is a number of lines from the

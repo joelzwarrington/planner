@@ -390,7 +390,7 @@ func TestDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = run(t, m, press("x"))
-	if len(m.tasks) != 2 || m.tasks[m.selected[paneTasks]].Description != "Three" || !m.syncing {
+	if len(m.tasks) != 3 || !m.tasks[2].Done || m.tasks[m.selected[paneTasks]].Description != "Three" || !m.syncing {
 		t.Errorf("got tasks %v, selected %d, syncing %v", m.tasks, m.selected[paneTasks], m.syncing)
 	}
 	want := "One id:1\nx " + planner.FormatDate(planner.Today()) + " Two! id:2\nThree id:3\n"
@@ -416,5 +416,50 @@ func TestDone(t *testing.T) {
 	m = run(t, update(t, m, press("tab"), press("tab")), press("x"))
 	if s := screen(m); !strings.Contains(s, "couldn't mark the task") {
 		t.Errorf("the error isn't shown:\n%s", s)
+	}
+}
+
+func TestCompletedTasks(t *testing.T) {
+	inDir(t, "One id:1\nTwo due:2026-12-20 id:2\nx 2026-12-02 Old id:3\nx 2026-12-03 Newer +Home id:4\n", "")
+	m := update(t, idle(t), load(), tea.WindowSizeMsg{Width: 160, Height: 20})
+	s := screen(m)
+	for _, want := range []string{"2 open · 1 overdue", "No priority · 2", "Completed · 2", "☑  Newer +Home", "Done Dec 3"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%q isn't shown:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "│ +Home") {
+		t.Errorf("counts the projects of completed tasks:\n%s", s)
+	}
+	selected := func() string { return m.tasks[m.selected[paneTasks]].Description }
+
+	// Completing the last open one selects another open one, not a completed one.
+	m = update(t, m, down)
+	if selected() != "One" {
+		t.Fatalf("selected %q", selected())
+	}
+	m = update(t, run(t, m, press("x")), load())
+	if selected() != "Two" || m.openTasks() != 1 || len(m.done) != 1 {
+		t.Errorf("selected %q, %d open, %d to undo", selected(), m.openTasks(), len(m.done))
+	}
+
+	// The same key reopens it, after which there's nothing to undo.
+	m = update(t, m, down)
+	if s := screen(m); selected() != "One" || !strings.Contains(s, "x reopen") || !strings.Contains(s, "completed ") {
+		t.Errorf("selected %q:\n%s", selected(), s)
+	}
+	m = update(t, run(t, m, press("x")), load())
+	if selected() != "One" || m.openTasks() != 2 || len(m.done) != 0 {
+		t.Errorf("selected %q, %d open, %d to undo", selected(), m.openTasks(), len(m.done))
+	}
+	if got := readTasks(t); !strings.HasPrefix(got, "One id:1\n") || !strings.Contains(got, "x 2026-12-02 Old") {
+		t.Errorf("got %q", got)
+	}
+
+	// It works without any open tasks too.
+	inDir(t, "Only\n", "")
+	m = update(t, run(t, update(t, m, load()), press("x")), load())
+	if s := screen(m); m.openTasks() != 0 || !strings.Contains(s, "› ☑  Only") {
+		t.Errorf("got:\n%s", s)
 	}
 }

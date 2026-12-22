@@ -82,7 +82,6 @@ func load() tea.Msg {
 	}
 
 	msg.tasks, msg.tasksErr = planner.LoadTasks()
-	msg.tasks = slices.DeleteFunc(msg.tasks, func(t todotxt.Task) bool { return t.Done })
 	slices.SortStableFunc(msg.tasks, planner.CompareTasks)
 
 	msg.calendar, msg.eventsErr = planner.LoadEvents()

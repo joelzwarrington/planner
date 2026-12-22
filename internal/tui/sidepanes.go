@@ -50,11 +50,11 @@ func (m model) viewSidePane(rows []string, width, height int) string {
 }
 
 // renderNames lists the projects and contexts of what the focused pane is about,
-// with how many items have each. The calendar has both tasks and events.
+// with how many items have each, except for completed tasks. The calendar has both tasks and events.
 func (m model) renderNames(width int) []string {
 	var projects, contexts [][]string
 	if m.focus != paneEvents {
-		for _, t := range m.tasks {
+		for _, t := range m.tasks[:m.openTasks()] {
 			projects, contexts = append(projects, t.Projects), append(contexts, t.Contexts)
 		}
 	}
@@ -126,9 +126,13 @@ func (m model) renderTaskDetails(t todotxt.Task, width int) []string {
 		d.add("priority", string(rune(t.Priority)))
 	}
 	due, hasDue := planner.Due(t)
-	if hasDue {
+	switch {
+	case t.Done:
+		d.add("completed", planner.FormatDate(t.CompletedOn))
+		d.add("due", planner.FormatDate(due))
+	case hasDue:
 		style := m.styles.muted
-		if due.Before(m.today) {
+		if m.overdue(t) {
 			style = m.styles.alert
 		}
 		d.addStyled("due", planner.FormatDate(due)+" "+style.Render(relativeDay(m.today, due)))

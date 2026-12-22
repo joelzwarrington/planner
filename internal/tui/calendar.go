@@ -110,11 +110,15 @@ func (m model) renderDayItem(item planner.DayItem, outside bool, width int) stri
 		style = m.styles.muted
 	}
 	if t := item.Task; t != nil {
-		if due, ok := planner.Due(*t); ok && due.Before(m.today) {
+		title, _ := planner.TaskTitle(*t)
+		switch {
+		case t.Done:
+			style = m.styles.muted
+			return style.Render(checkbox(*t)+" ") + style.Strikethrough(true).Render(clean(title))
+		case m.overdue(*t):
 			style = m.styles.alert
 		}
-		title, _ := planner.TaskTitle(*t)
-		return style.Render("☐ " + clean(title))
+		return style.Render(checkbox(*t) + " " + clean(title))
 	}
 	o := item.Event
 	if o.Status == calendartxt.Cancelled {
@@ -193,7 +197,7 @@ func (m model) renderDayItems(items []planner.DayItem, width int) []string {
 	for i, item := range items {
 		switch {
 		case item.Task != nil:
-			labels[i] = "☐"
+			labels[i] = checkbox(*item.Task)
 		case item.Time == "":
 			labels[i] = "all day"
 		default:
@@ -203,22 +207,22 @@ func (m model) renderDayItems(items []planner.DayItem, width int) []string {
 	}
 	for i, item := range items {
 		var style lipgloss.Style
-		var text string
+		var title, details string
 		if t := item.Task; t != nil {
-			title, details := planner.TaskTitle(*t)
-			text = m.itemText(title, details, false)
-			if due, ok := planner.Due(*t); ok && due.Before(m.today) {
+			title, details = planner.TaskTitle(*t)
+			switch {
+			case t.Done:
+				style = m.styles.muted.Strikethrough(true)
+			case m.overdue(*t):
 				style = m.styles.alert
 			}
 		} else {
-			title, details := planner.EventTitle(item.Event.Event)
-			cancelled := item.Event.Status == calendartxt.Cancelled
-			text = m.itemText(title, details, cancelled)
-			if cancelled {
-				style = m.styles.muted
+			title, details = planner.EventTitle(item.Event.Event)
+			if item.Event.Status == calendartxt.Cancelled {
+				style = m.styles.muted.Strikethrough(true)
 			}
 		}
-		rows = append(rows, m.renderRow("  ", fmt.Sprintf("%-*s", labelWidth, labels[i]), text, "", style, width))
+		rows = append(rows, m.renderRow("  ", fmt.Sprintf("%-*s", labelWidth, labels[i]), title, details, "", style, width))
 	}
 	return rows
 }

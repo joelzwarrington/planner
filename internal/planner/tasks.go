@@ -136,8 +136,17 @@ func Due(t todotxt.Task) (time.Time, bool) {
 }
 
 // CompareTasks orders tasks by priority and then by due date, with those that
-// don't have one last.
+// don't have one last. Completed tasks come after all others, with those that were
+// completed last at the top.
 func CompareTasks(a, b todotxt.Task) int {
+	switch {
+	case a.Done && b.Done:
+		return b.CompletedOn.Compare(a.CompletedOn)
+	case a.Done:
+		return 1
+	case b.Done:
+		return -1
+	}
 	if a.Priority != b.Priority {
 		if a.Priority == todotxt.NoPriority || b.Priority == todotxt.NoPriority {
 			return cmp.Compare(b.Priority, a.Priority)

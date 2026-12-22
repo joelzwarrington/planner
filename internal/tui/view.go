@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -206,11 +207,11 @@ func (m model) summary() string {
 	}
 	late := 0
 	for _, t := range m.tasks {
-		if due, ok := planner.Due(t); ok && due.Before(m.today) {
+		if m.overdue(t) {
 			late++
 		}
 	}
-	text := fmt.Sprintf("%d open", len(m.tasks))
+	text := fmt.Sprintf("%d open", m.openTasks())
 	if late > 0 {
 		text += fmt.Sprintf(" · %d overdue", late)
 	}
@@ -325,6 +326,10 @@ func (m *model) layout() {
 		count = 0 // as items in the calendar can't be selected
 	}
 	m.keys.Edit.SetEnabled(count > 0)
+	m.keys.Done.SetHelp("x", "done")
+	if m.focus == paneTasks && count > 0 && m.tasks[m.selected[paneTasks]].Done {
+		m.keys.Done.SetHelp("x", "reopen")
+	}
 	calendar := m.focus == paneCalendar
 	for _, k := range []*key.Binding{&m.keys.Left, &m.keys.Right, &m.keys.Today} {
 		k.SetEnabled(calendar)
@@ -395,35 +400,70 @@ func (m model) marker(p pane, i int) string {
 	return "  "
 }
 
-// renderTasks groups the tasks by priority, as the website does. It also sets
-// the lines that they're on, like renderEvents.
+// overdue reports whether a task should have been completed before today.
+func (m model) overdue(t todotxt.Task) bool {
+	due, ok := planner.Due(t)
+	return ok && !t.Done && due.Before(m.today)
+}
+
+// openTasks returns how many tasks aren't completed, which are the first ones.
+func (m model) openTasks() int {
+	if i := slices.IndexFunc(m.tasks, func(t todotxt.Task) bool { return t.Done }); i >= 0 {
+		return i
+	}
+	return len(m.tasks)
+}
+
+func checkbox(t todotxt.Task) string {
+	if t.Done {
+		return "☑"
+	}
+	return "☐"
+}
+
+// taskGroup returns the title of the group that a task is in.
+func taskGroup(t todotxt.Task) string {
+	switch {
+	case t.Done:
+		return "Completed"
+	case t.Priority != todotxt.NoPriority:
+		return "Priority " + string(rune(t.Priority))
+	}
+	return "No priority"
+}
+
+// renderTasks groups the open tasks by priority, with the completed ones after
+// them, as the website does. It also sets the lines that they're on, like
+// renderEvents.
 func (m *model) renderTasks(width int) string {
 	lines := []int{0}
 	defer func() { m.lines[paneTasks] = lines }()
 	if len(m.tasks) == 0 {
 		return m.styles.muted.Render("Nothing to do")
 	}
-	counts := make(map[todotxt.Priority]int)
+	counts := make(map[string]int)
 	for _, t := range m.tasks {
-		counts[t.Priority]++
+		counts[taskGroup(t)]++
 	}
 	var rows []string
 	for i, t := range m.tasks {
 		end := lines[i]
-		if i == 0 || t.Priority != m.tasks[i-1].Priority {
+		if group := taskGroup(t); i == 0 || group != taskGroup(m.tasks[i-1]) {
 			if i > 0 {
 				rows = append(rows, "")
 				end++
 			}
-			title := "No priority"
-			if t.Priority != todotxt.NoPriority {
-				title = "Priority " + string(rune(t.Priority))
-			}
-			rows = append(rows, m.styles.day.Render(fmt.Sprintf("%s · %d", title, counts[t.Priority])))
+			rows = append(rows, m.styles.day.Render(fmt.Sprintf("%s · %d", group, counts[group])))
 			end++
 		}
 		var when string
-		if due, ok := planner.Due(t); ok {
+		var style lipgloss.Style
+		if t.Done {
+			style = m.styles.muted.Strikethrough(true)
+			if !t.CompletedOn.IsZero() {
+				when = m.styles.muted.Render("Done " + planner.ShortDate(t.CompletedOn, m.today))
+			}
+		} else if due, ok := planner.Due(t); ok {
 			label, late := planner.DueLabel(due, m.today)
 			style := m.styles.muted
 			if late {
@@ -432,7 +472,7 @@ func (m *model) renderTasks(width int) string {
 			when = style.Render(label)
 		}
 		title, details := planner.TaskTitle(t)
-		row := m.renderRow(m.marker(paneTasks, i), "☐", m.itemText(title, details, false), when, lipgloss.Style{}, width)
+		row := m.renderRow(m.marker(paneTasks, i), checkbox(t), title, details, when, style, width)
 		rows = append(rows, row)
 		lines = append(lines, end+lipgloss.Height(row))
 	}
@@ -468,22 +508,27 @@ func (m *model) renderEvents(width int) string {
 		}
 		var style lipgloss.Style
 		if e.Status == calendartxt.Cancelled {
-			style = m.styles.muted
+			style = m.styles.muted.Strikethrough(true)
 		}
 		label := fmt.Sprintf("%-*s", widths[last], labels[i])
 		title, details := planner.EventTitle(e.Event)
-		row := m.renderRow(m.marker(paneEvents, i), label, m.itemText(title, details, e.Status == calendartxt.Cancelled), "", style, width)
+		row := m.renderRow(m.marker(paneEvents, i), label, title, details, "", style, width)
 		rows = append(rows, row)
 		lines = append(lines, end+lipgloss.Height(row))
 	}
 	return strings.Join(rows, "\n")
 }
 
-// renderRow returns text wrapped to the right of a marker and label, and to the
-// left of what's on the right. The text and what's on the right are already
-// styled and cleaned.
-func (m model) renderRow(marker, label, text, right string, style lipgloss.Style, width int) string {
-	style = style.Bold(strings.TrimSpace(marker) != "")
+// renderRow returns the title of an item in a style, and its details in a quieter
+// one, wrapped to the right of a marker and label. What's on the right of them is
+// already styled and cleaned, unlike the title and details.
+func (m model) renderRow(marker, label, title, details, right string, style lipgloss.Style, width int) string {
+	// The title needs all of its style at once, as it isn't kept by text that is
+	// already styled.
+	text := style.Bold(strings.TrimSpace(marker) != "").Render(clean(title))
+	if details != "" {
+		text += " " + m.styles.muted.Render(clean(details))
+	}
 	padding := 0
 	if label != "" {
 		padding = 2
@@ -496,8 +541,8 @@ func (m model) renderRow(marker, label, text, right string, style lipgloss.Style
 	if textWidth < 10 {
 		right, textWidth = "", width-lipgloss.Width(label) // there's no room for it
 	}
-	style = style.Width(max(1, textWidth))
-	return lipgloss.JoinHorizontal(lipgloss.Top, label, style.Render(text), right)
+	text = lipgloss.NewStyle().Width(max(1, textWidth)).Render(text)
+	return lipgloss.JoinHorizontal(lipgloss.Top, label, text, right)
 }
 
 // eventDay returns the date to show an event on, which is today if it began
@@ -524,19 +569,6 @@ func (m model) eventLabel(e calendartxt.Event) string {
 		}
 	}
 	return planner.EventLabel(start, end, e.AllDay, m.today, m.today)
-}
-
-// itemText returns the title of an item, struck through if it's cancelled, and
-// its details after it in a quieter style. Both are cleaned.
-func (m model) itemText(title, details string, struck bool) string {
-	text := clean(title)
-	if struck {
-		text = lipgloss.NewStyle().Strikethrough(true).Render(text)
-	}
-	if details != "" {
-		text += " " + m.styles.muted.Render(clean(details))
-	}
-	return text
 }
 
 func formatDay(today, day time.Time) string {

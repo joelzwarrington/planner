@@ -86,3 +86,23 @@ func TestStatusBar(t *testing.T) {
 		t.Errorf("the other keys aren't shown:\n%s", s)
 	}
 }
+
+// All of a title has the same style, even if it's struck through and wrapped.
+func TestRowStyle(t *testing.T) {
+	m := idle(t)
+	style := m.styles.muted.Strikethrough(true)
+	const width = 20
+	row := m.renderRow("› ", "☑", "Call the dentist to reschedule", "", "", style, width)
+	canvas := lipgloss.NewCanvas(width, lipgloss.Height(row)).Compose(lipgloss.NewLayer(row))
+	want := canvas.CellAt(5, 0).Style
+	if lipgloss.Height(row) < 2 || want.Fg == nil || want.Attrs == 0 {
+		t.Fatalf("got style %+v of:\n%s", want, row)
+	}
+	for y := range lipgloss.Height(row) {
+		for x := 5; x < width; x++ {
+			if cell := canvas.CellAt(x, y); strings.TrimSpace(cell.Content) != "" && !cell.Style.Equal(&want) {
+				t.Errorf("%q at %d,%d has style %+v, want %+v", cell.Content, x, y, cell.Style, want)
+			}
+		}
+	}
+}
