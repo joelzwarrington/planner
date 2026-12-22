@@ -9,3 +9,6 @@
 # Created by go build
 /planner
 /plannerd
+
+# Created by goreleaser
+/dist/

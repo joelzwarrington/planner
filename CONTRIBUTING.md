@@ -26,6 +26,17 @@ It's suggested you open a [discussion](https://github.com/joelzwarrington/planne
 - Keep PRs focused on one change
 - Reference related issues
 
+## Releases
+
+Pushing a tag such as `v1.2.0` runs the checks, publishes a release and tests installing it:
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+To try the build without publishing, run `goreleaser release --snapshot --clean`, which writes to `dist`.
+
 ## Questions
 
 - Usage: [Discussions Q&A](https://github.com/joelzwarrington/planner/discussions/new?category=q-a)

@@ -1,0 +1,43 @@
+# https://goreleaser.com
+version: 2
+
+project_name: planner
+
+builds:
+  - &build
+    id: planner
+    main: ./cmd/planner
+    binary: planner
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # Go adds the version from the tag itself.
+    ldflags: [-s -w]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - <<: *build
+    id: plannerd
+    main: ./cmd/plannerd
+    binary: plannerd
+
+# internal/server/web/install.sh depends on the names of these files.
+archives:
+  - id: planner
+    ids: [planner]
+    name_template: "planner_{{ .Os }}_{{ .Arch }}"
+  - id: plannerd
+    ids: [plannerd]
+    name_template: "plannerd_{{ .Os }}_{{ .Arch }}"
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+  filters:
+    exclude: ["^docs", "^test", "^chore", "^ci", "^style"]
+
+release:
+  github:
+    owner: joelzwarrington
+    name: planner
+  prerelease: auto

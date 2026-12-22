@@ -31,6 +31,10 @@ tasks:
     desc: Tidy go.mod and go.sum
     cmd: go mod tidy
 
+  vuln:
+    desc: Report known vulnerabilities in dependencies
+    cmd: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   check:
     desc: Check formatting, go.mod, vet and tests without changing files
     cmds:
