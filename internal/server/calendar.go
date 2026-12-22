@@ -21,7 +21,6 @@ const (
 // calendarPage shows the events and due tasks of a space in a month.
 type calendarPage struct {
 	Space     api.Space
-	Spaces    []api.Space
 	Kind      string // "calendar", to share the navigation with itemsPage
 	Month     string // such as "December 2026"
 	Prev      string // months, as monthParam
@@ -77,11 +76,11 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, userID, sp
 		return err
 	}
 
-	data := calendarPage{Space: space, Spaces: spaces, Kind: "calendar"}
+	data := calendarPage{Space: space, Kind: "calendar"}
 	if err := data.fill(events, tasks, month, now); err != nil {
 		return err
 	}
-	return render(w, http.StatusOK, "calendar", page{Title: "Calendar", SignedIn: true, Data: data})
+	return render(w, http.StatusOK, "calendar", page{Title: "Calendar", SignedIn: true, Menu: &spaceMenu{Current: space, Spaces: spaces}, Data: data})
 }
 
 // fill lays out the weeks of the month that has the date month, with the events

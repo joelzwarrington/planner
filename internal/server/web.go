@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -125,7 +126,15 @@ type page struct {
 	SignedIn bool
 	Next     string // where to go after this page
 	Error    string
+	Menu     *spaceMenu // to switch between spaces, if any
 	Data     any
+}
+
+// spaceMenu is in the header, instead of planner's name.
+type spaceMenu struct {
+	Current api.Space // empty if the page isn't about a space
+	Spaces  []api.Space
+	Kind    string // of items the links go to, or empty for the calendar
 }
 
 func render(w http.ResponseWriter, status int, name string, p page) error {
@@ -378,6 +387,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *sess
 	if err != nil {
 		return err
 	}
+	spaces, err := s.store.spaces(r.Context(), sess.userID)
+	if err != nil {
+		return err
+	}
 	type row struct{ ID, Name, CreatedAt, UsedAt string }
 	var passkeys []row
 	for _, p := range u.passkeys {
@@ -387,6 +400,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *sess
 		Title:    "Settings",
 		SignedIn: true,
 		Next:     "/settings",
+		Menu:     &spaceMenu{Spaces: spaces},
 		Data: struct {
 			Account       string
 			Passkeys      []row

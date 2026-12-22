@@ -1,7 +1,5 @@
-{{define "side"}}{{template "spaceside" .}}{{end}}
 {{define "summary"}}{{template "spacesummary" .}}{{end}}
 {{define "content"}}
-{{template "switch" .Data}}
 <nav class="months" aria-label="Month">
   <a class="button secondary" href="?month={{.Data.Prev}}" aria-label="Previous month">←</a>
   <h2>{{.Data.Month}}</h2>

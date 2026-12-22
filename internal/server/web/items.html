@@ -1,7 +1,5 @@
-{{define "side"}}{{template "spaceside" .}}{{end}}
 {{define "summary"}}{{template "spacesummary" .}}{{end}}
 {{define "content"}}
-{{template "switch" .Data}}
 {{- if eq .Data.Kind "tasks"}}
 <form class="add" method="post" action="tasks">
   {{- template "taskfields" .Data.Form}}

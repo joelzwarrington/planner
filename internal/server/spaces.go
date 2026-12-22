@@ -29,7 +29,6 @@ const (
 // itemsPage shows the tasks or events of a space.
 type itemsPage struct {
 	Space   api.Space
-	Spaces  []api.Space
 	Kind    string
 	Summary string
 	Groups  []itemGroup
@@ -68,7 +67,7 @@ func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *sessio
 	if err != nil {
 		return err
 	}
-	return render(w, http.StatusOK, "spaces", page{Title: "Spaces", SignedIn: true, Data: spaces})
+	return render(w, http.StatusOK, "spaces", page{Title: "Spaces", SignedIn: true, Menu: &spaceMenu{Spaces: spaces}, Data: spaces})
 }
 
 func (s *Server) itemsPage(kind string) memberHandler {
@@ -89,7 +88,7 @@ func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spa
 		return err
 	}
 
-	data := itemsPage{Space: space, Spaces: spaces, Kind: kind, Form: form}
+	data := itemsPage{Space: space, Kind: kind, Form: form}
 	now := s.now(r)
 	title := "Tasks"
 	if kind == planner.KindEvents {
@@ -107,7 +106,13 @@ func (s *Server) renderItems(w http.ResponseWriter, r *http.Request, userID, spa
 	if err != nil {
 		return err
 	}
-	return render(w, status, "items", page{Title: title, SignedIn: true, Error: message, Data: data})
+	return render(w, status, "items", page{
+		Title:    title,
+		SignedIn: true,
+		Error:    message,
+		Menu:     &spaceMenu{Current: space, Spaces: spaces, Kind: kind},
+		Data:     data,
+	})
 }
 
 // space returns a space of the user, and all of their spaces.

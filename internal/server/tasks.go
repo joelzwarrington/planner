@@ -114,7 +114,7 @@ func (s *Server) writeItem(r *http.Request, userID, spaceID, kind, id, revision,
 	return err
 }
 
-func (s *Server) editTaskPage(w http.ResponseWriter, r *http.Request, _, spaceID string) error {
+func (s *Server) editTaskPage(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 	id := r.URL.Query().Get("id")
 	if id == "" { // it's lost when signing in
 		redirectToTasks(w, r, spaceID)
@@ -124,11 +124,21 @@ func (s *Server) editTaskPage(w http.ResponseWriter, r *http.Request, _, spaceID
 	if err != nil {
 		return err
 	}
-	return renderTask(w, http.StatusOK, newTaskForm(item), "")
+	return s.renderTask(w, r, userID, spaceID, http.StatusOK, newTaskForm(item), "")
 }
 
-func renderTask(w http.ResponseWriter, status int, form taskForm, message string) error {
-	return render(w, status, "task", page{Title: "Edit task", SignedIn: true, Error: message, Data: form})
+func (s *Server) renderTask(w http.ResponseWriter, r *http.Request, userID, spaceID string, status int, form taskForm, message string) error {
+	space, spaces, err := s.space(r.Context(), userID, spaceID)
+	if err != nil {
+		return err
+	}
+	return render(w, status, "task", page{
+		Title:    "Edit task",
+		SignedIn: true,
+		Error:    message,
+		Menu:     &spaceMenu{Current: space, Spaces: spaces, Kind: planner.KindTasks},
+		Data:     form,
+	})
 }
 
 func (s *Server) editTask(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
@@ -151,10 +161,10 @@ func (s *Server) editTask(w http.ResponseWriter, r *http.Request, userID, spaceI
 			return err
 		}
 		form.Revision, form.Current = item.Revision, planner.ItemText(planner.KindTasks, item.Text)
-		return renderTask(w, http.StatusConflict, form, "This task was changed while you were editing it. Save again to replace it with your version.")
+		return s.renderTask(w, r, userID, spaceID, http.StatusConflict, form, "This task was changed while you were editing it. Save again to replace it with your version.")
 	}
 	if message, ok := formError(err); ok {
-		return renderTask(w, http.StatusBadRequest, form, message)
+		return s.renderTask(w, r, userID, spaceID, http.StatusBadRequest, form, message)
 	}
 	if err != nil {
 		return err

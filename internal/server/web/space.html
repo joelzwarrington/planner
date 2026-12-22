@@ -1,18 +1,25 @@
-{{define "spaceside"}}
-    <nav class="side" aria-labelledby="side-h">
-      <h2 id="side-h">Spaces</h2>
-      {{- range .Data.Spaces}}
-      <a href="/spaces/{{.ID}}{{if ne $.Data.Kind "calendar"}}/{{$.Data.Kind}}{{end}}"{{if eq .ID $.Data.Space.ID}} aria-current="page"{{end}}>{{.Name}}</a>
-      {{- end}}
-    </nav>
+{{define "spacemenu"}}
+      <span class="slash" aria-hidden="true">/</span>
+      <details class="space-menu">
+        <summary aria-label="{{with .Current.Name}}{{.}}, switch space{{else}}Choose a space{{end}}"><span>{{or .Current.Name "Choose a space"}}</span></summary>
+        <div class="panel">
+          <h2>Switch space</h2>
+          <input type="search" aria-label="Search spaces" placeholder="Search spaces" autocomplete="off" spellcheck="false" hidden>
+          <ul>
+            {{- range .Spaces}}
+            <li><a href="/spaces/{{.ID}}{{with $.Kind}}/{{.}}{{end}}"{{if eq .ID $.Current.ID}} aria-current="true"{{end}}>{{.Name}}</a></li>
+            {{- end}}
+          </ul>
+          <p aria-live="polite" hidden>No matching spaces.</p>
+        </div>
+      </details>
 {{- end}}
 {{define "spacesummary"}}
-        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}} · <a href="/spaces/{{.Data.Space.ID}}/dashboard">Dashboard</a></p>
-{{- end}}
-{{define "switch"}}
-<nav class="switch" aria-label="Show">
-  <a href="/spaces/{{.Space.ID}}"{{if eq .Kind "calendar"}} aria-current="page"{{end}}>Calendar</a>
-  <a href="/spaces/{{.Space.ID}}/tasks"{{if eq .Kind "tasks"}} aria-current="page"{{end}}>Tasks</a>
-  <a href="/spaces/{{.Space.ID}}/events"{{if eq .Kind "events"}} aria-current="page"{{end}}>Events</a>
-</nav>
+        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}}</p>
+        <nav class="switch" aria-label="Show">
+          <a href="/spaces/{{.Data.Space.ID}}"{{if eq .Data.Kind "calendar"}} aria-current="page"{{end}}>Calendar</a>
+          <a href="/spaces/{{.Data.Space.ID}}/tasks"{{if eq .Data.Kind "tasks"}} aria-current="page"{{end}}>Tasks</a>
+          <a href="/spaces/{{.Data.Space.ID}}/events"{{if eq .Data.Kind "events"}} aria-current="page"{{end}}>Events</a>
+          <a href="/spaces/{{.Data.Space.ID}}/dashboard">Dashboard</a>
+        </nav>
 {{- end}}
