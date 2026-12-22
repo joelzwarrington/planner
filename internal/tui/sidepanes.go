@@ -26,8 +26,9 @@ const (
 // sideWidths returns the widths of the panes to the left and right of the main
 // one, which are 0 for those that aren't shown. The details matter more than the
 // names, so they come first, but they're hidden by a form as they aren't about it.
+// Setting up syncing takes the full width, as neither is about that.
 func (m model) sideWidths() (left, right int) {
-	if m.asksToCreate() {
+	if m.asksToCreate() || m.connection != nil {
 		return 0, 0
 	}
 	room := m.width - minMainWidth

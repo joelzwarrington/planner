@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -20,11 +21,11 @@ var (
 	enter = tea.KeyPressMsg{Code: tea.KeyEnter}
 	esc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 	down  = tea.KeyPressMsg{Code: tea.KeyDown}
-	save  = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
+	ctrlS = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 )
 
 // run sends messages to m, along with those that the commands it returns result
-// in, except for loading and syncing.
+// in, except for loading, syncing and spinners.
 func run(t *testing.T, m model, msgs ...tea.Msg) model {
 	t.Helper()
 	for _, msg := range msgs {
@@ -54,7 +55,7 @@ func results(cmd tea.Cmd) []tea.Msg {
 		return msgs
 	}
 	switch msg.(type) {
-	case nil, loadedMsg, syncedMsg:
+	case nil, loadedMsg, syncedMsg, spinner.TickMsg:
 		return nil
 	}
 	return []tea.Msg{msg}
@@ -168,14 +169,14 @@ func TestNotLinked(t *testing.T) {
 	unlinked.files.linked = false
 	m := update(t, newModel(t.Context(), start), tea.WindowSizeMsg{Width: 100, Height: 20}, unlinked)
 	s := screen(m)
-	if !strings.Contains(s, "planner sync link") || m.keys.Sync.Enabled() {
+	if strings.Contains(s, "linked") || !strings.Contains(s, "ctrl+s sync") {
 		t.Errorf("got:\n%s", s)
 	}
-	if m = update(t, m, press("r"), after(time.Hour, unlinked.files)); m.syncing {
+	if m = update(t, m, after(time.Hour, unlinked.files)); m.syncing {
 		t.Error("synced without a link")
 	}
 	// It may be linked while this is running.
-	if m = update(t, m, loaded("Task")); !m.syncing || !m.keys.Sync.Enabled() {
+	if m = update(t, m, loaded("Task")); !m.syncing {
 		t.Errorf("didn't sync once linked:\n%s", screen(m))
 	}
 }
@@ -210,7 +211,7 @@ func TestAddTask(t *testing.T) {
 func TestAddNothing(t *testing.T) {
 	inDir(t, "", "")
 	for _, m := range []model{idle(t), update(t, idle(t), press("tab"))} {
-		m = run(t, m, press("n"), save)
+		m = run(t, m, press("n"), ctrlS)
 		if s := screen(m); !strings.Contains(s, "can't be empty") {
 			t.Errorf("got:\n%s", s)
 		}
@@ -238,14 +239,14 @@ func TestEditTask(t *testing.T) {
 	if err := os.WriteFile(planner.TasksFile, []byte("(A) First id:1\n(C) 2026-12-01 Other id:2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m = run(t, update(t, m, load()), save)
+	m = run(t, update(t, m, load()), ctrlS)
 	if s := screen(m); !strings.Contains(s, "Other") || !strings.Contains(s, "Second try") {
 		t.Fatalf("doesn't show both versions:\n%s", s)
 	}
 	if got := readTasks(t); !strings.Contains(got, "Other") {
 		t.Errorf("replaced a change that the user hadn't seen: %q", got)
 	}
-	m = run(t, m, save)
+	m = run(t, m, ctrlS)
 	if got, want := readTasks(t), "(A) First id:1\n(C) 2026-12-01 Second try due:2026-12-24 id:2\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -304,7 +305,7 @@ func TestEditEvent(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "all its repeats") || !strings.Contains(s, "Gym") {
 		t.Fatalf("got:\n%s", s)
 	}
-	m = update(t, run(t, m, press("!"), save), load())
+	m = update(t, run(t, m, press("!"), ctrlS), load())
 	if got, want := read(t, planner.EventsFile), date(-6)+" Gym! every:day id:2\n"+rent; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -335,7 +336,7 @@ func TestEventOutsideView(t *testing.T) {
 	inDir(t, "", "")
 	m := run(t, update(t, idle(t), load(), press("tab")), press("n"))
 	m = fill(t, fill(t, m, "Dentist"), "")
-	m = update(t, run(t, update(t, m, tea.PasteMsg{Content: planner.Today().AddDate(1, 0, 0).Format(time.DateOnly)}), save), load())
+	m = update(t, run(t, update(t, m, tea.PasteMsg{Content: planner.Today().AddDate(1, 0, 0).Format(time.DateOnly)}), ctrlS), load())
 	if s := screen(m); !strings.Contains(s, "isn't in the next 30 days: Dentist") {
 		t.Errorf("got:\n%s", s)
 	}
@@ -346,7 +347,7 @@ func TestEventOutsideView(t *testing.T) {
 
 // A task saved during a sync may have come too late to be included.
 func TestSaveWhileSyncing(t *testing.T) {
-	m := update(t, idle(t), press("r"), press("n"), savedMsg{task: new(todotxt.ParseTask("New"))}, syncedMsg{}, after(time.Second, saved))
+	m := update(t, idle(t), ctrlS, press("n"), savedMsg{task: new(todotxt.ParseTask("New"))}, syncedMsg{}, after(time.Second, saved))
 	if !m.syncing {
 		t.Error("didn't sync again")
 	}

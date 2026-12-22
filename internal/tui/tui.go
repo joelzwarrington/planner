@@ -84,12 +84,15 @@ type model struct {
 	syncErr   error
 	conflicts int // items that both sides changed, since starting
 
+	connection *connection // nil unless syncing is being set up
+
 	focus         pane
 	panes         [paneCount]viewport.Model
 	width, height int
 	keys          keyMap
 	formKeys      formKeyMap
 	createKeys    createKeyMap
+	connectKeys   connectKeyMap
 	help          help.Model
 	styles        styles
 }
@@ -97,14 +100,15 @@ type model struct {
 // newModel returns a model that is waiting for the commands from Init.
 func newModel(ctx context.Context, now time.Time) model {
 	m := model{
-		ctx:        ctx,
-		now:        now,
-		loading:    true,
-		keys:       newKeyMap(),
-		formKeys:   newFormKeyMap(),
-		createKeys: newCreateKeyMap(),
-		help:       help.New(),
-		styles:     newStyles(true),
+		ctx:         ctx,
+		now:         now,
+		loading:     true,
+		keys:        newKeyMap(),
+		formKeys:    newFormKeyMap(),
+		createKeys:  newCreateKeyMap(),
+		connectKeys: newConnectKeyMap(),
+		help:        help.New(),
+		styles:      newStyles(true),
 	}
 	for i := range m.panes {
 		m.panes[i] = viewport.New()
@@ -203,11 +207,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case errors.Is(msg.err, planner.ErrFileChanged):
 			m.nextSync = m.now.Add(syncDelay)
 		}
+		if m.connection != nil && m.connection.step == stepSync {
+			m.closeConnection()
+		}
 		return m, m.startLoad()
 
 	default: // such as pasted text
 		if m.form != nil {
 			return m.updateForm(msg)
+		}
+		if m.connection != nil {
+			return m.updateConnection(msg)
 		}
 	}
 	return m, nil
@@ -232,6 +242,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, createFiles(m.missing, true)
 		}
 		return m, nil
+	case m.connection != nil:
+		return m.handleConnectionKey(msg)
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Switch):
@@ -266,6 +278,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.layout()
 		return m, setDone(t, false)
 	case key.Matches(msg, m.keys.Sync):
+		if !m.files.linked || errors.Is(m.syncErr, planner.ErrNotLoggedIn) {
+			m.openConnection()
+			return m, nil
+		}
 		return m, m.startSync()
 	case key.Matches(msg, m.keys.Help):
 		m.help.ShowAll = !m.help.ShowAll
@@ -476,9 +492,12 @@ func (m *model) startLoad() tea.Cmd {
 	return load
 }
 
+// hasFiles reports whether the files have been loaded and none are missing.
+func (m model) hasFiles() bool { return !m.today.IsZero() && len(m.missing) == 0 }
+
 // canSync reports whether there is something to sync, and a space to sync it with.
 func (m model) canSync() bool {
-	return !m.today.IsZero() && m.files.linked && len(m.missing) == 0
+	return m.files.linked && m.hasFiles()
 }
 
 // startSync returns a command to sync, or nil if that's not possible or already

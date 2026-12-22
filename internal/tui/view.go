@@ -129,7 +129,7 @@ const statusHeight = 1
 // viewHelp returns all keys to show below the status bar, or nothing if the user
 // didn't ask for them. When others work instead, the status bar has them.
 func (m model) viewHelp() string {
-	if !m.help.ShowAll || m.form != nil || m.asksToCreate() {
+	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.asksToCreate() {
 		return ""
 	}
 	m.help.Styles = m.styles.help
@@ -144,6 +144,9 @@ func (m model) viewPane(p pane) string {
 	if m.form != nil && p == m.form.pane {
 		title = m.styles.title.Render(ansi.Truncate(m.form.item.title(), body.Width(), "…"))
 		body.SetContent(m.form.view())
+		body.SetYOffset(0)
+	} else if m.connection != nil {
+		body.SetContent(m.connection.view(body.Width(), body.Height(), m.styles))
 		body.SetYOffset(0)
 	} else {
 		title = m.viewTabs(body.Width())
@@ -240,6 +243,9 @@ func (m model) viewStatus() string {
 	case m.asksToCreate():
 		keys = renderKeys(m.createKeys.ShortHelp(), room)
 		status = renderText(room - lipgloss.Width(keys))
+	case m.connection != nil:
+		keys = renderKeys(m.connectKeys.ShortHelp(), room)
+		status = renderText(room - lipgloss.Width(keys))
 	default:
 		h := m.keys.Help.Help()
 		end = m.styles.barHelp.Render(h.Key + " " + h.Desc)
@@ -264,13 +270,11 @@ func (m model) status() (text string, failed bool) {
 		text = m.notice
 	case m.today.IsZero():
 		text = "loading…"
-	case m.asksToCreate(): // nothing is synced yet
-	case !m.files.linked:
-		text = planner.ErrNotLinked.Error()
+	case m.asksToCreate(), !m.files.linked: // nothing is synced yet
+	case m.connection != nil: // which shows its own progress
 	case m.syncing, errors.Is(m.syncErr, planner.ErrFileChanged): // which is retried soon
 		text = "syncing…"
-	case errors.Is(m.syncErr, planner.ErrNotLoggedIn):
-		text = m.syncErr.Error()
+	case errors.Is(m.syncErr, planner.ErrNotLoggedIn): // the key to sync asks them to
 	case m.syncErr != nil:
 		failed, text = true, "couldn't sync: "+m.syncErr.Error()
 	case m.help.ShowAll && !m.lastSync.IsZero(): // it's rarely of interest
@@ -326,7 +330,19 @@ func (m *model) layout() {
 	}
 	m.keys.Done.SetEnabled(m.focus == paneTasks && count > 0)
 	m.keys.Undo.SetEnabled(len(m.done) > 0)
-	m.keys.Sync.SetEnabled(m.canSync())
+	m.keys.Sync.SetEnabled(m.hasFiles())
+	if c := m.connection; c != nil {
+		m.connectKeys.Choose.SetEnabled(c.step == stepSpace)
+		m.connectKeys.Confirm.SetEnabled(!c.waiting())
+		m.connectKeys.Confirm.SetHelp("enter", "sync")
+		if c.step == stepServer || c.step == stepConfirm && c.linked {
+			m.connectKeys.Confirm.SetHelp("enter", "log in")
+		}
+		m.connectKeys.Cancel.SetHelp("esc", "cancel")
+		if c.step == stepName {
+			m.connectKeys.Cancel.SetHelp("esc", "back")
+		}
+	}
 	m.help.SetWidth(m.width)
 	// Below the panes are the status bar and help, and above their content a title.
 	height := m.height - statusHeight - 1 - m.styles.pane.GetVerticalFrameSize()
@@ -341,6 +357,12 @@ func (m *model) layout() {
 	if m.form != nil {
 		body := m.panes[m.form.pane]
 		m.form.resize(body.Width(), body.Height(), m.styles)
+	}
+	if m.connection != nil {
+		// The prompt and cursor also need room.
+		width := max(1, m.panes[m.focus].Width()-3)
+		m.connection.server.SetWidth(min(width, 40))
+		m.connection.name.SetWidth(min(width, 40))
 	}
 	m.renderPanes()
 }

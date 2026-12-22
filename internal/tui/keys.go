@@ -31,7 +31,7 @@ func newKeyMap() keyMap {
 		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo")),
 		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next")),
 		Back:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous")),
-		Sync:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "sync")),
+		Sync:   key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "sync")),
 		Help:   key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Quit:   key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
@@ -74,6 +74,29 @@ func (k formKeyMap) ShortHelp() []key.Binding {
 }
 
 func (k formKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
+
+// connectKeyMap has the keys that work while setting up syncing.
+type connectKeyMap struct {
+	Choose  key.Binding // only for the help, as keyMap has these
+	Confirm key.Binding
+	Cancel  key.Binding
+	Quit    key.Binding
+}
+
+func newConnectKeyMap() connectKeyMap {
+	return connectKeyMap{
+		Choose:  key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑/↓", "choose")),
+		Confirm: key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "sync")),
+		Cancel:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
+		Quit:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+	}
+}
+
+func (k connectKeyMap) ShortHelp() []key.Binding {
+	return []key.Binding{k.Choose, k.Confirm, k.Cancel, k.Quit}
+}
+
+func (k connectKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
 
 // createKeyMap has the keys that work when asking to create the files.
 type createKeyMap struct {

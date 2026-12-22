@@ -108,7 +108,7 @@ func TestSyncAfterChange(t *testing.T) {
 // A change during a sync may have come too late to be included.
 func TestChangeWhileSyncing(t *testing.T) {
 	m := update(t, idle(t),
-		press("r"),
+		ctrlS,
 		after(1*time.Second, edited),
 		loadedMsg{files: edited, today: today},
 		syncedMsg{},
@@ -123,12 +123,12 @@ func TestChangeWhileSyncing(t *testing.T) {
 }
 
 func TestSyncErrors(t *testing.T) {
-	m := update(t, idle(t), press("r"), syncedMsg{err: planner.ErrFileChanged})
+	m := update(t, idle(t), ctrlS, syncedMsg{err: planner.ErrFileChanged})
 	if m = update(t, m, after(2*time.Second, saved)); !m.syncing {
 		t.Error("didn't retry soon after the file changed")
 	}
 
-	m = update(t, idle(t), press("r"), syncedMsg{err: errors.New("no\nroute")}, loadedMsg{files: saved, today: today})
+	m = update(t, idle(t), ctrlS, syncedMsg{err: errors.New("no\nroute")}, loadedMsg{files: saved, today: today})
 	if s := screen(m); !strings.Contains(s, "couldn't sync: no route") {
 		t.Errorf("the error isn't shown:\n%s", s)
 	}
@@ -139,8 +139,8 @@ func TestSyncErrors(t *testing.T) {
 		t.Error("didn't retry")
 	}
 
-	m = update(t, idle(t), press("r"), syncedMsg{err: planner.ErrNotLoggedIn})
-	if s := screen(m); !strings.Contains(s, "planner sync login") || strings.Contains(s, "couldn't") {
+	m = update(t, idle(t), ctrlS, syncedMsg{err: planner.ErrNotLoggedIn})
+	if s := screen(m); strings.Contains(s, "logged in") || strings.Contains(s, "couldn't") {
 		t.Errorf("got:\n%s", s)
 	}
 }
@@ -151,7 +151,7 @@ func TestConflicts(t *testing.T) {
 		{Kind: planner.KindTasks, Change: syncer.Change{Op: syncer.Update}},
 	}
 	// It has to still be there after the next sync, which comes soon after.
-	m := update(t, idle(t), press("r"), syncedMsg{changes: changes}, press("r"), syncedMsg{})
+	m := update(t, idle(t), ctrlS, syncedMsg{changes: changes}, ctrlS, syncedMsg{})
 	if s := screen(m); !strings.Contains(s, "kept both: 1") {
 		t.Errorf("got:\n%s", s)
 	}

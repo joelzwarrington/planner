@@ -23,6 +23,8 @@ planner sync link
 planner sync
 ```
 
+Or run `planner` and press `ctrl+s`, which does all three, asks which space to use, and then keeps the directory synced.
+
 Logging in opens the server's website, where you sign in or sign up with a passkey. Approve the computer if the page shows the same code as your terminal. If the computer has no browser, open the link on another device, such as your phone. It works for 10 minutes.
 
 To use the same account on another computer, log in there and approve it with the same account.

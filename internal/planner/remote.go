@@ -65,7 +65,8 @@ func (c Credentials) save() error {
 }
 
 // Connect returns a client for a server that the user is logged in to. If server
-// is empty, it's the last one they logged in to.
+// is empty, it's the last one they logged in to. The server is also returned with
+// ErrNotLoggedIn, if there is one.
 func Connect(server string) (*api.Client, string, error) {
 	c, err := loadCredentials()
 	if err != nil {
@@ -76,7 +77,7 @@ func Connect(server string) (*api.Client, string, error) {
 	}
 	token := c.Tokens[server]
 	if token == "" {
-		return nil, "", ErrNotLoggedIn
+		return nil, server, ErrNotLoggedIn
 	}
 	return api.NewClient(server, token), server, nil
 }
@@ -315,6 +316,28 @@ func LinkSpace(ctx context.Context, client *api.Client, server, space string, re
 	}
 	l = &Link{Server: server, Space: found[0]}
 	return l, created, l.save()
+}
+
+// DirectorySpaces returns the user's spaces on the server that the current directory
+// syncs with or, if it isn't linked, on the last one that they logged in to. It also
+// returns the server, which with ErrNotLoggedIn is the one to log in to, or empty
+// if that's up to the user.
+func DirectorySpaces(ctx context.Context) (server string, spaces []api.Space, err error) {
+	link, err := LoadLink()
+	if err == nil {
+		server = link.Server
+	} else if !errors.Is(err, ErrNotLinked) {
+		return "", nil, err
+	}
+	client, server, err := Connect(server)
+	if err != nil {
+		return server, nil, err
+	}
+	spaces, err = client.Spaces(ctx)
+	if errors.Is(err, api.ErrUnauthorized) {
+		err = ErrNotLoggedIn
+	}
+	return server, spaces, err
 }
 
 func (l *Link) save() error {
