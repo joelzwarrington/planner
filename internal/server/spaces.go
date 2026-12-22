@@ -3,8 +3,10 @@ package server
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -63,11 +65,53 @@ func (s *Server) inSpace(h memberHandler) handler {
 }
 
 func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *session) error {
+	return s.renderSpaces(w, r, sess.userID, http.StatusOK, "", "")
+}
+
+// renderSpaces lists the user's spaces. The name is for adding one, and message is
+// an error with it, if any.
+func (s *Server) renderSpaces(w http.ResponseWriter, r *http.Request, userID string, status int, name, message string) error {
+	spaces, err := s.store.spaces(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	return render(w, status, "spaces", page{
+		Title:    "Spaces",
+		SignedIn: true,
+		Error:    message,
+		Menu:     &spaceMenu{Spaces: spaces},
+		Data: struct {
+			Spaces []api.Space
+			Name   string
+		}{spaces, name},
+	})
+}
+
+func (s *Server) addSpace(w http.ResponseWriter, r *http.Request, sess *session) error {
+	fail := func(status int, message string) error {
+		return s.renderSpaces(w, r, sess.userID, status, r.PostFormValue("name"), message)
+	}
+	name, err := checkName(r.PostFormValue("name"))
+	if err != nil {
+		return fail(http.StatusBadRequest, fmt.Sprintf("The name must have 1 to %d characters.", maxName))
+	}
 	spaces, err := s.store.spaces(r.Context(), sess.userID)
 	if err != nil {
 		return err
 	}
-	return render(w, http.StatusOK, "spaces", page{Title: "Spaces", SignedIn: true, Menu: &spaceMenu{Spaces: spaces}, Data: spaces})
+	// The CLI finds spaces by name, so it couldn't tell them apart.
+	if slices.ContainsFunc(spaces, func(space api.Space) bool { return space.Name == name }) {
+		return fail(http.StatusConflict, "You already have a space with that name.")
+	}
+	space, err := s.store.createSpace(r.Context(), sess.userID, name, maxSpaces)
+	if errors.Is(err, errTooMany) {
+		return fail(http.StatusForbidden, fmt.Sprintf("You can't have more than %d spaces.", maxSpaces))
+	}
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, "/spaces/"+url.PathEscape(space.ID), http.StatusSeeOther)
+	return nil
 }
 
 func (s *Server) itemsPage(kind string) memberHandler {

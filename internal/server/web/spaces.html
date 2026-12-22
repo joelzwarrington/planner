@@ -1,15 +1,24 @@
 {{define "content"}}
-<ul class="rows">
-  {{- range .Data}}
+<form class="add" method="post" action="/spaces">
+  <div class="fields">
+    <label><span>Name</span>
+      <input name="name" value="{{.Data.Name}}" required maxlength="100" autocomplete="off" placeholder="Name of a new space">
+    </label>
+  </div>
+  <button>Add space</button>
+</form>
+<ul class="rows spaces">
+  {{- range .Data.Spaces}}
   <li>
     <div><a href="/spaces/{{.ID}}">{{.Name}}</a></div>
     <span class="links">
       <a href="/spaces/{{.ID}}" aria-label="Calendar of {{.Name}}">Calendar</a>
       <a href="/spaces/{{.ID}}/tasks" aria-label="Tasks in {{.Name}}">Tasks</a>
       <a href="/spaces/{{.ID}}/events" aria-label="Events in {{.Name}}">Events</a>
+      <a href="/spaces/{{.ID}}/dashboard" aria-label="Dashboard of {{.Name}}">Dashboard</a>
     </span>
   </li>
   {{- end}}
 </ul>
-<p>To add one, run <code>planner sync link</code> with its name in a new directory.</p>
+<p>To sync a directory with one, run <code>planner sync link</code> with its name there.</p>
 {{end}}

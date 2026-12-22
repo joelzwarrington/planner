@@ -69,6 +69,7 @@ func (s *Server) handleWeb() {
 		http.ServeFileFS(w, r, webFiles, "web/install.sh")
 	})))
 	page("GET /spaces", s.signedIn(s.spacesPage))
+	page("POST /spaces", s.signedIn(s.addSpace))
 	page("GET /spaces/{space}", s.inSpace(s.calendarPage))
 	page("GET /spaces/{space}/dashboard", s.inSpace(s.dashboardPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {

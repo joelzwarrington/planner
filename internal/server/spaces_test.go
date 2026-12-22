@@ -98,6 +98,48 @@ func TestSpaceMenu(t *testing.T) {
 	}
 }
 
+func TestAddSpace(t *testing.T) {
+	_, url := start(t, Config{})
+	b := signedUp(t, url)
+	client := api.NewClient(url, login(t, url, b))
+
+	res := post(t, b, "/spaces", "name", " <work> ")
+	spaces, err := client.Spaces(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spaces) != 2 || spaces[1].Name != "<work>" {
+		t.Fatalf("got spaces %v", spaces)
+	}
+	if res.Status != http.StatusOK || res.Path != "/spaces/"+spaces[1].ID {
+		t.Errorf("got status %d at %s", res.Status, res.Path)
+	}
+
+	fails := func(name, value string, status int, want string) {
+		t.Helper()
+		res := post(t, b, "/spaces", "name", name)
+		if res.Status != status || !strings.Contains(res.Body, want) || !strings.Contains(res.Body, `value="`+value+`"`) {
+			t.Errorf("%q: got %+v", name, res)
+		}
+	}
+	fails(" ", " ", http.StatusBadRequest, "1 to 100 characters")
+	fails(strings.Repeat("a", maxName+1), strings.Repeat("a", maxName+1), http.StatusBadRequest, "1 to 100 characters")
+	fails("<work>", "&lt;work&gt;", http.StatusConflict, "already have a space")
+	for i := len(spaces); i < maxSpaces; i++ {
+		if _, err := client.CreateSpace(t.Context(), strings.Repeat("b", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fails("more", "more", http.StatusForbidden, "more than 50 spaces")
+	if spaces, err = client.Spaces(t.Context()); err != nil || len(spaces) != maxSpaces {
+		t.Errorf("got %d spaces, %v", len(spaces), err)
+	}
+
+	if res := post(t, newBrowser(t, url), "/spaces", "name", "x"); res.Status != http.StatusUnauthorized {
+		t.Errorf("signed out: got status %d", res.Status)
+	}
+}
+
 func TestAddTasks(t *testing.T) {
 	now := time.Date(2026, 12, 21, 23, 0, 0, 0, time.FixedZone("", -7*3600))
 	var p itemsPage
