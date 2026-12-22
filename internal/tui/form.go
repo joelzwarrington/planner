@@ -32,6 +32,8 @@ type form struct {
 // formItem is what a form is for.
 type formItem interface {
 	title() string
+	// savedText says what was done, once it's saved.
+	savedText() string
 	// groups returns fields with the current values. Each group is shown on its own.
 	groups() []*huh.Group
 	// moved is called after the user may have moved to the field with the given key.
@@ -187,7 +189,7 @@ func (m model) handleSaved(msg savedMsg) (tea.Model, tea.Cmd) {
 	m.form = nil
 	m.saved = &msg
 	m.layout()
-	return m, m.loadAndSync()
+	return m, tea.Batch(m.showMessage(f.item.savedText(), false), m.loadAndSync())
 }
 
 // required returns an error if value is empty.
@@ -241,6 +243,13 @@ func (f *taskForm) title() string {
 		return "Edit task"
 	}
 	return "New task"
+}
+
+func (f *taskForm) savedText() string {
+	if f.editing != nil {
+		return "Task updated"
+	}
+	return "Task added"
 }
 
 func (f *taskForm) groups() []*huh.Group {
@@ -329,6 +338,13 @@ func (f *eventForm) title() string {
 		return "Edit event and all its repeats"
 	}
 	return "Edit event"
+}
+
+func (f *eventForm) savedText() string {
+	if f.editing != nil {
+		return "Event updated"
+	}
+	return "Event added"
 }
 
 func (f *eventForm) groups() []*huh.Group {

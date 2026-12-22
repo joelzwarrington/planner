@@ -150,8 +150,13 @@ func TestConflicts(t *testing.T) {
 		{Kind: planner.KindTasks, Change: syncer.Change{Op: syncer.Copy}},
 		{Kind: planner.KindTasks, Change: syncer.Change{Op: syncer.Update}},
 	}
+	m := update(t, idle(t), ctrlS, syncedMsg{changes: changes})
+	if s := screen(m); !strings.Contains(s, "kept both: 1") {
+		t.Errorf("got:\n%s", s)
+	}
 	// It has to still be there after the next sync, which comes soon after.
-	m := update(t, idle(t), ctrlS, syncedMsg{changes: changes}, ctrlS, syncedMsg{})
+	m = update(t, m, ctrlS, syncedMsg{})
+	m = update(t, m, clearMessageMsg{m.message.seq})
 	if s := screen(m); !strings.Contains(s, "kept both: 1") {
 		t.Errorf("got:\n%s", s)
 	}

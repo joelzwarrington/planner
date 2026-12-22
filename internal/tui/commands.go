@@ -107,7 +107,10 @@ func currentDir() string {
 	return dir
 }
 
-type createdMsg struct{ err error }
+type createdMsg struct {
+	names []string // of the files
+	err   error
+}
 
 // createFiles returns a command that creates the named files, with example items if
 // examples is set.
@@ -115,10 +118,10 @@ func createFiles(names []string, examples bool) tea.Cmd {
 	return func() tea.Msg {
 		for _, name := range names {
 			if _, err := planner.InitFile(name, examples); err != nil && !errors.Is(err, fs.ErrExist) {
-				return createdMsg{err}
+				return createdMsg{err: err}
 			}
 		}
-		return createdMsg{}
+		return createdMsg{names: names}
 	}
 }
 

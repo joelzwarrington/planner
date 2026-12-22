@@ -42,8 +42,9 @@ func results(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
 	}
-	if name := runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name(); strings.Contains(name, "/cursor.") {
-		return nil // blinking takes time, and goes on forever
+	name := runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name()
+	if strings.Contains(name, "/cursor.") || strings.Contains(name, ".Tick.func") {
+		return nil // blinking and timers take time, and some go on forever
 	}
 	msg := cmd()
 	// This is a tea.BatchMsg, or what tea.Sequence returns, which isn't exported.
@@ -158,7 +159,7 @@ func TestCreateExamples(t *testing.T) {
 	}
 
 	// Errors are shown even if there isn't room for the rest.
-	m = update(t, m, tea.WindowSizeMsg{Width: 40, Height: 9}, createdMsg{errors.New("read-only file system")})
+	m = update(t, m, tea.WindowSizeMsg{Width: 40, Height: 9}, createdMsg{err: errors.New("read-only file system")})
 	if s := screen(m); !strings.Contains(s, "read-only file system") {
 		t.Errorf("the error isn't shown:\n%s", s)
 	}
@@ -452,7 +453,7 @@ func TestDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = run(t, update(t, m, press("tab"), press("tab")), press("x"))
-	if s := screen(m); !strings.Contains(s, "couldn't mark the task") {
+	if s := screen(m); !strings.Contains(s, "Couldn't mark the task") {
 		t.Errorf("the error isn't shown:\n%s", s)
 	}
 }

@@ -303,6 +303,7 @@ func (m model) updateConnection(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) firstSync() tea.Cmd {
 	m.files.linked = true
 	m.connection.step = stepSync
+	m.syncAsked = true
 	// A sync that's in progress may still fail, so follow it with another.
 	m.nextSync = m.now
 	return m.startSync()

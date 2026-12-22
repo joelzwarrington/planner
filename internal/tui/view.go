@@ -33,9 +33,9 @@ type styles struct {
 	form              *huh.Styles
 
 	// These are of the status bar.
-	bar, failedBar lipgloss.Style
-	brand, barHelp lipgloss.Style // at its start and end
-	help           help.Styles
+	bar, successBar, failedBar lipgloss.Style
+	brand, barHelp             lipgloss.Style // at its start and end
+	help                       help.Styles
 }
 
 func newStyles(isDark bool) styles {
@@ -64,6 +64,7 @@ func newStyles(isDark bool) styles {
 		selectedDay: lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent),
 		form:        newFormStyles(accent, border, muted),
 		bar:         bar,
+		successBar:  lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#1B6E3C")),
 		failedBar:   lipgloss.NewStyle().Foreground(onAccent).Background(alert),
 		brand:       lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent).Padding(0, 1),
 		barHelp:     bar.Background(lightDark(lipgloss.Color("#D0D0D0"), lipgloss.Color("#4A4A4A"))).Padding(0, 1),
@@ -201,8 +202,11 @@ func (m model) summary() string {
 func (m model) viewStatus() string {
 	text, failed := m.status()
 	bar := m.styles.bar
-	if failed {
+	switch {
+	case failed:
 		bar = m.styles.failedBar
+	case m.message.text != "":
+		bar = m.styles.successBar
 	}
 	// The help model leaves spaces without a background, so it isn't used here.
 	renderKeys := func(keys []key.Binding, room int) string {
@@ -259,13 +263,15 @@ func (m model) viewStatus() string {
 	return ansi.Truncate(brand+status+bar.Render(strings.Repeat(" ", gap))+keys+end, m.width, "")
 }
 
-// status describes syncing or what went wrong, and reports whether something did.
+// status returns the message if there is one. Otherwise, it describes syncing or
+// what went wrong. It also reports whether something did.
 func (m model) status() (text string, failed bool) {
+	if m.message.text != "" {
+		return m.message.text, m.message.failed
+	}
 	switch {
 	case m.loadErr != nil:
 		failed, text = true, m.loadErr.Error()
-	case m.doneErr != nil:
-		failed, text = true, "couldn't mark the task: "+m.doneErr.Error()
 	case m.notice != "":
 		text = m.notice
 	case m.today.IsZero():

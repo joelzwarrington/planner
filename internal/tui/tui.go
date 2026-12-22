@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -75,10 +76,11 @@ type model struct {
 	saved    *savedMsg        // to select once it's loaded
 	form     *form            // nil unless it's shown
 	notice   string           // until the next key press
-	done     []todotxt.Task   // marked as done here, which can be undone
-	doneErr  error
+	message  message
+	done     []todotxt.Task // marked as done here, which can be undone
 
 	syncing   bool
+	syncAsked bool // by the user, who is told once it's done
 	nextSync  time.Time
 	lastSync  time.Time // zero if there wasn't one
 	syncErr   error
@@ -185,7 +187,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case createdMsg:
 		m.createErr = msg.err
-		return m, m.startLoad()
+		if msg.err != nil {
+			return m, m.startLoad()
+		}
+		return m, tea.Batch(m.showMessage("Created "+strings.Join(msg.names, " and "), false), m.startLoad())
+
+	case clearMessageMsg:
+		if msg.seq == m.message.seq {
+			m.message.text = ""
+		}
 
 	case savedMsg:
 		return m.handleSaved(msg)
@@ -196,21 +206,29 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case syncedMsg:
 		m.syncing = false
 		m.syncErr = msg.err
+		before := m.conflicts
 		for _, c := range msg.changes {
 			if c.Op == syncer.Copy {
 				m.conflicts++
 			}
 		}
+		var cmd tea.Cmd
 		switch {
 		case msg.err == nil:
 			m.lastSync = m.now
-		case errors.Is(msg.err, planner.ErrFileChanged):
+			if m.syncAsked && m.conflicts == before { // the status has those
+				cmd = m.showMessage("Synced", false)
+			}
+			m.syncAsked = false
+		case errors.Is(msg.err, planner.ErrFileChanged): // still tell them after the retry
 			m.nextSync = m.now.Add(syncDelay)
+		default: // the status has the error
+			m.syncAsked = false
 		}
 		if m.connection != nil && m.connection.step == stepSync {
 			m.closeConnection()
 		}
-		return m, m.startLoad()
+		return m, tea.Batch(cmd, m.startLoad())
 
 	default: // such as pasted text
 		if m.form != nil {
@@ -282,6 +300,7 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.openConnection()
 			return m, nil
 		}
+		m.syncAsked = m.canSync()
 		return m, m.startSync()
 	case key.Matches(msg, m.keys.Help):
 		m.help.ShowAll = !m.help.ShowAll
@@ -361,17 +380,19 @@ func (m *model) toggleDone() tea.Cmd {
 }
 
 func (m model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
-	m.doneErr = msg.err
 	if msg.err != nil {
-		return m, m.startLoad() // it may have been removed from the list
+		// It may have been removed from the list.
+		return m, tea.Batch(m.showMessage("Couldn't mark the task: "+msg.err.Error(), true), m.startLoad())
 	}
+	text := "Task reopened"
 	if msg.done {
+		text = "Task completed"
 		m.done = append(m.done, msg.task)
 	} else {
 		m.saved = &savedMsg{task: &msg.task}
 	}
 	m.layout()
-	return m, m.loadAndSync()
+	return m, tea.Batch(m.showMessage(text, false), m.loadAndSync())
 }
 
 // loadAndSync returns a command to do both after a task was saved here.
@@ -426,6 +447,7 @@ func (m *model) setEvents(calendar []calendartxt.Event, events []calendartxt.Occ
 		}
 	}
 	if saved && found < 0 && m.focus == paneEvents {
+		m.message.text = "" // the notice says more
 		m.notice = fmt.Sprintf("saved, but it isn't in the next %d days: %s", eventDays, planner.EventSummary(calendar[index]))
 	}
 	if found < 0 {
