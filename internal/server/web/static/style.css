@@ -98,9 +98,21 @@ summary + .rows { margin-top: 12px; }
 .fields .letter { width: 72px; text-transform: uppercase; }
 .fields [type=date] { width: 170px; }
 .fields [type=time] { width: 160px; }
-.add { margin-bottom: 28px; }
-.add details { margin-bottom: 16px; }
-.add summary { margin-bottom: 12px; }
+
+/* Adding one, in a row. Phones zoom in on fields with text smaller than 16px. */
+.add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 28px; }
+.add > .fields { display: contents; }
+.add > .fields label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; }
+.add > .fields label:first-child { flex: 1 1 200px; }
+.add > .fields span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.add input, .add select, .add button { height: 40px; }
+.add > .fields input { margin: 0; padding: 0 10px; }
+.add > .fields .letter { width: 52px; }
+.add > .fields [type=date] { width: 160px; }
+.add > .fields [type=time] { width: 136px; }
+.add details { flex: 0 0 100%; order: 2; }
+.add summary { margin-bottom: 0; }
+.add details[open] summary { margin-bottom: 12px; }
 .rows li .check { justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--ink); background: transparent; font: 700 13px/1 var(--mono); }
 .rows li .check:hover { box-shadow: inset 0 0 0 2px var(--ink); }
 .edit { font-size: 13px; }
@@ -179,6 +191,12 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .items li div { display: block; }
   .items .details { display: block; margin-top: 3px; }
   .fields label:first-child { flex-basis: 100%; }
+  .add { gap: 10px; margin-bottom: 20px; }
+  .add > .fields label:first-child { flex-basis: calc(100% - 120px); } /* only the button fits next to it */
+  .add > .fields label { gap: 6px; }
+  .add > .fields [type=time] { width: 122px; padding: 0 6px; }
+  .add > .fields [type=time]::-webkit-calendar-picker-indicator { margin-left: 0; }
+  .add > .fields label:not(:first-child) { order: 1; }
   .switch { flex: 1 0 100%; margin: 6px 0 0; }
   .switch a { flex: 1 0 auto; padding: 6px 8px; text-align: center; }
   .calendar, .calendar tbody, .calendar tr, .calendar td { display: block; }
@@ -189,6 +207,11 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .calendar .today .label { padding: 0 6px; color: var(--paper); background: var(--ink); }
   .calendar li { font-size: 14px; padding: 4px 0; }
   .calendar .details { display: inline; }
+}
+
+/* Until it's used, only the text is shown. See add.js. */
+@media (max-width: 720px) and (scripting: enabled) {
+  .add:not(.used) > .fields label:not(:first-child), .add:not(.used) details { display: none; }
 }
 
 /* Home */
