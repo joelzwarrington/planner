@@ -9,7 +9,7 @@ Search [existing issues](https://github.com/joelzwarrington/planner/issues) to s
 - A concise title and description
 - Steps to reproduce the issue
 - Expected behaviour
-- Version of `planner` or `plannerd` (from `go version -m $(which planner)`)
+- Version of `planner` or `plannerd` (from `planner --version` or `plannerd --version`)
 - Any error messages shown in outputs
 
 Leave out anything private from your `todo.txt` and `calendar.txt`.

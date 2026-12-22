@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server"
 )
 
@@ -44,6 +45,7 @@ Environment variables:
   PLANNERD_SIGNUP_CODE  code that's needed to create an account
   OTEL_*                where to export telemetry to, such as OTEL_EXPORTER_OTLP_ENDPOINT`,
 		Example:       `  plannerd --url https://planner.example.com --client-ip-header X-Forwarded-For`,
+		Version:       planner.Version(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

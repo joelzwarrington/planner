@@ -13,6 +13,7 @@ import (
 	"joelw.dev/planner/cmd/planner/initialize"
 	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
+	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/tui"
 )
 
@@ -32,6 +33,7 @@ func newCommand() *cobra.Command {
 		Use:          "planner",
 		Short:        "Manage tasks and calendar events",
 		Long:         "Manage tasks and calendar events.\n\nWithout a command, this shows them and keeps them synced.",
+		Version:      planner.Version(),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		// main logs the error instead.
