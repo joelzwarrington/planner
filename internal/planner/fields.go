@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -96,6 +97,33 @@ func MatchesAny(names, wanted []string) bool {
 	return len(wanted) == 0 || slices.ContainsFunc(names, func(name string) bool {
 		return slices.Contains(wanted, name)
 	})
+}
+
+// NameCount is a project or context, and how many items have it.
+type NameCount struct {
+	Name  string
+	Count int
+}
+
+// CountNames counts the names in the lists of several items, with the most common
+// ones first and others in alphabetical order.
+func CountNames(lists [][]string) []NameCount {
+	counts := make(map[string]int)
+	for _, names := range lists {
+		for i, name := range names {
+			if !slices.Contains(names[:i], name) {
+				counts[name]++
+			}
+		}
+	}
+	var sorted []NameCount
+	for name, count := range counts {
+		sorted = append(sorted, NameCount{name, count})
+	}
+	slices.SortFunc(sorted, func(a, b NameCount) int {
+		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Name, b.Name))
+	})
+	return sorted
 }
 
 // setNames changes the projects and contexts to those that mergeNames returns,

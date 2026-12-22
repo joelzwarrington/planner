@@ -152,7 +152,7 @@ func TestConflicts(t *testing.T) {
 	}
 	// It has to still be there after the next sync, which comes soon after.
 	m := update(t, idle(t), press("r"), syncedMsg{changes: changes}, press("r"), syncedMsg{})
-	if s := screen(m); !strings.Contains(s, "kept both: 1 ") {
+	if s := screen(m); !strings.Contains(s, "kept both: 1") {
 		t.Errorf("got:\n%s", s)
 	}
 }
@@ -200,15 +200,15 @@ func TestView(t *testing.T) {
 	views := map[string][]string{
 		"tasks": {
 			"Calendar  Tasks  Events", "3 open · 1 overdue",
-			"Priority A · 1", "› Call Mom +Family", "Late · Dec 20",
-			"No priority · 2", "Clear", "end", "Wrap gifts", "Thu, Dec 24", "synced at 12:00",
+			"Priority A · 1", "› ☐  Call Mom +Family", "Late · Dec 20",
+			"No priority · 2", "Clear", "end", "Wrap gifts", "Thu, Dec 24",
 		},
 		"events": {
 			"Next 30 days", "Today · Mon, Dec 21", "› Until Dec 23        Conference", "Until Dec 21 13:00  Night shift",
 			"Tomorrow · Tue, Dec 22", "10:30–11:00  Team sync Room 1", "09:00  Dentist", "Dentist cancelled",
 		},
 		"calendar": {
-			"December 2026", "Mon", "Sun", " 21 ", "□ Call Mom", "22:00 Night", "until 13:00", "10:30 Team", "□ Wrap gifts",
+			"December 2026", "Mon", "Sun", " 21 ", "☐ Call Mom", "22:00 Night", "until 13:00", "10:30 Team", "☐ Wrap gifts",
 		},
 	}
 	for _, view := range []string{"tasks", "events", "calendar"} {
@@ -227,7 +227,7 @@ func TestView(t *testing.T) {
 	// Narrow terminals have a list of the days in the month.
 	m = update(t, m, press("tab"), press("tab"), tea.WindowSizeMsg{Width: 40, Height: 30})
 	s := screen(m)
-	for _, want := range []string{" Today · Mon, Dec 21 ", "Tue, Dec 22", "10:30–11:00  Team sync", "□  Wrap gifts"} {
+	for _, want := range []string{" Today · Mon, Dec 21 ", "Tue, Dec 22", "10:30–11:00  Team sync", "☐  Wrap gifts"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("narrow: %q isn't shown:\n%s", want, s)
 		}
@@ -265,7 +265,7 @@ func TestCalendarKeys(t *testing.T) {
 	}
 
 	// New events start on the selected day.
-	m = update(t, m, press("a"))
+	m = update(t, m, press("n"))
 	if m.form == nil || m.form.pane != paneCalendar || m.form.item.(*eventForm).input.Start != "2027-02-21" {
 		t.Errorf("got form %+v", m.form)
 	}

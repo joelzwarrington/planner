@@ -10,7 +10,7 @@ import (
 type keyMap struct {
 	viewport.KeyMap
 	Today  key.Binding // in the calendar
-	Add    key.Binding
+	New    key.Binding
 	Edit   key.Binding
 	Done   key.Binding
 	Undo   key.Binding
@@ -25,26 +25,27 @@ func newKeyMap() keyMap {
 	return keyMap{
 		KeyMap: viewport.DefaultKeyMap(),
 		Today:  key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "today")),
-		Add:    key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add task")),
-		Edit:   key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit task")),
-		Done:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "mark as done")),
-		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo done")),
-		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next view")),
-		Back:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous view")),
-		Sync:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "sync now")),
+		New:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new")),
+		Edit:   key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit")),
+		Done:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "done")),
+		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo")),
+		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next")),
+		Back:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous")),
+		Sync:   key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "sync")),
 		Help:   key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Quit:   key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
 }
 
+// ShortHelp leaves out Help, which is always at the end of the status bar.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Add, k.Edit, k.Done, k.Undo, k.Switch, k.Sync, k.Help, k.Quit}
+	return []key.Binding{k.New, k.Edit, k.Done, k.Undo, k.Switch, k.Sync, k.Quit}
 }
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Left, k.Right, k.Up, k.Down, k.PageUp, k.PageDown, k.Today},
-		{k.Add, k.Edit, k.Done, k.Undo},
+		{k.New, k.Edit, k.Done, k.Undo},
 		{k.Switch, k.Back, k.Sync, k.Help, k.Quit},
 	}
 }

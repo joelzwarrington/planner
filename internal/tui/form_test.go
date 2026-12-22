@@ -105,7 +105,7 @@ func TestCreateFiles(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "no todo.txt or calendar.txt") || !strings.Contains(s, "enter create") {
 		t.Errorf("didn't ask:\n%s", s)
 	}
-	if m = update(t, m, press("a")); m.form != nil {
+	if m = update(t, m, press("n")); m.form != nil {
 		t.Error("opened a form without files")
 	}
 	m = run(t, m, enter)
@@ -131,21 +131,21 @@ func TestNotLinked(t *testing.T) {
 	unlinked.files.linked = false
 	m := update(t, newModel(t.Context(), start), tea.WindowSizeMsg{Width: 100, Height: 20}, unlinked)
 	s := screen(m)
-	if !strings.Contains(s, "planner sync link") || strings.Contains(s, "sync now") {
+	if !strings.Contains(s, "planner sync link") || m.keys.Sync.Enabled() {
 		t.Errorf("got:\n%s", s)
 	}
 	if m = update(t, m, press("r"), after(time.Hour, unlinked.files)); m.syncing {
 		t.Error("synced without a link")
 	}
 	// It may be linked while this is running.
-	if m = update(t, m, loaded("Task")); !m.syncing || !strings.Contains(screen(m), "sync now") {
+	if m = update(t, m, loaded("Task")); !m.syncing || !m.keys.Sync.Enabled() {
 		t.Errorf("didn't sync once linked:\n%s", screen(m))
 	}
 }
 
 func TestAddTask(t *testing.T) {
 	inDir(t, "Existing\n", "")
-	m := run(t, idle(t), loaded("Existing"), press("a"))
+	m := run(t, idle(t), loaded("Existing"), press("n"))
 	// Letters that are keys elsewhere are typed here.
 	m = run(t, m, press("q"), press("a"), press("?"), press(" "))
 	m = run(t, update(t, m, tea.PasteMsg{Content: "+Rare"}), enter)
@@ -173,7 +173,7 @@ func TestAddTask(t *testing.T) {
 func TestAddNothing(t *testing.T) {
 	inDir(t, "", "")
 	for _, m := range []model{idle(t), update(t, idle(t), press("tab"))} {
-		m = run(t, m, press("a"), save)
+		m = run(t, m, press("n"), save)
 		if s := screen(m); !strings.Contains(s, "can't be empty") {
 			t.Errorf("got:\n%s", s)
 		}
@@ -218,7 +218,7 @@ func TestAddEvent(t *testing.T) {
 	inDir(t, "", "")
 	day := planner.Today().AddDate(0, 0, 3).Format(time.DateOnly)
 	next := planner.Today().AddDate(0, 0, 4).Format(time.DateOnly)
-	m := run(t, update(t, idle(t), load(), press("tab")), press("a"))
+	m := run(t, update(t, idle(t), load(), press("tab")), press("n"))
 	m = fill(t, fill(t, m, "Standup +Launch"), "Room 1")
 	m = fill(t, m, day+" 9:00")
 	if s := screen(m); !strings.Contains(s, "want HH:MM") {
@@ -296,7 +296,7 @@ func TestEditEvent(t *testing.T) {
 
 func TestEventOutsideView(t *testing.T) {
 	inDir(t, "", "")
-	m := run(t, update(t, idle(t), load(), press("tab")), press("a"))
+	m := run(t, update(t, idle(t), load(), press("tab")), press("n"))
 	m = fill(t, fill(t, m, "Dentist"), "")
 	m = update(t, run(t, update(t, m, tea.PasteMsg{Content: planner.Today().AddDate(1, 0, 0).Format(time.DateOnly)}), save), load())
 	if s := screen(m); !strings.Contains(s, "isn't in the next 30 days: Dentist") {
@@ -309,7 +309,7 @@ func TestEventOutsideView(t *testing.T) {
 
 // A task saved during a sync may have come too late to be included.
 func TestSaveWhileSyncing(t *testing.T) {
-	m := update(t, idle(t), press("r"), press("a"), savedMsg{task: new(todotxt.ParseTask("New"))}, syncedMsg{}, after(time.Second, saved))
+	m := update(t, idle(t), press("r"), press("n"), savedMsg{task: new(todotxt.ParseTask("New"))}, syncedMsg{}, after(time.Second, saved))
 	if !m.syncing {
 		t.Error("didn't sync again")
 	}
@@ -355,12 +355,12 @@ func TestFormAndCreateFit(t *testing.T) {
 	missing := loadedMsg{today: today, missing: []string{planner.TasksFile}, dir: "/" + strings.Repeat("long/", 40)}
 	failed := savedMsg{err: errors.New(strings.Repeat("long error ", 50))}
 	task := run(t, update(t, idle(t), loaded(strings.Repeat("task ", 50))), press("e"), failed)
-	event := run(t, update(t, idle(t), press("tab")), press("a"))
+	event := run(t, update(t, idle(t), press("tab")), press("n"))
 	repeat := fill(t, fill(t, fill(t, fill(t, event, "Event"), ""), "2026-12-24"), "")
 	if !strings.Contains(screen(repeat), "Repeats") {
 		t.Fatalf("got:\n%s", screen(repeat))
 	}
-	event = run(t, update(t, idle(t), press("tab")), press("a"), failed)
+	event = run(t, update(t, idle(t), press("tab")), press("n"), failed)
 	for name, m := range map[string]model{"task": task, "event": event, "repeat": repeat, "create": update(t, idle(t), missing)} {
 		for _, size := range []tea.WindowSizeMsg{{Width: 200, Height: 50}, {Width: 81, Height: 24}, {Width: 40, Height: 12}, {Width: 1, Height: 1}} {
 			m = update(t, m, size)

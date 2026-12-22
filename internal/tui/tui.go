@@ -1,6 +1,7 @@
 // Package tui is planner's interactive terminal interface. Like the website, it
 // shows a calendar of the events and due tasks in the current directory, the open
-// tasks and the upcoming events. It lets the user add and edit both and complete
+// tasks and the upcoming events, with their projects and contexts on the left and
+// details of what's selected on the right. It lets the user add and edit both and complete
 // tasks, and keeps them synced.
 package tui
 
@@ -123,7 +124,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.BackgroundColorMsg:
 		m.styles = newStyles(msg.IsDark())
-		m.help.Styles = help.DefaultStyles(msg.IsDark())
 		m.layout()
 
 	case tea.KeyPressMsg:
@@ -233,7 +233,7 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.focus = (m.focus + paneCount - 1) % paneCount
 		m.layout()
 		return m, nil
-	case key.Matches(msg, m.keys.Add):
+	case key.Matches(msg, m.keys.New):
 		switch m.focus {
 		case paneCalendar:
 			return m, m.openForm(paneCalendar, newEventForm(nil).on(m.day))

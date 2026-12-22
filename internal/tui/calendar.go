@@ -114,7 +114,7 @@ func (m model) renderDayItem(item planner.DayItem, outside bool, width int) stri
 			style = m.styles.alert
 		}
 		title, _ := planner.TaskTitle(*t)
-		return style.Render("□ " + clean(title))
+		return style.Render("☐ " + clean(title))
 	}
 	o := item.Event
 	if o.Status == calendartxt.Cancelled {
@@ -157,37 +157,9 @@ func (m *model) renderMonthList(days []planner.Day, month time.Month, width int)
 		}
 		add(heading)
 
-		labels := make([]string, len(d.Items))
-		labelWidth := 0
-		for i, item := range d.Items {
-			switch {
-			case item.Task != nil:
-				labels[i] = "□"
-			case item.Time == "":
-				labels[i] = "all day"
-			default:
-				labels[i] = item.Time
-			}
-			labelWidth = max(labelWidth, ansi.StringWidth(labels[i]))
-		}
-		for i, item := range d.Items {
-			var style lipgloss.Style
-			var text string
-			if t := item.Task; t != nil {
-				title, details := planner.TaskTitle(*t)
-				text = m.itemText(title, details, false)
-				if due, ok := planner.Due(*t); ok && due.Before(m.today) {
-					style = m.styles.alert
-				}
-			} else {
-				title, details := planner.EventTitle(item.Event.Event)
-				cancelled := item.Event.Status == calendartxt.Cancelled
-				text = m.itemText(title, details, cancelled)
-				if cancelled {
-					style = m.styles.muted
-				}
-			}
-			add(m.renderRow("  ", fmt.Sprintf("%-*s", labelWidth, labels[i]), text, "", style, width))
+		events, tasks := splitItems(d.Items)
+		for _, row := range append(m.renderDayItems(events, width), m.renderDayItems(tasks, width)...) {
+			add(row)
 		}
 		if len(d.Items) == 0 {
 			add(m.styles.muted.Render("  Nothing on this day"))
@@ -197,6 +169,58 @@ func (m *model) renderMonthList(days []planner.Day, month time.Month, width int)
 		}
 	}
 	return strings.Join(rows, "\n")
+}
+
+// splitItems separates the events of a day from its tasks, as the labels of only one
+// kind line up well.
+func splitItems(items []planner.DayItem) (events, tasks []planner.DayItem) {
+	for _, item := range items {
+		if item.Task != nil {
+			tasks = append(tasks, item)
+		} else {
+			events = append(events, item)
+		}
+	}
+	return events, tasks
+}
+
+// renderDayItems returns a row for each of the items of a day, with their labels
+// lined up.
+func (m model) renderDayItems(items []planner.DayItem, width int) []string {
+	var rows []string
+	labels := make([]string, len(items))
+	labelWidth := 0
+	for i, item := range items {
+		switch {
+		case item.Task != nil:
+			labels[i] = "☐"
+		case item.Time == "":
+			labels[i] = "all day"
+		default:
+			labels[i] = item.Time
+		}
+		labelWidth = max(labelWidth, ansi.StringWidth(labels[i]))
+	}
+	for i, item := range items {
+		var style lipgloss.Style
+		var text string
+		if t := item.Task; t != nil {
+			title, details := planner.TaskTitle(*t)
+			text = m.itemText(title, details, false)
+			if due, ok := planner.Due(*t); ok && due.Before(m.today) {
+				style = m.styles.alert
+			}
+		} else {
+			title, details := planner.EventTitle(item.Event.Event)
+			cancelled := item.Event.Status == calendartxt.Cancelled
+			text = m.itemText(title, details, cancelled)
+			if cancelled {
+				style = m.styles.muted
+			}
+		}
+		rows = append(rows, m.renderRow("  ", fmt.Sprintf("%-*s", labelWidth, labels[i]), text, "", style, width))
+	}
+	return rows
 }
 
 // fit truncates or pads styled text to a width.
