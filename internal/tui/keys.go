@@ -14,6 +14,7 @@ type keyMap struct {
 	Edit   key.Binding
 	Done   key.Binding
 	Undo   key.Binding
+	Delete key.Binding
 	Switch key.Binding
 	Back   key.Binding // to the pane before
 	Sync   key.Binding
@@ -22,13 +23,16 @@ type keyMap struct {
 }
 
 func newKeyMap() keyMap {
+	scroll := viewport.DefaultKeyMap()
+	scroll.HalfPageDown.SetKeys("ctrl+d") // as d is to delete
 	return keyMap{
-		KeyMap: viewport.DefaultKeyMap(),
+		KeyMap: scroll,
 		Today:  key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "today")),
 		New:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new")),
 		Edit:   key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit")),
 		Done:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "done")),
 		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo")),
+		Delete: key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete")),
 		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next")),
 		Back:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous")),
 		Sync:   key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "sync")),
@@ -39,13 +43,13 @@ func newKeyMap() keyMap {
 
 // ShortHelp leaves out Help, which is always at the end of the status bar.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.New, k.Edit, k.Done, k.Undo, k.Switch, k.Sync, k.Quit}
+	return []key.Binding{k.New, k.Edit, k.Done, k.Undo, k.Delete, k.Switch, k.Sync, k.Quit}
 }
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Left, k.Right, k.Up, k.Down, k.PageUp, k.PageDown, k.Today},
-		{k.New, k.Edit, k.Done, k.Undo},
+		{k.New, k.Edit, k.Done, k.Undo, k.Delete},
 		{k.Switch, k.Back, k.Sync, k.Help, k.Quit},
 	}
 }
@@ -97,6 +101,25 @@ func (k connectKeyMap) ShortHelp() []key.Binding {
 }
 
 func (k connectKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
+
+// deleteKeyMap has the keys that work when asking to confirm a deletion.
+type deleteKeyMap struct {
+	Confirm key.Binding
+	Cancel  key.Binding
+	Quit    key.Binding
+}
+
+func newDeleteKeyMap() deleteKeyMap {
+	return deleteKeyMap{
+		Confirm: key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "delete")),
+		Cancel:  key.NewBinding(key.WithKeys("esc", "n", "q"), key.WithHelp("esc", "cancel")),
+		Quit:    key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+	}
+}
+
+func (k deleteKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Confirm, k.Cancel} }
+
+func (k deleteKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
 
 // createKeyMap has the keys that work when asking to create the files.
 type createKeyMap struct {

@@ -94,3 +94,16 @@ func TestUpdateTask(t *testing.T) {
 		})
 	}
 }
+
+func TestDeleteTask(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, TasksFile, "One id:1\nTwo id:2\n")
+	if err := DeleteTask(todotxt.ParseTask("Old id:2")); !errors.Is(err, ErrItemChanged) {
+		t.Errorf("got error %v, want ErrItemChanged", err)
+	}
+	checkFile(t, TasksFile, "One id:1\nTwo id:2\n")
+	if err := DeleteTask(todotxt.ParseTask("Two")); err != nil {
+		t.Error(err)
+	}
+	checkFile(t, TasksFile, "One id:1\n")
+}

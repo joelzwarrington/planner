@@ -130,7 +130,7 @@ const statusHeight = 1
 // viewHelp returns all keys to show below the status bar, or nothing if the user
 // didn't ask for them. When others work instead, the status bar has them.
 func (m model) viewHelp() string {
-	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.asksToCreate() {
+	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.deleting != nil || m.asksToCreate() {
 		return ""
 	}
 	m.help.Styles = m.styles.help
@@ -203,6 +203,7 @@ func (m model) viewStatus() string {
 	text, failed := m.status()
 	bar := m.styles.bar
 	switch {
+	case m.deleting != nil: // which hides any message
 	case failed:
 		bar = m.styles.failedBar
 	case m.message.text != "":
@@ -250,6 +251,9 @@ func (m model) viewStatus() string {
 	case m.connection != nil:
 		keys = renderKeys(m.connectKeys.ShortHelp(), room)
 		status = renderText(room - lipgloss.Width(keys))
+	case m.deleting != nil:
+		keys = renderKeys(m.deleteKeys.ShortHelp(), room)
+		status = renderText(room - lipgloss.Width(keys))
 	default:
 		h := m.keys.Help.Help()
 		end = m.styles.barHelp.Render(h.Key + " " + h.Desc)
@@ -263,9 +267,12 @@ func (m model) viewStatus() string {
 	return ansi.Truncate(brand+status+bar.Render(strings.Repeat(" ", gap))+keys+end, m.width, "")
 }
 
-// status returns the message if there is one. Otherwise, it describes syncing or
+// status returns what the user has to confirm, or the message if there is one. Otherwise, it describes syncing or
 // what went wrong. It also reports whether something did.
 func (m model) status() (text string, failed bool) {
+	if m.deleting != nil {
+		return m.deleting.question(), false
+	}
 	if m.message.text != "" {
 		return m.message.text, m.message.failed
 	}
@@ -311,6 +318,7 @@ func (m *model) layout() {
 		count = 0 // as items in the calendar can't be selected
 	}
 	m.keys.Edit.SetEnabled(count > 0)
+	m.keys.Delete.SetEnabled(count > 0)
 	m.keys.Done.SetHelp("x", "done")
 	if m.focus == paneTasks && count > 0 && m.tasks[m.selected[paneTasks]].Done {
 		m.keys.Done.SetHelp("x", "reopen")

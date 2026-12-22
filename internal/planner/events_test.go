@@ -108,3 +108,21 @@ func TestUpdateEvent(t *testing.T) {
 		t.Errorf("got error %v for a changed replacement", err)
 	}
 }
+
+func TestDeleteEvent(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const series, moved, other = "2027-01-05 A every:tue id:a", "2027-01-13 A id:a replaces:2027-01-12", "2027-01-06 B id:b"
+	for _, test := range []struct{ name, seen, want string }{
+		{"series", series, other + "\n"},
+		{"replacement", moved, series + " except:2027-01-12\n" + other + "\n"},
+		{"single", other, series + "\n" + moved + "\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			writeFile(t, EventsFile, series+"\n"+moved+"\n"+other+"\n")
+			if err := DeleteEvent(mustParseEvent(t, test.seen)); err != nil {
+				t.Fatal(err)
+			}
+			checkFile(t, EventsFile, test.want)
+		})
+	}
+}

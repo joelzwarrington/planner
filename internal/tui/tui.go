@@ -75,6 +75,7 @@ type model struct {
 	lines    [paneCount][]int // the line that each item starts on, and where they end
 	saved    *savedMsg        // to select once it's loaded
 	form     *form            // nil unless it's shown
+	deleting *deletion        // nil unless it has to be confirmed
 	notice   string           // until the next key press
 	message  message
 	done     []todotxt.Task // marked as done here, which can be undone
@@ -94,6 +95,7 @@ type model struct {
 	keys          keyMap
 	formKeys      formKeyMap
 	createKeys    createKeyMap
+	deleteKeys    deleteKeyMap
 	connectKeys   connectKeyMap
 	help          help.Model
 	styles        styles
@@ -108,6 +110,7 @@ func newModel(ctx context.Context, now time.Time) model {
 		keys:        newKeyMap(),
 		formKeys:    newFormKeyMap(),
 		createKeys:  newCreateKeyMap(),
+		deleteKeys:  newDeleteKeyMap(),
 		connectKeys: newConnectKeyMap(),
 		help:        help.New(),
 		styles:      newStyles(true),
@@ -161,7 +164,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.files, m.today = msg.files, msg.today
 		m.missing, m.dir = msg.missing, msg.dir
 		if len(m.missing) > 0 {
-			m.loadErr = nil
+			m.loadErr, m.deleting = nil, nil
 			// A linked directory has a space already, with items in it.
 			m.createKeys.Examples.SetEnabled(!m.files.linked)
 			m.createKeys.Create.SetHelp("n", "new space")
@@ -199,6 +202,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case savedMsg:
 		return m.handleSaved(msg)
+
+	case deletedMsg:
+		return m.handleDeleted(msg)
 
 	case doneMsg:
 		return m.handleDone(msg)
@@ -262,6 +268,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case m.connection != nil:
 		return m.handleConnectionKey(msg)
+	case m.deleting != nil:
+		return m.handleDeleteKey(msg)
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Switch):
@@ -295,6 +303,9 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.done = m.done[:last]
 		m.layout()
 		return m, setDone(t, false)
+	case key.Matches(msg, m.keys.Delete):
+		m.askToDelete()
+		return m, nil
 	case key.Matches(msg, m.keys.Sync):
 		if !m.files.linked || errors.Is(m.syncErr, planner.ErrNotLoggedIn) {
 			m.openConnection()
