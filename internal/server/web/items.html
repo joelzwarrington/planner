@@ -11,6 +11,7 @@
   <button>Add event</button>
 </form>
 {{- end}}
+<div id="items">
 {{- with .Data.Notice}}
 <p role="status">{{.}}</p>
 {{- end}}
@@ -23,10 +24,14 @@
 <p>{{.Data.Empty}}</p>
 {{- end}}
 {{- with .Data.Done}}
-<details>
+<details class="completed">
   <summary>Completed · {{len .}}</summary>
   {{template "rows" .}}
 </details>
+{{- end}}
+</div>
+{{- if eq .Data.Kind "tasks"}}
+<script src="/static/tasks.js" defer></script>
 {{- end}}
 {{end}}
 {{define "rows"}}
