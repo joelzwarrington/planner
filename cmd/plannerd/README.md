@@ -12,7 +12,8 @@ plannerd --db /var/lib/plannerd/plannerd.db --url https://planner.example.com --
 ```
 
 - It serves HTTP on `localhost:8080`, so put a proxy that adds HTTPS in front of it.
-- `--url` must be the address that users connect to. Passkeys only work with its host, so changing the domain locks everyone out.
+- `--url` must be the address that users connect to. Passkeys only work with its host, so after changing it everyone needs a recovery code to get back in.
+- To be able to change the subdomain later, start with `--passkey-domain example.com`. Any site on that domain can then ask for the passkeys, so only do this if you trust all of them. Changing it breaks existing passkeys.
 - Only use `--client-ip-header` if your proxy sets that header.
 - Without a signup code, anyone who can reach the server can create an account, up to `--max-users`.
 - Whoever runs the server can read its users' tasks and events. Use an encrypted disk, and encrypt backups.

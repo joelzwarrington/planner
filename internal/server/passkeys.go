@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -22,14 +23,23 @@ const (
 	maxCeremonies    = 10_000
 )
 
-func newWebAuthn(serverURL string) (*webauthn.WebAuthn, error) {
+func newWebAuthn(serverURL, domain string) (*webauthn.WebAuthn, error) {
 	u, err := url.Parse(serverURL)
 	if err != nil {
 		return nil, err
 	}
+	host := u.Hostname()
+	domain = strings.ToLower(domain)
+	if domain == "" {
+		domain = host
+	}
+	// Browsers refuse other domains, and those that anyone can register names in.
+	if domain != host && (!strings.HasSuffix(host, "."+domain) || !strings.Contains(domain, ".")) {
+		return nil, fmt.Errorf("invalid passkey domain %q, want %s or a domain that it's in", domain, host)
+	}
 	timeout := webauthn.TimeoutConfig{Enforce: true, Timeout: ceremonyLifetime, TimeoutUVD: ceremonyLifetime}
 	return webauthn.New(&webauthn.Config{
-		RPID:          u.Hostname(),
+		RPID:          domain,
 		RPDisplayName: "planner",
 		RPOrigins:     []string{serverURL},
 		AuthenticatorSelection: protocol.AuthenticatorSelection{

@@ -61,6 +61,7 @@ Environment variables:
 	flags := cmd.Flags()
 	flags.StringVar(&addr, "addr", "localhost:8080", "`address` to listen on")
 	flags.StringVar(&publicURL, "url", "http://localhost:8080", "`address` that users connect to")
+	flags.StringVar(&config.PasskeyDomain, "passkey-domain", "", "`domain` that passkeys belong to, if not the host of --url but one that it's in")
 	flags.IntVar(&config.MaxUsers, "max-users", 100, "`number` of accounts that can be created")
 	flags.StringVar(&config.ClientIPHeader, "client-ip-header", "", "`header` that your proxy sets to the client's IP address, for rate limits")
 	cmd.AddCommand(&cobra.Command{

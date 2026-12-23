@@ -484,3 +484,33 @@ func TestRequestLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestPasskeyDomain(t *testing.T) {
+	_, url := start(t, Config{PasskeyDomain: "Example.com"})
+	b := signedUp(t, url)
+	if err := b.Use(t.Context(), "/login", b.Passkeys[0]); err != nil {
+		t.Error(err)
+	}
+
+	for _, tt := range []struct {
+		domain, want string
+	}{
+		{"", "planner.example.com"},
+		{"planner.example.com", "planner.example.com"},
+		{"example.com", "example.com"},
+		{"com", ""},
+		{"ample.com", ""},
+		{"other.com", ""},
+		{"www.planner.example.com", ""},
+		{".example.com", ""},
+	} {
+		w, err := newWebAuthn(serverURL, tt.domain)
+		if tt.want == "" {
+			if err == nil {
+				t.Errorf("%q: got no error", tt.domain)
+			}
+		} else if err != nil || w.Config.RPID != tt.want {
+			t.Errorf("%q: got %v, %v, want %s", tt.domain, w, err, tt.want)
+		}
+	}
+}

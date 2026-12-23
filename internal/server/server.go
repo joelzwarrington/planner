@@ -40,9 +40,12 @@ const (
 // Config is how to run a [Server].
 type Config struct {
 	Database string // file name
-	// URL is the address that users connect to, from [api.ParseURL]. Passkeys only
-	// work with its host.
-	URL            string
+	// URL is the address that users connect to, from [api.ParseURL].
+	URL string
+	// PasskeyDomain is what passkeys belong to, either the host of the URL or a
+	// domain that it's in. It's the host if empty. Existing passkeys stop working if
+	// it changes.
+	PasskeyDomain  string
 	SignupCode     string // needed to create an account, if not empty
 	MaxUsers       int
 	ClientIPHeader string // set by a proxy in front of the server, if any
@@ -98,7 +101,7 @@ func New(ctx context.Context, config Config) (*Server, error) {
 		}
 	}
 	var err error
-	if s.webauthn, err = newWebAuthn(config.URL); err != nil {
+	if s.webauthn, err = newWebAuthn(config.URL, config.PasskeyDomain); err != nil {
 		return nil, err
 	}
 	if s.store, err = openStore(ctx, config.Database); err != nil {
