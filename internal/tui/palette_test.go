@@ -46,14 +46,14 @@ func TestPaletteCommands(t *testing.T) {
 	if got := update(t, m, enter); got.palette != nil || got.form == nil || got.form.item.title() != "New task" {
 		t.Errorf("got form %+v", got.form)
 	}
-	if got := update(t, typeText(t, m, " nevent"), enter); got.form == nil || got.form.item.title() != "New event" || got.form.pane != paneEvents {
+	if got := update(t, typeText(t, m, " nevent"), enter); got.form == nil || got.form.item.title() != "New event" || got.focus != paneEvents {
 		t.Errorf("got form %+v", got.form)
 	}
 
 	// From the calendar, the event is on the selected day.
 	m = update(t, idle(t), press("tab"), press("tab"), press("l"), press(">"))
 	m = update(t, typeText(t, m, "event"), enter)
-	if m.form == nil || m.form.pane != paneCalendar || m.form.item.(*eventForm).input.Start != "2026-12-22" {
+	if m.form == nil || m.focus != paneCalendar || m.form.item.(*eventForm).input.Start != "2026-12-22" {
 		t.Errorf("got form %+v", m.form)
 	}
 }

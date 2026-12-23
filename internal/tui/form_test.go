@@ -22,6 +22,7 @@ var (
 	esc   = tea.KeyPressMsg{Code: tea.KeyEscape}
 	down  = tea.KeyPressMsg{Code: tea.KeyDown}
 	ctrlS = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
+	ctrlR = tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
 )
 
 // run sends messages to m, along with those that the commands it returns result
@@ -400,7 +401,8 @@ func TestFormAndCreateFit(t *testing.T) {
 		t.Fatalf("got:\n%s", screen(repeat))
 	}
 	event = run(t, update(t, idle(t), press("tab")), press("n"), failed)
-	for name, m := range map[string]model{"task": task, "event": event, "repeat": repeat, "create": update(t, idle(t), missing)} {
+	raw := run(t, update(t, idle(t), loaded(strings.Repeat("task ", 50))), press("e"), ctrlR, failed)
+	for name, m := range map[string]model{"task": task, "raw": raw, "event": event, "repeat": repeat, "create": update(t, idle(t), missing)} {
 		for _, size := range []tea.WindowSizeMsg{{Width: 200, Height: 50}, {Width: 81, Height: 24}, {Width: 40, Height: 12}, {Width: 1, Height: 1}} {
 			m = update(t, m, size)
 			w, h := lipgloss.Size(m.View().Content)
@@ -500,5 +502,132 @@ func TestCompletedTasks(t *testing.T) {
 	m = update(t, run(t, update(t, m, load()), press("x")), load())
 	if s := screen(m); m.openTasks() != 0 || !strings.Contains(s, "› ☑  Only") {
 		t.Errorf("got:\n%s", s)
+	}
+}
+
+// setRaw replaces the text in a form that shows it.
+func setRaw(t *testing.T, m model, text string) model {
+	t.Helper()
+	if m.form == nil || !m.form.raw {
+		t.Fatalf("doesn't ask for the text:\n%s", screen(m))
+	}
+	for range len(m.form.text) {
+		m = update(t, m, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+	return update(t, m, tea.PasteMsg{Content: text})
+}
+
+func TestRawTask(t *testing.T) {
+	const before = "(C) 2026-12-01 Second due:2026-12-24 +Home id:2\n"
+	inDir(t, before, "")
+	m := run(t, update(t, idle(t), load()), press("e"), ctrlR)
+	if s := screen(m); !strings.Contains(s, "Line in todo.txt") || !strings.Contains(s, "ctrl+r fields") {
+		t.Fatalf("got:\n%s", s)
+	}
+	if got, want := m.form.text, "(C) 2026-12-01 Second due:2026-12-24 +Home"; got != want {
+		t.Errorf("got text %q, want %q", got, want)
+	}
+
+	// Changes are kept when switching either way.
+	m = run(t, setRaw(t, m, "(B) 2026-12-02 Third\none due:2026-12-25 effort:low"), ctrlR)
+	if f := m.form.item.(*taskForm); m.form.raw || f.words != "Third one effort:low" || f.priority != "B" || f.due != "2026-12-25" {
+		t.Errorf("got fields %+v", f)
+	}
+	m = run(t, m, press("!"), ctrlR)
+	if got, want := m.form.text, "(B) 2026-12-02 Third one effort:low! due:2026-12-25"; got != want {
+		t.Errorf("got text %q, want %q", got, want)
+	}
+
+	if m = run(t, setRaw(t, m, " "), enter); m.form == nil || !strings.Contains(screen(m), "can't be empty") {
+		t.Errorf("saved an empty line:\n%s", screen(m))
+	}
+	m = run(t, setRaw(t, m, "x 2026-12-03 2026-12-02 due:2026-12-25 Third id:9"), enter)
+	if got, want := readTasks(t), "x 2026-12-03 2026-12-02 due:2026-12-25 Third id:2\n"; m.form != nil || got != want {
+		t.Errorf("got %q, want %q\n%s", got, want, screen(m))
+	}
+}
+
+func TestFormHelp(t *testing.T) {
+	m := run(t, idle(t), press("n"))
+	keys := "enter next • ctrl+s save • ctrl+r raw • esc cancel • shift+tab back"
+	if s := screen(m); !strings.Contains(s, "│ "+keys) || strings.Count(s, "ctrl+s") != 1 {
+		t.Errorf("the keys aren't only in the form:\n%s", s)
+	}
+	if s := screen(update(t, m, tea.WindowSizeMsg{Width: 40, Height: 14})); !strings.Contains(s, "enter next • ctrl+s save") {
+		t.Errorf("small: got:\n%s", s)
+	}
+	if s := screen(run(t, m, ctrlR)); !strings.Contains(s, "│ ctrl+s save • ctrl+r fields • esc cancel ") {
+		t.Errorf("raw: got:\n%s", s)
+	}
+}
+
+func TestRawTaskChangedElsewhere(t *testing.T) {
+	inDir(t, "One id:1\n", "")
+	m := setRaw(t, run(t, update(t, idle(t), load()), press("e"), ctrlR), "Mine")
+	if err := os.WriteFile(planner.TasksFile, []byte("Theirs id:1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m = run(t, m, ctrlS)
+	if s := screen(m); !strings.Contains(s, "Theirs") || !strings.Contains(s, "Mine") || readTasks(t) != "Theirs id:1\n" {
+		t.Fatalf("doesn't show both versions:\n%s", s)
+	}
+	run(t, m, ctrlS)
+	if got := readTasks(t); got != "Mine id:1\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRawNewTask(t *testing.T) {
+	inDir(t, "", "")
+	m := run(t, update(t, idle(t), load()), press("n"), ctrlR)
+	if m.form.text != "" {
+		t.Errorf("got text %q", m.form.text)
+	}
+	m = run(t, setRaw(t, m, "(A) Call +Home"), ctrlR, press("!"), ctrlS)
+	if got, want := readTasks(t), "(A) "+planner.FormatDate(planner.Today())+" Call +Home!\n"; m.form != nil || got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestRawEvent(t *testing.T) {
+	date := planner.FormatDate(planner.Today().AddDate(0, 0, 1))
+	inDir(t, "", date+" 09:00-10:00 Gym url:https://example.com every:month on:-1fri id:1\n")
+	m := run(t, update(t, idle(t), load()), press("tab"), press("e"), ctrlR)
+	if got, want := m.form.text, date+" 09:00-10:00 Gym url:https://example.com every:month on:-1fri"; got != want {
+		t.Fatalf("got text %q, want %q", got, want)
+	}
+
+	// Invalid text isn't lost.
+	m = run(t, setRaw(t, m, date+" 9am Gym every:sometimes"), ctrlR)
+	if !m.form.raw || m.form.err == nil || !strings.Contains(m.form.text, "sometimes") {
+		t.Errorf("switched with invalid text:\n%s", screen(m))
+	}
+	m = run(t, setRaw(t, m, date+" 11:00-12:00 Swim url:https://example.org every:week loc:Pool"), ctrlR)
+	if f := m.form.item.(*eventForm); f.input.Text != "Swim" || f.input.Location != "Pool" || f.repeat != "week" || !strings.HasSuffix(f.input.Start, "11:00") {
+		t.Errorf("got fields %+v", f.input)
+	}
+	m = run(t, m, press("!"), ctrlS)
+	if got, want := read(t, planner.EventsFile), date+" 11:00-12:00 Swim! loc:Pool url:https://example.org every:week id:1\n"; m.form != nil || got != want {
+		t.Errorf("got %q, want %q\n%s", got, want, screen(m))
+	}
+}
+
+func TestRawNewEvent(t *testing.T) {
+	inDir(t, "", "")
+	m := run(t, update(t, idle(t), load()), press("tab"), press("tab"), press("n"), ctrlR)
+	date := planner.FormatDate(planner.Today())
+	if m.form.text != date+" " {
+		t.Errorf("got text %q", m.form.text)
+	}
+	// Switching back without a change is always possible.
+	if m = run(t, m, ctrlR); m.form.raw {
+		t.Errorf("didn't switch back:\n%s", screen(m))
+	}
+	m = run(t, m, ctrlR)
+	if m = run(t, update(t, m, tea.PasteMsg{Content: "Party remind:1h"}), enter); m.form != nil {
+		t.Fatalf("didn't save:\n%s", screen(m))
+	}
+	if got, want := read(t, planner.EventsFile), date+" Party remind:1h\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

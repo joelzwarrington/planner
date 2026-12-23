@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -17,15 +18,29 @@ import (
 	"joelw.dev/planner/todotxt"
 )
 
-// form asks for the fields of an item, in place of the pane that it's in.
+const (
+	formWidth = 72 // at most, including the border, which fits all of the help
+	// formHelpHeight is of the keys at the bottom and the empty line above them.
+	formHelpHeight = 2
+	// rawHeight is how many lines there are for the text and its title.
+	rawHeight = 6
+	// minFormWidth is what huh needs. If there is less, the form is cut off.
+	minFormWidth = 10
+)
+
+// form asks for the fields of an item, or for its text in the file, over the panes.
 type form struct {
 	item   formItem
-	pane   pane
 	huh    *huh.Form
 	saving bool
-	err    error // from saving
+	err    error // from saving or switching
 
-	width, height int
+	raw  bool   // whether it asks for the text
+	text string // which the user edits
+	// shown is the text that the fields already have.
+	shown string
+
+	width, height int // of the content between the title and help
 	styles        styles
 }
 
@@ -36,6 +51,12 @@ type formItem interface {
 	savedText() string
 	// groups returns fields with the current values. Each group is shown on its own.
 	groups() []*huh.Group
+	// file is the name of the file that it's in.
+	file() string
+	// text returns the line for the file with the current values, without its ID.
+	text() (string, error)
+	// setText replaces the current values with those of a line.
+	setText(line string) error
 	// moved is called after the user may have moved to the field with the given key.
 	moved(field string)
 	// save returns a command that saves the current values, and results in a
@@ -54,14 +75,22 @@ type savedMsg struct {
 	err   error
 }
 
-// start shows the first group of fields.
+// start shows the first group of fields, or the text.
 func (f *form) start() tea.Cmd {
 	keys := huh.NewDefaultKeyMap()
 	keys.Quit.SetEnabled(false) // these are up to handleFormKey
 	keys.Select.Filter.SetEnabled(false)
 	keys.Input.Next.SetKeys("enter", "tab", "down")
 	keys.Input.Prev.SetKeys("shift+tab", "up")
-	f.huh = huh.NewForm(f.item.groups()...).
+	keys.Text.NewLine.SetKeys() // it's a single line, even if it's wrapped
+	keys.Text.Editor.SetEnabled(false)
+	groups := []*huh.Group{huh.NewGroup(
+		huh.NewText().Title("Line in " + f.item.file()).ExternalEditor(false).Value(&f.text),
+	)}
+	if !f.raw {
+		groups = f.item.groups()
+	}
+	f.huh = huh.NewForm(groups...).
 		WithKeyMap(keys).
 		WithShowHelp(false).
 		WithShowErrors(false). // view does, as huh doesn't make room for them
@@ -71,8 +100,11 @@ func (f *form) start() tea.Cmd {
 	return cmd
 }
 
+// resize fits the form in a terminal with the given size.
 func (f *form) resize(width, height int, styles styles) {
-	f.width, f.height, f.styles = width, height, styles
+	f.styles = styles
+	f.width = min(width, formWidth) - styles.focusedPane.GetHorizontalFrameSize()
+	f.height = height - styles.focusedPane.GetVerticalFrameSize() - 1 - formHelpHeight
 	if f.huh != nil {
 		f.fit()
 	}
@@ -84,12 +116,12 @@ func (f *form) fit() {
 	if text := f.viewError(); text != "" {
 		height -= lipgloss.Height(text) + 1
 	}
+	if f.raw {
+		height = min(height, rawHeight)
+	}
 	f.huh.WithWidth(max(minFormWidth, f.width)).WithHeight(max(1, height))
 	f.huh.Update(nil) // it only draws when updated
 }
-
-// minFormWidth is what huh needs. If there is less, the form is cut off.
-const minFormWidth = 10
 
 func (f *form) update(msg tea.Msg) tea.Cmd {
 	var focus tea.Cmd
@@ -101,18 +133,70 @@ func (f *form) update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	_, cmd := f.huh.Update(msg)
-	f.item.moved(f.huh.GetFocusedField().GetKey())
+	if !f.raw {
+		f.item.moved(f.huh.GetFocusedField().GetKey())
+	}
 	f.fit()
 	return tea.Batch(focus, cmd)
 }
 
 func (f *form) save() tea.Cmd {
-	f.saving, f.err = true, nil
-	f.item.moved("")
+	f.err = nil
+	if f.raw {
+		if err := f.item.setText(f.text); err != nil {
+			return f.fail(err)
+		}
+		f.shown = f.text
+	} else {
+		f.item.moved("")
+	}
+	f.saving = true
 	return f.item.save()
 }
 
-func (f *form) view() string {
+// switchRaw switches between the fields and the text, keeping the changes. It
+// doesn't if they're invalid, as the other couldn't show them.
+func (f *form) switchRaw() tea.Cmd {
+	f.err = nil
+	if f.raw {
+		if f.text != f.shown {
+			if err := f.item.setText(f.text); err != nil {
+				return f.fail(err)
+			}
+		}
+		f.raw = false
+		return f.start()
+	}
+	f.item.moved("")
+	text, err := f.item.text()
+	if err != nil {
+		return f.fail(err)
+	}
+	f.raw, f.text, f.shown = true, text, text
+	return f.start()
+}
+
+// fail shows an error, leaving the cursor where it is if possible.
+func (f *form) fail(err error) tea.Cmd {
+	f.err = err
+	if f.huh.State == huh.StateCompleted {
+		return f.start()
+	}
+	f.fit()
+	return nil
+}
+
+// view returns the form with the keys that work in it.
+func (f *form) view(keys help.KeyMap) string {
+	h := help.New()
+	h.Styles = f.styles.help
+	h.SetWidth(max(1, f.width))
+	title := f.styles.title.Render(ansi.Truncate(f.item.title(), max(0, f.width), "…"))
+	return f.styles.focusedPane.Width(max(1, f.width) + f.styles.focusedPane.GetHorizontalFrameSize()).
+		Render(title + "\n" + f.viewContent() + "\n\n" + h.View(keys))
+}
+
+func (f *form) viewContent() string {
 	if f.saving {
 		return f.styles.muted.Render("Saving…")
 	}
@@ -137,9 +221,9 @@ func (f *form) viewError() string {
 	return f.styles.alert.Width(max(1, f.width)).Render(clean(strings.ReplaceAll(err.Error(), "calendartxt: ", "")))
 }
 
-// openForm shows a form for an item.
+// openForm shows a form for an item, over the pane that it's in.
 func (m *model) openForm(p pane, item formItem) tea.Cmd {
-	m.form = &form{item: item, pane: p}
+	m.form = &form{item: item}
 	m.focus = p
 	m.layout()
 	return m.form.start()
@@ -153,6 +237,10 @@ func (m model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.formKeys.Save):
 		return m, m.form.save()
+	case key.Matches(msg, m.formKeys.Raw):
+		cmd := m.form.switchRaw()
+		m.layout() // as the keys depend on it
+		return m, cmd
 	case key.Matches(msg, m.formKeys.Cancel):
 		m.form = nil
 		m.layout()
@@ -220,23 +308,31 @@ func optional(check func(string) error) func(string) error {
 
 // taskForm is for adding a task, or for editing one.
 type taskForm struct {
-	editing             *todotxt.Task // as the user saw it, or nil to add one
-	text, priority, due string
+	editing              *todotxt.Task // as the user saw it, or nil to add one
+	draft                string        // the text that the fields change, if it was edited
+	words, priority, due string
 }
 
 func newTaskForm(editing *todotxt.Task) *taskForm {
 	f := &taskForm{editing: editing}
 	if editing != nil {
-		f.text = planner.TaskWords(*editing)
-		if editing.Priority != todotxt.NoPriority {
-			f.priority = string(rune(editing.Priority))
-		}
-		if due, ok := planner.Due(*editing); ok {
-			f.due = planner.FormatDate(due)
-		}
+		f.fill(*editing)
 	}
 	return f
 }
+
+// fill sets the fields to those of a task.
+func (f *taskForm) fill(t todotxt.Task) {
+	f.words, f.priority, f.due = planner.TaskWords(t), "", ""
+	if t.Priority != todotxt.NoPriority {
+		f.priority = string(rune(t.Priority))
+	}
+	if due, ok := planner.Due(t); ok {
+		f.due = planner.FormatDate(due)
+	}
+}
+
+func (f *taskForm) file() string { return planner.TasksFile }
 
 func (f *taskForm) title() string {
 	if f.editing != nil {
@@ -254,7 +350,7 @@ func (f *taskForm) savedText() string {
 
 func (f *taskForm) groups() []*huh.Group {
 	return []*huh.Group{huh.NewGroup(
-		huh.NewInput().Title("Task").Placeholder("Call Mom +Family @phone").Value(&f.text).Validate(required),
+		huh.NewInput().Title("Task").Placeholder("Call Mom +Family @phone").Value(&f.words).Validate(required),
 		huh.NewInput().Title("Priority").Placeholder("A–Z").Value(&f.priority).
 			Validate(optional(func(s string) error { _, err := planner.ParsePriority(s); return err })),
 		huh.NewInput().Title("Due").Placeholder("YYYY-MM-DD, today or tomorrow").Value(&f.due).
@@ -264,29 +360,71 @@ func (f *taskForm) groups() []*huh.Group {
 
 func (f *taskForm) moved(string) {}
 
-func (f *taskForm) save() tea.Cmd {
-	text, priority, due := strings.TrimSpace(f.text), strings.TrimSpace(f.priority), strings.TrimSpace(f.due)
+func (f *taskForm) text() (string, error) {
+	if f.editing == nil && f.draft == "" && strings.TrimSpace(f.words+f.priority+f.due) == "" {
+		return "", nil // nothing is written yet
+	}
+	t, err := f.task()
+	return planner.TaskText(t), err
+}
+
+func (f *taskForm) setText(line string) error {
+	var t todotxt.Task
+	if err := planner.SetTaskText(&t, line); err != nil {
+		return err
+	}
+	f.draft = planner.TaskText(t)
+	f.fill(t)
+	return nil
+}
+
+// task returns the task with the current values.
+func (f *taskForm) task() (todotxt.Task, error) {
 	if f.editing != nil {
-		seen := *f.editing
-		return func() tea.Msg {
-			t, err := planner.UpdateTask(seen, func(t *todotxt.Task) error {
-				return planner.RewriteTask(t, text, priority, due)
-			})
-			return savedMsg{task: &t, err: err}
+		t := *f.editing
+		err := f.apply(&t)
+		return t, err
+	}
+	if f.draft != "" {
+		var t todotxt.Task
+		err := f.apply(&t)
+		if t.CreatedOn.IsZero() {
+			t.CreatedOn = planner.Today()
+		}
+		return t, err
+	}
+	words, priority, due := strings.TrimSpace(f.words), strings.TrimSpace(f.priority), strings.TrimSpace(f.due)
+	if err := required(words); err != nil {
+		return todotxt.Task{}, &planner.FieldError{Field: "task", Err: err}
+	}
+	var fields planner.TaskFields
+	if priority != "" { // otherwise the text may have one
+		fields.Priority = &priority
+	}
+	if due != "" {
+		fields.Due = &due
+	}
+	return planner.NewTask(words, fields, planner.Today())
+}
+
+// apply changes a task to the current values.
+func (f *taskForm) apply(t *todotxt.Task) error {
+	if f.draft != "" {
+		if err := planner.SetTaskText(t, f.draft); err != nil {
+			return err
 		}
 	}
+	return planner.RewriteTask(t, f.words, strings.TrimSpace(f.priority), strings.TrimSpace(f.due))
+}
+
+func (f *taskForm) save() tea.Cmd {
+	current := *f // as f can change while it's being saved
 	return func() tea.Msg {
-		if err := required(text); err != nil {
-			return savedMsg{err: &planner.FieldError{Field: "task", Err: err}}
+		if current.editing != nil {
+			t, err := planner.UpdateTask(*current.editing, current.apply)
+			return savedMsg{task: &t, err: err}
 		}
-		fields := planner.TaskFields{Priority: &priority}
-		if priority == "" {
-			fields.Priority = nil // the text may have one
-		}
-		if due != "" {
-			fields.Due = &due
-		}
-		t, err := planner.NewTask(text, fields, planner.Today())
+		t, err := current.task()
 		if err == nil {
 			err = planner.AddTask(t)
 		}
@@ -302,6 +440,7 @@ func (f *taskForm) replace(current savedMsg) string {
 // eventForm is for adding an event, or for editing one along with its repeats.
 type eventForm struct {
 	editing *calendartxt.Event // as the user saw it, or nil to add one
+	draft   string             // the text that the fields change, if it was edited
 	input   planner.EventInput
 	repeat  string // an option, whose value is for input.Every unless it's customRule
 	custom  string
@@ -317,11 +456,18 @@ const customRule = "custom"
 func newEventForm(editing *calendartxt.Event) *eventForm {
 	f := &eventForm{editing: editing}
 	if editing != nil {
-		f.input = planner.InputOf(*editing)
-		f.repeat, f.start = f.input.Every, f.input.Start
+		f.fill(*editing)
 	}
 	return f
 }
+
+// fill sets the fields to those of an event.
+func (f *eventForm) fill(e calendartxt.Event) {
+	f.input = planner.InputOf(e)
+	f.repeat, f.custom, f.start = f.input.Every, "", f.input.Start
+}
+
+func (f *eventForm) file() string { return planner.EventsFile }
 
 // on starts a new event on a date, as an all-day event until the user adds a time.
 func (f *eventForm) on(date time.Time) *eventForm {
@@ -352,9 +498,10 @@ func (f *eventForm) groups() []*huh.Group {
 	for _, c := range planner.RepeatChoices {
 		repeats = append(repeats, huh.NewOption(c.Name, c.Every))
 	}
-	if f.editing != nil {
+	base := f.base()
+	if base != nil {
 		// The second is different if the event was changed elsewhere.
-		for _, rule := range []string{planner.InputOf(*f.editing).Every, f.repeat} {
+		for _, rule := range []string{planner.InputOf(*base).Every, f.repeat} {
 			known := rule == customRule || slices.ContainsFunc(repeats, func(o huh.Option[string]) bool { return o.Value == rule })
 			if !known {
 				repeats = append(repeats, huh.NewOption("Every "+clean(rule), rule))
@@ -375,10 +522,10 @@ func (f *eventForm) groups() []*huh.Group {
 		}),
 		f.end,
 	)
-	if f.editing != nil && f.editing.TimeZone != "" {
-		zone := "Times are in " + f.editing.TimeZone
-		if end := f.editing.EndTimeZone; end != "" {
-			zone = "Starts in " + f.editing.TimeZone + " time, ends in " + end + " time"
+	if base != nil && base.TimeZone != "" {
+		zone := "Times are in " + base.TimeZone
+		if end := base.EndTimeZone; end != "" {
+			zone = "Starts in " + base.TimeZone + " time, ends in " + end + " time"
 		}
 		when.Description(clean(zone) + "\n")
 	}
@@ -389,7 +536,7 @@ func (f *eventForm) groups() []*huh.Group {
 		),
 		when,
 	}
-	if f.editing != nil && !f.editing.Replaces.IsZero() {
+	if base != nil && !base.Replaces.IsZero() {
 		return groups // it's a single occurrence of another event
 	}
 	return append(groups,
@@ -434,34 +581,98 @@ func (f *eventForm) moved(field string) {
 	}
 }
 
-func (f *eventForm) save() tea.Cmd {
+func (f *eventForm) text() (string, error) {
+	in, err := f.values()
+	if err != nil {
+		return "", err
+	}
+	if f.editing == nil && f.draft == "" && in == (planner.EventInput{Start: in.Start}) {
+		if in.Start != "" {
+			in.Start += " " // the rest is yet to be written
+		}
+		return in.Start, nil
+	}
+	e, err := f.event(in)
+	return planner.EventText(e), err
+}
+
+func (f *eventForm) setText(line string) error {
+	var e calendartxt.Event
+	if f.editing != nil {
+		e = *f.editing
+	}
+	if err := planner.SetEventText(&e, line); err != nil {
+		return err
+	}
+	f.draft = planner.EventText(e)
+	f.fill(e)
+	return nil
+}
+
+// base returns the event that the fields change, or nil if it's a new one.
+func (f *eventForm) base() *calendartxt.Event {
+	if f.draft == "" {
+		return f.editing
+	}
+	var e calendartxt.Event
+	if f.editing != nil {
+		e = *f.editing
+	}
+	if err := planner.SetEventText(&e, f.draft); err != nil {
+		return f.editing
+	}
+	return &e
+}
+
+// values returns the fields as they're saved.
+func (f *eventForm) values() (planner.EventInput, error) {
 	in := f.input
 	for _, value := range []*string{&in.Text, &in.Start, &in.End, &in.Location, &in.Until} {
 		*value = strings.TrimSpace(*value)
 	}
 	if in.Every = f.repeat; f.repeat == customRule {
-		in.Every = strings.TrimSpace(f.custom)
+		if in.Every = strings.TrimSpace(f.custom); in.Every == "" {
+			return in, errors.New("say how often it repeats")
+		}
 	}
 	if in.Every == "" {
 		in.Until = "" // it isn't shown
 	}
-	missingRule := in.Every == "" && f.repeat == customRule
-	var seen *calendartxt.Event
-	if f.editing != nil {
-		seen = new(*f.editing)
+	return in, nil
+}
+
+// event returns the event with the given values.
+func (f *eventForm) event(in planner.EventInput) (calendartxt.Event, error) {
+	if base := f.base(); base != nil {
+		e := *base
+		err := planner.RewriteEvent(&e, in)
+		return e, err
 	}
+	if err := required(in.Start); err != nil {
+		return calendartxt.Event{}, &planner.FieldError{Field: "start", Err: err}
+	}
+	return in.New()
+}
+
+func (f *eventForm) save() tea.Cmd {
+	in, err := f.values()
+	current := *f // as f can change while it's being saved
 	return func() tea.Msg {
-		if missingRule {
-			return savedMsg{err: errors.New("say how often it repeats")}
+		if err != nil {
+			return savedMsg{err: err}
 		}
-		if seen != nil {
-			e, err := planner.UpdateEvent(*seen, func(e *calendartxt.Event) error { return planner.RewriteEvent(e, in) })
+		if current.editing != nil {
+			e, err := planner.UpdateEvent(*current.editing, func(e *calendartxt.Event) error {
+				if current.draft != "" {
+					if err := planner.SetEventText(e, current.draft); err != nil {
+						return err
+					}
+				}
+				return planner.RewriteEvent(e, in)
+			})
 			return savedMsg{event: &e, err: err}
 		}
-		if err := required(in.Start); err != nil {
-			return savedMsg{err: &planner.FieldError{Field: "start", Err: err}}
-		}
-		e, err := in.New()
+		e, err := current.event(in)
 		if err == nil {
 			err = planner.AddEvent(e)
 		}

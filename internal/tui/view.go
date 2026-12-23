@@ -120,7 +120,10 @@ func (m model) View() tea.View {
 		layers = append(layers, lipgloss.NewLayer(m.viewSidePane(m.renderDetails(right-frame), right, height)).X(m.width-right))
 	}
 	if m.palette != nil {
-		layers = append(layers, m.paletteLayer(height))
+		layers = append(layers, m.modalLayer(m.palette.View(), height))
+	}
+	if m.form != nil {
+		layers = append(layers, m.modalLayer(m.form.view(m.formKeys), height))
 	}
 	// The canvas cuts off what doesn't fit in the terminal.
 	v.SetContent(lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(layers...)).Render())
@@ -145,11 +148,7 @@ func (m model) viewHelp() string {
 func (m model) viewPane(p pane) string {
 	body := m.panes[p]
 	var title string
-	if m.form != nil && p == m.form.pane {
-		title = m.styles.title.Render(ansi.Truncate(m.form.item.title(), body.Width(), "…"))
-		body.SetContent(m.form.view())
-		body.SetYOffset(0)
-	} else if m.connection != nil {
+	if m.connection != nil {
 		body.SetContent(m.connection.view(body.Width(), body.Height(), m.styles))
 		body.SetYOffset(0)
 	} else {
@@ -245,10 +244,9 @@ func (m model) viewStatus() string {
 	room := m.width - lipgloss.Width(brand)
 	var status, keys, end string
 	switch {
-	case m.form != nil: // the keys matter more, as they aren't anywhere else
-		keys = renderKeys(m.formKeys.ShortHelp(), room)
-		status = renderText(room - lipgloss.Width(keys))
-	case m.asksToCreate():
+	case m.form != nil: // which has its own keys
+		status = renderText(room)
+	case m.asksToCreate(): // the keys matter more, as they aren't anywhere else
 		keys = renderKeys(m.createKeys.ShortHelp(), room)
 		status = renderText(room - lipgloss.Width(keys))
 	case m.connection != nil:
@@ -375,8 +373,13 @@ func (m *model) layout() {
 		m.panes[i].SetHeight(max(0, height))
 	}
 	if m.form != nil {
-		body := m.panes[m.form.pane]
-		m.form.resize(body.Width(), body.Height(), m.styles)
+		m.formKeys.Raw.SetHelp("ctrl+r", "raw")
+		if m.form.raw {
+			m.formKeys.Raw.SetHelp("ctrl+r", "fields")
+		}
+		m.formKeys.Next.SetEnabled(!m.form.raw)
+		m.formKeys.Previous.SetEnabled(!m.form.raw)
+		m.form.resize(m.width, m.height-statusHeight, m.styles)
 	}
 	if m.palette != nil {
 		m.fitPalette()

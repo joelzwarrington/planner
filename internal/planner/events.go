@@ -202,6 +202,25 @@ func RewriteEvent(e *calendartxt.Event, in EventInput) error {
 	return nil
 }
 
+// SetEventText replaces all of an event with text like that of [EventText], except
+// for its ID. Which occurrence it replaces can't change, as that belongs to another
+// event. The event is unchanged if there is an error.
+func SetEventText(e *calendartxt.Event, text string) error {
+	if text = oneLine(text); text == "" {
+		return errEmpty
+	}
+	parsed, err := calendartxt.ParseEvent(text, time.Local)
+	if err != nil {
+		return err
+	}
+	if !parsed.Replaces.Equal(e.Replaces) {
+		return errors.New("can't change replaces:")
+	}
+	parsed.ID = e.ID
+	*e = parsed
+	return nil
+}
+
 // rewriteText replaces the description, projects, contexts and tags of an event.
 func rewriteText(e *calendartxt.Event, text string) error {
 	if text == "" {

@@ -89,9 +89,20 @@ func TaskWords(t todotxt.Task) string {
 
 // RewriteTask replaces the text of a task, along with its priority and due date,
 // which are removed if they're empty. A due date in the text is only used if due
-// is empty. The task is unchanged if there is an error.
+// is empty. The task is unchanged if there is an error, or if they're all the same
+// as before.
 func RewriteTask(t *todotxt.Task, text, priority, due string) error {
 	text = strings.Join(strings.Fields(text), " ")
+	oldPriority, oldDue := "", ""
+	if t.Priority != todotxt.NoPriority {
+		oldPriority = string(rune(t.Priority))
+	}
+	if date, ok := Due(*t); ok {
+		oldDue = FormatDate(date)
+	}
+	if text != "" && text == TaskWords(*t) && priority == oldPriority && due == oldDue {
+		return nil // it keeps its wording
+	}
 	if text == "" {
 		return &FieldError{"text", errEmpty}
 	}
@@ -113,6 +124,26 @@ func RewriteTask(t *todotxt.Task, text, priority, due string) error {
 	words.Done, words.CompletedOn, words.CreatedOn = t.Done, t.CompletedOn, t.CreatedOn
 	*t = words
 	return nil
+}
+
+// SetTaskText replaces all of a task with text like that of [TaskText], except for
+// its ID. The task is unchanged if there is an error.
+func SetTaskText(t *todotxt.Task, text string) error {
+	if text = oneLine(text); text == "" {
+		return errEmpty
+	}
+	parsed := todotxt.ParseTask(text)
+	delete(parsed.Tags, "id")
+	if id, exists := t.Tags["id"]; exists {
+		parsed.Tags["id"] = id
+	}
+	*t = parsed
+	return nil
+}
+
+// oneLine replaces the line breaks in text, such as those of pasted text.
+func oneLine(text string) string {
+	return strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(text))
 }
 
 // SetDone marks a task as done today, or as not done. It reports whether that

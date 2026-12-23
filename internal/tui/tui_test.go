@@ -271,7 +271,7 @@ func TestCalendarKeys(t *testing.T) {
 
 	// New events start on the selected day.
 	m = update(t, m, press("n"))
-	if m.form == nil || m.form.pane != paneCalendar || m.form.item.(*eventForm).input.Start != "2027-02-21" {
+	if m.form == nil || m.focus != paneCalendar || m.form.item.(*eventForm).input.Start != "2027-02-21" {
 		t.Errorf("got form %+v", m.form)
 	}
 }

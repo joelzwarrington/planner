@@ -64,6 +64,7 @@ type formKeyMap struct {
 	Next     key.Binding // huh handles this and Previous
 	Previous key.Binding
 	Save     key.Binding
+	Raw      key.Binding // switches between the fields and the text in the file
 	Cancel   key.Binding
 	Quit     key.Binding
 }
@@ -73,13 +74,16 @@ func newFormKeyMap() formKeyMap {
 		Next:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "next")),
 		Previous: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "back")),
 		Save:     key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save")),
+		Raw:      key.NewBinding(key.WithKeys("ctrl+r"), key.WithHelp("ctrl+r", "raw")),
 		Cancel:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		Quit:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
 	}
 }
 
+// ShortHelp leaves out Quit, for which there's no room. The last ones are cut off
+// in a narrow terminal.
 func (k formKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Next, k.Previous, k.Save, k.Cancel, k.Quit}
+	return []key.Binding{k.Next, k.Save, k.Raw, k.Cancel, k.Previous}
 }
 
 func (k formKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
