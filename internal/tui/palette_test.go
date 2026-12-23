@@ -53,7 +53,7 @@ func TestPaletteCommands(t *testing.T) {
 	// From the calendar, the event is on the selected day.
 	m = update(t, idle(t), press("tab"), press("tab"), press("l"), press(">"))
 	m = update(t, typeText(t, m, "event"), enter)
-	if m.form == nil || m.focus != paneCalendar || m.form.item.(*eventForm).input.Start != "2026-12-22" {
+	if m.form == nil || m.focus != paneCalendar || m.form.input.Value() != "2026-12-22 " {
 		t.Errorf("got form %+v", m.form)
 	}
 }

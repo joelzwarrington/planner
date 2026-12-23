@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -27,10 +25,10 @@ type styles struct {
 	day               lipgloss.Style // above a day's events
 	label             lipgloss.Style // to the left of an item
 	muted             lipgloss.Style
-	alert             lipgloss.Style // for errors and overdue tasks
-	today             lipgloss.Style // the number of today in the calendar
-	selectedDay       lipgloss.Style // the number of the selected day
-	form              *huh.Styles
+	alert             lipgloss.Style                      // for errors and overdue tasks
+	today             lipgloss.Style                      // the number of today in the calendar
+	selectedDay       lipgloss.Style                      // the number of the selected day
+	line              map[planner.LineKind]lipgloss.Style // the parts of an item's line
 
 	// These are of the status bar.
 	bar, successBar, failedBar lipgloss.Style
@@ -62,29 +60,22 @@ func newStyles(isDark bool) styles {
 		alert:       lipgloss.NewStyle().Foreground(alert),
 		today:       lipgloss.NewStyle().Bold(true).Reverse(true),
 		selectedDay: lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent),
-		form:        newFormStyles(accent, border, muted),
-		bar:         bar,
-		successBar:  lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#1B6E3C")),
-		failedBar:   lipgloss.NewStyle().Foreground(onAccent).Background(alert),
-		brand:       lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent).Padding(0, 1),
-		barHelp:     bar.Background(lightDark(lipgloss.Color("#D0D0D0"), lipgloss.Color("#4A4A4A"))).Padding(0, 1),
-		help:        keys,
+		line: map[planner.LineKind]lipgloss.Style{
+			planner.LineDone:      lipgloss.NewStyle().Foreground(muted),
+			planner.LinePriority:  lipgloss.NewStyle().Bold(true).Foreground(lightDark(lipgloss.Color("#8F5200"), lipgloss.Color("#FFB86B"))),
+			planner.LineDate:      lipgloss.NewStyle().Foreground(lightDark(lipgloss.Color("#00618A"), lipgloss.Color("#7CC7FF"))),
+			planner.LineProject:   lipgloss.NewStyle().Foreground(lightDark(lipgloss.Color("#1B6E3C"), lipgloss.Color("#7ED99B"))),
+			planner.LineContext:   lipgloss.NewStyle().Foreground(lightDark(lipgloss.Color("#A0307A"), lipgloss.Color("#FF9BD2"))),
+			planner.LineAttribute: lipgloss.NewStyle().Foreground(accent),
+			planner.LineTag:       lipgloss.NewStyle().Foreground(muted),
+		},
+		bar:        bar,
+		successBar: lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#1B6E3C")),
+		failedBar:  lipgloss.NewStyle().Foreground(onAccent).Background(alert),
+		brand:      lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent).Padding(0, 1),
+		barHelp:    bar.Background(lightDark(lipgloss.Color("#D0D0D0"), lipgloss.Color("#4A4A4A"))).Padding(0, 1),
+		help:       keys,
 	}
-}
-
-func newFormStyles(accent, border, muted color.Color) *huh.Styles {
-	s := huh.ThemeBase(true) // which is the same for a light background
-	for _, f := range []*huh.FieldStyles{&s.Focused, &s.Blurred} {
-		f.Base = f.Base.BorderForeground(border)
-		f.Title = f.Title.Foreground(accent)
-		f.SelectSelector = f.SelectSelector.Foreground(accent).SetString("› ")
-		f.TextInput.Placeholder = f.TextInput.Placeholder.Foreground(muted)
-		f.TextInput.Prompt = f.TextInput.Prompt.Foreground(muted)
-	}
-	s.Focused.Title = s.Focused.Title.Bold(true)
-	s.Focused.SelectedOption = s.Focused.SelectedOption.Bold(true)
-	s.Group.Description = s.Group.Description.Foreground(muted)
-	return s
 }
 
 func (m model) View() tea.View {
@@ -120,10 +111,10 @@ func (m model) View() tea.View {
 		layers = append(layers, lipgloss.NewLayer(m.viewSidePane(m.renderDetails(right-frame), right, height)).X(m.width-right))
 	}
 	if m.palette != nil {
-		layers = append(layers, m.modalLayer(m.palette.View(), height))
+		layers = append(layers, m.modalLayer(m.palette.View(), 0, height))
 	}
 	if m.form != nil {
-		layers = append(layers, m.modalLayer(m.form.view(m.formKeys), height))
+		layers = append(layers, m.modalLayer(m.form.view(m.formKeys, m.help.ShowAll), formHeight, height))
 	}
 	// The canvas cuts off what doesn't fit in the terminal.
 	v.SetContent(lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(layers...)).Render())
@@ -373,12 +364,6 @@ func (m *model) layout() {
 		m.panes[i].SetHeight(max(0, height))
 	}
 	if m.form != nil {
-		m.formKeys.Raw.SetHelp("ctrl+r", "raw")
-		if m.form.raw {
-			m.formKeys.Raw.SetHelp("ctrl+r", "fields")
-		}
-		m.formKeys.Next.SetEnabled(!m.form.raw)
-		m.formKeys.Previous.SetEnabled(!m.form.raw)
 		m.form.resize(m.width, m.height-statusHeight, m.styles)
 	}
 	if m.palette != nil {

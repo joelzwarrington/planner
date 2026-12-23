@@ -303,10 +303,15 @@ func (m *model) fitPalette() {
 }
 
 // modalLayer returns a view to show over everything but the status bar, such as the
-// palette or a form.
-func (m model) modalLayer(view string, height int) *lipgloss.Layer {
+// palette or a form. Its place is based on usualHeight, or on its own height if
+// that's 0.
+func (m model) modalLayer(view string, usualHeight, height int) *lipgloss.Layer {
 	view = lipgloss.NewStyle().MaxHeight(max(1, height)).Render(view)
+	viewHeight := lipgloss.Height(view)
+	if usualHeight == 0 {
+		usualHeight = viewHeight
+	}
 	x := max(0, m.width-lipgloss.Width(view)) / 2
-	y := max(0, height-lipgloss.Height(view)) / 4
+	y := max(0, min((height-usualHeight)/4, height-viewHeight))
 	return lipgloss.NewLayer(view).X(x).Y(y).Z(1)
 }

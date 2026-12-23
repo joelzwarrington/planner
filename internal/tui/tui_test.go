@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"joelw.dev/planner/calendartxt"
+	"joelw.dev/planner/datepicker"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/syncer"
 	"joelw.dev/planner/todotxt"
@@ -28,9 +29,24 @@ var (
 // update sends messages to m. The commands it returns aren't run.
 func update(t *testing.T, m model, msgs ...tea.Msg) model {
 	t.Helper()
+	m = fork(m)
 	for _, msg := range msgs {
 		next, _ := m.Update(msg)
 		m = next.(model)
+	}
+	return m
+}
+
+// fork returns a copy of m with a form of its own, so that a test can go on from the
+// same one in several ways.
+func fork(m model) model {
+	if m.form != nil {
+		f := *m.form
+		if f.picker != nil {
+			p := *f.picker
+			f.picker = &p
+		}
+		m.form = &f
 	}
 	return m
 }
@@ -265,13 +281,13 @@ func TestCalendarKeys(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "February 2027") {
 		t.Errorf("doesn't show the month of the selected day:\n%s", s)
 	}
-	if got := planner.FormatDate(addMonths(time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC), 1)); got != "2027-02-28" {
+	if got := planner.FormatDate(datepicker.AddMonths(time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC), 1)); got != "2027-02-28" {
 		t.Errorf("a month after Jan 31 is %s", got)
 	}
 
 	// New events start on the selected day.
 	m = update(t, m, press("n"))
-	if m.form == nil || m.focus != paneCalendar || m.form.item.(*eventForm).input.Start != "2027-02-21" {
+	if m.form == nil || m.focus != paneCalendar || m.form.input.Value() != "2027-02-21 " {
 		t.Errorf("got form %+v", m.form)
 	}
 }

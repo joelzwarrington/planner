@@ -74,23 +74,6 @@ func TestInputOf(t *testing.T) {
 	}
 }
 
-func TestMoveEnd(t *testing.T) {
-	for _, test := range [][4]string{
-		{"2027-01-05 10:30", "11:00", "2027-01-06 14:00", "14:30"},
-		{"2027-01-05 10:30", "11:00", "2027-01-05 23:45", "00:15"},
-		{"2027-01-05", "2027-01-07", "2027-02-01", "2027-02-03"},
-		{"2027-01-05 10:30", "", "2027-01-06", ""},
-		{"2027-01-05 10:30", "11:00", "2027-01-06", ""},
-	} {
-		if got, ok := MoveEnd(test[0], test[1], test[2]); !ok || got != test[3] {
-			t.Errorf("%v: got %q, %v", test, got, ok)
-		}
-	}
-	if _, ok := MoveEnd("2027-01-05", "", "soon"); ok {
-		t.Error("moved to an invalid start")
-	}
-}
-
 func TestUpdateEvent(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const file = "2027-01-05 A every:tue id:a\n2027-01-13 A id:a replaces:2027-01-12\n2027-01-20 A id:a replaces:2027-01-19\n"

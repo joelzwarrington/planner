@@ -39,7 +39,9 @@ planner events import calendar.ics
 
 Commands log what they did to stderr. Pass `--log-level` with `debug`, `info` (the default), `warn` or `error` to choose how much, such as `--log-level warn` to only see problems.
 
-Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. While adding or editing, press `ctrl+r` to switch between the fields and the raw line in the file. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
+Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
+
+You add and edit an item as its line in the file. Type `/` to add something to it, such as a due date, or `+`, `@`, `due:` or `every:` to pick from your projects, contexts, a calendar or common repeats.
 
 ## Syncing
 

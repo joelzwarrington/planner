@@ -27,7 +27,7 @@ func TestMessages(t *testing.T) {
 		shows(t, m, want)
 	}
 
-	m = run(t, fill(t, run(t, m, press("n")), "New"), ctrlS)
+	m = fill(t, run(t, m, press("n")), "New")
 	check("Task added")
 	m = run(t, m, press("e"), press("!"), ctrlS)
 	check("Task updated")
@@ -37,7 +37,7 @@ func TestMessages(t *testing.T) {
 	check("Task reopened")
 
 	m = run(t, m, press("tab"), press("n"))
-	m = run(t, fill(t, fill(t, m, "Party"), ""), press("t"), press("o"), press("d"), press("a"), press("y"), ctrlS)
+	m = run(t, typeText(t, m, "Party"), ctrlS)
 	check("Event added")
 	m = run(t, m, press("e"), press("!"), ctrlS)
 	check("Event updated")

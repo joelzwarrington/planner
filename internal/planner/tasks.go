@@ -4,13 +4,15 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"joelw.dev/planner/todotxt"
 )
 
-var errEmpty = errors.New("can't be empty")
+// ErrEmpty means that something that has to have a value doesn't.
+var ErrEmpty = errors.New("can't be empty")
 
 // TaskFields are values for a task's fields, as written by the user. Those that
 // are nil are left as they are, and empty ones are removed.
@@ -43,7 +45,7 @@ func EditTask(t *todotxt.Task, fields TaskFields) error {
 func setTaskFields(t *todotxt.Task, fields TaskFields, mergeNames func(old, given []string) []string) error {
 	if fields.Description != nil {
 		if t.Description = strings.Join(strings.Fields(*fields.Description), " "); t.Description == "" {
-			return &FieldError{"description", errEmpty}
+			return &FieldError{"description", ErrEmpty}
 		}
 	}
 	if fields.Priority != nil {
@@ -104,7 +106,7 @@ func RewriteTask(t *todotxt.Task, text, priority, due string) error {
 		return nil // it keeps its wording
 	}
 	if text == "" {
-		return &FieldError{"text", errEmpty}
+		return &FieldError{"text", ErrEmpty}
 	}
 	words := todotxt.ParseTask(text)
 	if words.Done || words.Priority != todotxt.NoPriority || !words.CreatedOn.IsZero() {
@@ -127,18 +129,36 @@ func RewriteTask(t *todotxt.Task, text, priority, due string) error {
 }
 
 // SetTaskText replaces all of a task with text like that of [TaskText], except for
-// its ID. The task is unchanged if there is an error.
+// its ID. Its due date can also be today or tomorrow. The task is unchanged if there
+// is an error.
 func SetTaskText(t *todotxt.Task, text string) error {
-	if text = oneLine(text); text == "" {
-		return errEmpty
+	text = oneLine(text)
+	if !slices.ContainsFunc(todotxt.Split(text+" "), func(p todotxt.Part) bool { return !isLeading(p.Kind) }) {
+		return ErrEmpty
 	}
 	parsed := todotxt.ParseTask(text)
+	if due, exists := parsed.Tags["due"]; exists {
+		date, err := ParseDate(due)
+		if err != nil {
+			return &FieldError{"due", err}
+		}
+		parsed.Tags["due"] = FormatDate(date)
+	}
 	delete(parsed.Tags, "id")
 	if id, exists := t.Tags["id"]; exists {
 		parsed.Tags["id"] = id
 	}
 	*t = parsed
 	return nil
+}
+
+// isLeading reports whether a part of a task comes before its text.
+func isLeading(kind todotxt.PartKind) bool {
+	switch kind {
+	case todotxt.PartDone, todotxt.PartPriority, todotxt.PartCompletedOn, todotxt.PartCreatedOn:
+		return true
+	}
+	return false
 }
 
 // oneLine replaces the line breaks in text, such as those of pasted text.

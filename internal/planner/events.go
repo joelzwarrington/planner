@@ -79,7 +79,7 @@ func setEventFields(e *calendartxt.Event, fields EventFields, mergeNames func(ol
 	}
 	if fields.Description != nil {
 		if e.Description = strings.Join(strings.Fields(*fields.Description), " "); e.Description == "" {
-			return &FieldError{"description", errEmpty}
+			return &FieldError{"description", ErrEmpty}
 		}
 	}
 	if fields.Location != nil {
@@ -153,7 +153,7 @@ func InputOf(e calendartxt.Event) EventInput {
 // New returns a new event with the fields. Its text can also have attributes.
 func (in EventInput) New() (calendartxt.Event, error) {
 	if strings.TrimSpace(in.Text) == "" {
-		return calendartxt.Event{}, &FieldError{"text", errEmpty}
+		return calendartxt.Event{}, &FieldError{"text", ErrEmpty}
 	}
 	fields := EventFields{Start: &in.Start, End: &in.End}
 	for value, field := range map[*string]**string{
@@ -207,7 +207,7 @@ func RewriteEvent(e *calendartxt.Event, in EventInput) error {
 // event. The event is unchanged if there is an error.
 func SetEventText(e *calendartxt.Event, text string) error {
 	if text = oneLine(text); text == "" {
-		return errEmpty
+		return ErrEmpty
 	}
 	parsed, err := calendartxt.ParseEvent(text, time.Local)
 	if err != nil {
@@ -224,7 +224,7 @@ func SetEventText(e *calendartxt.Event, text string) error {
 // rewriteText replaces the description, projects, contexts and tags of an event.
 func rewriteText(e *calendartxt.Event, text string) error {
 	if text == "" {
-		return errEmpty
+		return ErrEmpty
 	}
 	const date = "2000-01-01"
 	words, err := parseEvent(date, "", text)
@@ -239,20 +239,6 @@ func rewriteText(e *calendartxt.Event, text string) error {
 	setFields(&words, *e)
 	*e = words
 	return nil
-}
-
-// MoveEnd returns the end that keeps an event's duration when its start changes.
-// It reports false if any of them are invalid.
-func MoveEnd(start, end, newStart string) (string, bool) {
-	in := EventInput{Text: "event", Start: start, End: end}
-	e, err := in.New()
-	if err != nil {
-		return "", false
-	}
-	if e, err = reschedule(e, &newStart, nil); err != nil {
-		return "", false
-	}
-	return InputOf(e).End, true
 }
 
 // Occurrences returns the occurrences of events from the first date to the last,
@@ -393,11 +379,8 @@ func setUntil(e *calendartxt.Event, until string) error {
 	if err != nil {
 		return &FieldError{"until", err}
 	}
-	if date.Before(DateOf(e.Start)) {
-		return &FieldError{"until", errors.New("can't be before the event starts")}
-	}
 	e.Repeat.Until = date
-	return nil
+	return checkUntil(*e)
 }
 
 // midnight returns the start of a date in local time.

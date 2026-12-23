@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"joelw.dev/planner/calendartxt"
+	"joelw.dev/planner/datepicker"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/palette"
 	"joelw.dev/planner/syncer"
@@ -338,12 +339,13 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *model) newTask() tea.Cmd { return m.openForm(paneTasks, newTaskForm(nil)) }
 
-// newEvent asks for an event, on the selected day if that's in the calendar.
+// newEvent asks for an event, on the selected day if that's in the calendar or else
+// today.
 func (m *model) newEvent() tea.Cmd {
 	if m.focus == paneCalendar {
-		return m.openForm(paneCalendar, newEventForm(nil).on(m.day))
+		return m.openForm(paneCalendar, newEventFormOn(m.day))
 	}
-	return m.openForm(paneEvents, newEventForm(nil))
+	return m.openForm(paneEvents, newEventFormOn(m.today))
 }
 
 // moveDay selects another day in the calendar if the key is for that.
@@ -359,9 +361,9 @@ func (m *model) moveDay(msg tea.KeyPressMsg) {
 	case key.Matches(msg, m.keys.Down):
 		day = day.AddDate(0, 0, 7)
 	case key.Matches(msg, m.keys.PageUp):
-		day = addMonths(day, -1)
+		day = datepicker.AddMonths(day, -1)
 	case key.Matches(msg, m.keys.PageDown):
-		day = addMonths(day, 1)
+		day = datepicker.AddMonths(day, 1)
 	case key.Matches(msg, m.keys.Today):
 		day = m.today
 	default:
@@ -369,15 +371,6 @@ func (m *model) moveDay(msg tea.KeyPressMsg) {
 	}
 	m.day = day
 	m.renderPanes()
-}
-
-// addMonths returns the same day of another month, or the last day of that month
-// if it's shorter.
-func addMonths(date time.Time, n int) time.Time {
-	y, m, d := date.Date()
-	first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, date.Location())
-	last := first.AddDate(0, 1, -1).Day()
-	return first.AddDate(0, 0, min(d, last)-1)
 }
 
 // toggleDone marks the selected task as done, or as not done if it was.

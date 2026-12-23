@@ -36,7 +36,7 @@ func TestSidePanes(t *testing.T) {
 		[]string{"Projects", "+Family            2", "@phone             1", "priority  A", "created   2026-12-01", "2026-12-19 2 days ago", "effort    low"},
 		[]string{"+Launch", "id:", "abc"})
 	check("next task", update(t, m, down), []string{"2026-12-24 in 3 days"}, []string{"priority  A"})
-	check("form", update(t, m, press("n")), []string{"New task", "Projects", "ctrl+s save", "2 days ago", "2 open"}, nil)
+	check("form", update(t, m, press("n")), []string{"New task", "Projects", "enter save", "2 days ago", "2 open"}, nil)
 
 	m = update(t, m, press("tab"))
 	check("events", m,

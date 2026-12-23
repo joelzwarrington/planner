@@ -61,32 +61,46 @@ func (k keyMap) FullHelp() [][]key.Binding {
 
 // formKeyMap has the keys that work in a form, where others are for typing.
 type formKeyMap struct {
-	Next     key.Binding // huh handles this and Previous
-	Previous key.Binding
-	Save     key.Binding
-	Raw      key.Binding // switches between the fields and the text in the file
-	Cancel   key.Binding
-	Quit     key.Binding
+	Save   key.Binding
+	Add    key.Binding // only for the help, as it's typed
+	Cancel key.Binding
+	Help   key.Binding // as ? is typed
+	Quit   key.Binding
+
+	// These are for the picker, instead of those above.
+	Choose key.Binding // only for the help
+	Pick   key.Binding
+	Close  key.Binding
 }
 
 func newFormKeyMap() formKeyMap {
 	return formKeyMap{
-		Next:     key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "next")),
-		Previous: key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "back")),
-		Save:     key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save")),
-		Raw:      key.NewBinding(key.WithKeys("ctrl+r"), key.WithHelp("ctrl+r", "raw")),
-		Cancel:   key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
-		Quit:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+		Save:   key.NewBinding(key.WithKeys("enter", "ctrl+s"), key.WithHelp("enter", "save")),
+		Add:    key.NewBinding(key.WithKeys(menuPrefix), key.WithHelp(menuPrefix, "add")),
+		Cancel: key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
+		Help:   key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "help")),
+		Quit:   key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+		Choose: key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑/↓", "choose")),
+		Pick:   key.NewBinding(key.WithKeys("enter", "tab"), key.WithHelp("enter", "pick")),
+		Close:  key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "close")),
 	}
 }
 
-// ShortHelp leaves out Quit, for which there's no room. The last ones are cut off
-// in a narrow terminal.
 func (k formKeyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Next, k.Save, k.Raw, k.Cancel, k.Previous}
+	return []key.Binding{k.Choose, k.Pick, k.Close, k.Save, k.Add, k.Cancel, k.Help, k.Quit}
 }
 
-func (k formKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
+// FullHelp also has what can be typed to pick a value, and keys of the input.
+func (k formKeyMap) FullHelp() [][]key.Binding {
+	about := func(keys, desc string) key.Binding {
+		return key.NewBinding(key.WithKeys(keys), key.WithHelp(keys, desc))
+	}
+	return [][]key.Binding{
+		{k.Save, k.Cancel, k.Help, k.Quit},
+		{k.Add, about("+", "project"), about("@", "context")},
+		{about("alt+←/→", "move by word"), about("ctrl+w", "delete word"), about("ctrl+u", "delete to start"), about("ctrl+k", "delete to end")},
+	}
+}
 
 // connectKeyMap has the keys that work while setting up syncing.
 type connectKeyMap struct {
