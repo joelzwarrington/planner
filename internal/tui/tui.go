@@ -21,6 +21,7 @@ import (
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/datepicker"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/internal/theme"
 	"joelw.dev/planner/palette"
 	"joelw.dev/planner/syncer"
 	"joelw.dev/planner/todotxt"
@@ -103,7 +104,7 @@ type model struct {
 	connectKeys   connectKeyMap
 	aboutKeys     aboutKeyMap
 	help          help.Model
-	theme         theme
+	theme         theme.Theme
 	styles        styles // of the theme, for the background of the terminal
 }
 
@@ -120,9 +121,9 @@ func newModel(ctx context.Context, now time.Time) model {
 		connectKeys: newConnectKeyMap(),
 		aboutKeys:   newAboutKeyMap(),
 		help:        help.New(),
-		theme:       defaultTheme(),
+		theme:       theme.Default(),
 	}
-	m.styles = newStyles(m.theme.tokens(true))
+	m.styles = newStyles(m.theme.Tokens(true))
 	for i := range m.panes {
 		m.panes[i] = viewport.New()
 	}
@@ -141,7 +142,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.layout()
 
 	case tea.BackgroundColorMsg:
-		m.styles = newStyles(m.theme.tokens(msg.IsDark()))
+		m.styles = newStyles(m.theme.Tokens(msg.IsDark()))
 		m.layout()
 
 	case tea.KeyPressMsg:

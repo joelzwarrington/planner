@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/internal/theme"
 )
 
 // inForm returns a model with a form for a new task or event, after typing text.
@@ -289,7 +290,7 @@ func TestLineColors(t *testing.T) {
 			planner.LinePriority: "(B)", planner.LineProject: "+Family", planner.LineContext: "@phone",
 			planner.LineDate: "due:2026-12-24", planner.LineTag: "k:v",
 		} {
-			styled := newStyles(defaultTheme().tokens(isDark)).line[kind].Render(word)
+			styled := newStyles(theme.Default().Tokens(isDark)).line[kind].Render(word)
 			if !strings.Contains(view, styled) {
 				t.Errorf("dark %v: %q isn't in its color: %q", isDark, word, view)
 			}

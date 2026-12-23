@@ -17,6 +17,7 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/internal/theme"
 	"joelw.dev/planner/todotxt"
 )
 
@@ -37,36 +38,36 @@ type styles struct {
 	help                       help.Styles
 }
 
-func newStyles(t tokens) styles {
+func newStyles(t theme.Tokens) styles {
 	foreground := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
-	muted, primary := foreground(t.muted), foreground(t.primary)
-	onPrimary := foreground(t.onPrimary).Background(t.primary).Bold(true)
-	bar := foreground(t.text).Background(t.surface)
-	pane := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(t.border).Padding(0, 1)
+	muted, primary := foreground(t.Muted), foreground(t.Primary)
+	onPrimary := foreground(t.OnPrimary).Background(t.Primary).Bold(true)
+	bar := foreground(t.Text).Background(t.Surface)
+	pane := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(t.Border).Padding(0, 1)
 	return styles{
 		pane:        pane,
-		focusedPane: pane.BorderForeground(t.borderFocused),
+		focusedPane: pane.BorderForeground(t.BorderFocused),
 		title:       lipgloss.NewStyle().Bold(true),
 		day:         primary.Bold(true),
 		label:       primary,
 		muted:       muted,
-		alert:       foreground(t.destructive).Bold(true),
+		alert:       foreground(t.Destructive).Bold(true),
 		today:       lipgloss.NewStyle().Bold(true).Underline(true),
 		selectedDay: onPrimary,
 		line: map[planner.LineKind]lipgloss.Style{
 			planner.LineDone:      muted,
-			planner.LinePriority:  foreground(t.warning).Bold(true),
-			planner.LineDate:      foreground(t.info),
-			planner.LineProject:   foreground(t.secondary).Italic(true),
-			planner.LineContext:   foreground(t.tertiary).Italic(true),
+			planner.LinePriority:  foreground(t.Warning).Bold(true),
+			planner.LineDate:      foreground(t.Info),
+			planner.LineProject:   foreground(t.Secondary).Italic(true),
+			planner.LineContext:   foreground(t.Tertiary).Italic(true),
 			planner.LineAttribute: primary,
 			planner.LineTag:       muted,
 		},
 		bar:        bar,
-		successBar: foreground(t.onSuccess).Background(t.success),
-		failedBar:  foreground(t.onDestructive).Background(t.destructive),
+		successBar: foreground(t.OnSuccess).Background(t.Success),
+		failedBar:  foreground(t.OnDestructive).Background(t.Destructive),
 		brand:      onPrimary.Padding(0, 1),
-		barHelp:    bar.Background(t.surfaceStrong).Padding(0, 1),
+		barHelp:    bar.Background(t.SurfaceStrong).Padding(0, 1),
 		help: help.Styles{
 			ShortKey:       primary,
 			ShortDesc:      muted,
