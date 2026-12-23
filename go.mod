@@ -14,6 +14,7 @@ require (
 	github.com/chromedp/chromedp v0.24.8
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
 	github.com/go-webauthn/webauthn v0.18.2
+	github.com/sahilm/fuzzy v0.1.3
 	github.com/spf13/cobra v1.10.2
 	github.com/sqids/sqids-go v0.4.1
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
