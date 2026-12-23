@@ -37,7 +37,7 @@ planner events import calendar.ics
 
 `planner init` fills the files with example tasks and events to show what they can have; pass `--empty` to start without them.
 
-Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
+Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
 
 ## Syncing
 
@@ -73,3 +73,4 @@ Syncing adds an `id:` tag to each task and event. If something was changed in tw
 | [calendartxt](calendartxt) | Reads and writes `calendar.txt`    |
 | [ics](ics)                 | Converts events to and from `.ics` |
 | [syncer](syncer)           | Syncs items with a remote service  |
+| [palette](palette)         | Command palette for Bubble Tea     |

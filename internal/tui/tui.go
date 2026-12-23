@@ -20,6 +20,7 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/palette"
 	"joelw.dev/planner/syncer"
 	"joelw.dev/planner/todotxt"
 )
@@ -76,6 +77,7 @@ type model struct {
 	saved    *savedMsg        // to select once it's loaded
 	form     *form            // nil unless it's shown
 	deleting *deletion        // nil unless it has to be confirmed
+	palette  *palette.Model   // nil unless it's shown
 	notice   string           // until the next key press
 	message  message
 	done     []todotxt.Task // marked as done here, which can be undone
@@ -164,7 +166,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.files, m.today = msg.files, msg.today
 		m.missing, m.dir = msg.missing, msg.dir
 		if len(m.missing) > 0 {
-			m.loadErr, m.deleting = nil, nil
+			m.loadErr, m.deleting, m.palette = nil, nil, nil
 			// A linked directory has a space already, with items in it.
 			m.createKeys.Examples.SetEnabled(!m.files.linked)
 			m.createKeys.Create.SetHelp("n", "new space")
@@ -243,6 +245,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.connection != nil {
 			return m.updateConnection(msg)
 		}
+		if m.palette != nil {
+			return m.updatePalette(msg)
+		}
 	}
 	return m, nil
 }
@@ -270,6 +275,14 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleConnectionKey(msg)
 	case m.deleting != nil:
 		return m.handleDeleteKey(msg)
+	case m.palette != nil:
+		return m.handlePaletteKey(msg)
+	case key.Matches(msg, m.keys.Search):
+		return m, m.openPalette()
+	case key.Matches(msg, m.keys.Commands):
+		focus := m.openPalette()
+		next, cmd := m.updatePalette(msg) // types the prefix
+		return next, tea.Batch(focus, cmd)
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Switch):
@@ -281,13 +294,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.layout()
 		return m, nil
 	case key.Matches(msg, m.keys.New):
-		switch m.focus {
-		case paneCalendar:
-			return m, m.openForm(paneCalendar, newEventForm(nil).on(m.day))
-		case paneEvents:
-			return m, m.openForm(paneEvents, newEventForm(nil))
+		if m.focus == paneTasks {
+			return m, m.newTask()
 		}
-		return m, m.openForm(paneTasks, newTaskForm(nil))
+		return m, m.newEvent()
 	case key.Matches(msg, m.keys.Edit):
 		if m.focus == paneEvents {
 			e := m.calendar[m.events[m.selected[paneEvents]].Index]
@@ -324,6 +334,16 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.moveSelection(msg)
 	}
 	return m, nil
+}
+
+func (m *model) newTask() tea.Cmd { return m.openForm(paneTasks, newTaskForm(nil)) }
+
+// newEvent asks for an event, on the selected day if that's in the calendar.
+func (m *model) newEvent() tea.Cmd {
+	if m.focus == paneCalendar {
+		return m.openForm(paneCalendar, newEventForm(nil).on(m.day))
+	}
+	return m.openForm(paneEvents, newEventForm(nil))
 }
 
 // moveDay selects another day in the calendar if the key is for that.

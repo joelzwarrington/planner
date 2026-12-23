@@ -119,6 +119,9 @@ func (m model) View() tea.View {
 	if right > 0 {
 		layers = append(layers, lipgloss.NewLayer(m.viewSidePane(m.renderDetails(right-frame), right, height)).X(m.width-right))
 	}
+	if m.palette != nil {
+		layers = append(layers, m.paletteLayer(height))
+	}
 	// The canvas cuts off what doesn't fit in the terminal.
 	v.SetContent(lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(layers...)).Render())
 	return v
@@ -130,7 +133,7 @@ const statusHeight = 1
 // viewHelp returns all keys to show below the status bar, or nothing if the user
 // didn't ask for them. When others work instead, the status bar has them.
 func (m model) viewHelp() string {
-	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.deleting != nil || m.asksToCreate() {
+	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.deleting != nil || m.palette != nil || m.asksToCreate() {
 		return ""
 	}
 	m.help.Styles = m.styles.help
@@ -254,6 +257,9 @@ func (m model) viewStatus() string {
 	case m.deleting != nil:
 		keys = renderKeys(m.deleteKeys.ShortHelp(), room)
 		status = renderText(room - lipgloss.Width(keys))
+	case m.palette != nil:
+		keys = renderKeys(m.palette.ShortHelp(), room)
+		status = renderText(room - lipgloss.Width(keys))
 	default:
 		h := m.keys.Help.Help()
 		end = m.styles.barHelp.Render(h.Key + " " + h.Desc)
@@ -371,6 +377,9 @@ func (m *model) layout() {
 	if m.form != nil {
 		body := m.panes[m.form.pane]
 		m.form.resize(body.Width(), body.Height(), m.styles)
+	}
+	if m.palette != nil {
+		m.fitPalette()
 	}
 	if m.connection != nil {
 		// The prompt and cursor also need room.

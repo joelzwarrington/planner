@@ -9,48 +9,53 @@ import (
 // calendar, the viewport's keys move between days, weeks and months.
 type keyMap struct {
 	viewport.KeyMap
-	Today  key.Binding // in the calendar
-	New    key.Binding
-	Edit   key.Binding
-	Done   key.Binding
-	Undo   key.Binding
-	Delete key.Binding
-	Switch key.Binding
-	Back   key.Binding // to the pane before
-	Sync   key.Binding
-	Help   key.Binding
-	Quit   key.Binding
+	Today    key.Binding // in the calendar
+	New      key.Binding
+	Edit     key.Binding
+	Done     key.Binding
+	Undo     key.Binding
+	Delete   key.Binding
+	Switch   key.Binding
+	Back     key.Binding // to the pane before
+	Search   key.Binding
+	Commands key.Binding
+	Sync     key.Binding
+	Help     key.Binding
+	Quit     key.Binding
 }
 
 func newKeyMap() keyMap {
 	scroll := viewport.DefaultKeyMap()
 	scroll.HalfPageDown.SetKeys("ctrl+d") // as d is to delete
 	return keyMap{
-		KeyMap: scroll,
-		Today:  key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "today")),
-		New:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new")),
-		Edit:   key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit")),
-		Done:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "done")),
-		Undo:   key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo")),
-		Delete: key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete")),
-		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next")),
-		Back:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous")),
-		Sync:   key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "sync")),
-		Help:   key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
-		Quit:   key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+		KeyMap:   scroll,
+		Today:    key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "today")),
+		New:      key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new")),
+		Edit:     key.NewBinding(key.WithKeys("e", "enter"), key.WithHelp("e", "edit")),
+		Done:     key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "done")),
+		Undo:     key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo")),
+		Delete:   key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete")),
+		Switch:   key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "next")),
+		Back:     key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "previous")),
+		Search:   key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
+		Commands: key.NewBinding(key.WithKeys(commandPrefix), key.WithHelp(commandPrefix, "commands")),
+		Sync:     key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "sync")),
+		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
+		Quit:     key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 	}
 }
 
-// ShortHelp leaves out Help, which is always at the end of the status bar.
+// ShortHelp leaves out Help, which is always at the end of the status bar. The last
+// ones are left out if there is no room for them.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.New, k.Edit, k.Done, k.Undo, k.Delete, k.Switch, k.Sync, k.Quit}
+	return []key.Binding{k.New, k.Edit, k.Done, k.Undo, k.Delete, k.Switch, k.Search, k.Sync, k.Quit, k.Commands}
 }
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Left, k.Right, k.Up, k.Down, k.PageUp, k.PageDown, k.Today},
 		{k.New, k.Edit, k.Done, k.Undo, k.Delete},
-		{k.Switch, k.Back, k.Sync, k.Help, k.Quit},
+		{k.Switch, k.Back, k.Search, k.Commands, k.Sync, k.Help, k.Quit},
 	}
 }
 
