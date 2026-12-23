@@ -119,6 +119,7 @@ func New(ctx context.Context, config Config) (*Server, error) {
 		s.handle("PUT "+path+"/{id}", s.member(s.putItem(kind)))
 		s.handle("DELETE "+path+"/{id}", s.member(s.deleteItem(kind)))
 	}
+	s.handle("/api/", s.unknown)
 	return s, nil
 }
 
@@ -144,11 +145,12 @@ func badRequest(format string, args ...any) error {
 	return &statusError{status: http.StatusBadRequest, message: fmt.Sprintf(format, args...)}
 }
 
-// recorder keeps the status of a response, and the user that made the request.
+// recorder keeps the status of a response, and what to log about the request.
 type recorder struct {
 	http.ResponseWriter
 	status int
 	user   string
+	path   string // the route, or the real path if none matched
 }
 
 func (r *recorder) WriteHeader(status int) {
@@ -174,15 +176,17 @@ type queryKey struct{}
 // handleWith registers a handler, with telemetry and a function that responds with
 // errors.
 func (s *Server) handleWith(pattern string, h handler, writeError func(w http.ResponseWriter, status int, message string)) {
-	_, route, _ := strings.Cut(pattern, " ")
+	name := strings.TrimSuffix(pattern, "{$}") // which only means something to the mux
+	route := name[strings.Index(name, "/"):]   // like in traces, without the method
 	logged := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		r.URL.RawQuery, _ = r.Context().Value(queryKey{}).(string)
-		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
+		// The real path can have anything in it, so log the route if there is one.
+		rec := &recorder{ResponseWriter: w, status: http.StatusOK, path: route}
 		r.Body = http.MaxBytesReader(rec, r.Body, maxBody)
-		// The path itself can have anything in it, so log the route instead.
-		level, attrs := slog.LevelInfo, []slog.Attr{slog.String("method", r.Method), slog.String("route", route)}
-		if err := h(rec, r); err != nil {
+		err := h(rec, r)
+		level, attrs := slog.LevelInfo, []slog.Attr{slog.String("method", r.Method), slog.String("path", rec.path)}
+		if err != nil {
 			status, message := describe(err)
 			if status == http.StatusInternalServerError {
 				level = slog.LevelError
@@ -206,17 +210,38 @@ func (s *Server) handleWith(pattern string, h handler, writeError func(w http.Re
 	if u, err := url.Parse(host); err == nil {
 		host = u.Host
 	}
-	traced := otelhttp.NewHandler(logged, pattern,
+	traced := otelhttp.NewHandler(logged, name,
 		otelhttp.WithServerName(host),
 		otelhttp.WithPublicEndpointFn(func(*http.Request) bool { return true }),
-		otelhttp.WithSpanNameFormatter(func(string, *http.Request) string { return pattern }),
+		otelhttp.WithSpanNameFormatter(func(string, *http.Request) string { return name }),
 	)
 	// Queries can have login codes, so keep them out of traces.
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		r = r.Clone(context.WithValue(r.Context(), queryKey{}, r.URL.RawQuery))
 		r.URL.RawQuery = ""
+		r.Pattern = name // for the route in traces and metrics
 		traced.ServeHTTP(w, r)
 	})
+}
+
+// unknown is for requests that no other route matches. The mux only responds to a
+// wrong method itself if there's no route like this one.
+func (s *Server) unknown(w http.ResponseWriter, r *http.Request) error {
+	if rec, ok := w.(*recorder); ok {
+		rec.path = r.URL.EscapedPath() // on one line
+	}
+	var allowed []string
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		_, pattern := s.mux.Handler(&http.Request{Method: method, Host: r.Host, URL: r.URL})
+		if strings.HasPrefix(pattern, method+" ") {
+			allowed = append(allowed, method)
+		}
+	}
+	if len(allowed) > 0 {
+		w.Header().Set("Allow", strings.Join(allowed, ", "))
+		return &statusError{status: http.StatusMethodNotAllowed, message: "the method isn't allowed"}
+	}
+	return errNotFound
 }
 
 // describe returns how to respond to an error.

@@ -1,6 +1,9 @@
 package server
 
 import (
+	"bytes"
+	"fmt"
+	"log/slog"
 	"net/http"
 	neturl "net/url"
 	"path/filepath"
@@ -445,4 +448,38 @@ func TestOldDatabase(t *testing.T) {
 	exec(t, s, "PRAGMA user_version = 1")
 	_, err := openStore(t.Context(), name)
 	wantError(t, "old database", err, "start with a new file")
+}
+
+func TestRequestLogs(t *testing.T) {
+	var logs bytes.Buffer
+	_, url := start(t, Config{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	stranger, b := newBrowser(t, url), signedUp(t, url)
+	for _, test := range []struct {
+		browser      *servertest.Browser
+		method, path string
+		status       int
+		allow, body  string
+	}{
+		{stranger, "GET", "/", http.StatusOK, "", "Sign up"},
+		{stranger, "GET", "/lorem-ipsum", http.StatusNotFound, "", "Sign in"},
+		{b, "GET", "/lorem-ipsum", http.StatusNotFound, "", "Sign out"},
+		{b, "GET", "/lorem%0Aipsum", http.StatusNotFound, "", "Sign out"},
+		{b, "GET", "/signout", http.StatusMethodNotAllowed, "POST", "method"},
+		{b, "GET", "/api/lorem-ipsum", http.StatusNotFound, "", `{"error":"`},
+		{b, "GET", "/api/token", http.StatusMethodNotAllowed, "DELETE", `{"error":"`},
+		{b, "POST", "/api/spaces/a/tasks/b", http.StatusMethodNotAllowed, "GET, PUT, DELETE", `{"error":"`},
+	} {
+		logs.Reset()
+		res, err := test.browser.Do(t.Context(), test.method, test.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != test.status || res.Header.Get("Allow") != test.allow || !strings.Contains(res.Body, test.body) {
+			t.Errorf("%s %s: got %+v", test.method, test.path, res)
+		}
+		want := fmt.Sprintf("method=%s path=%s status=%d", test.method, test.path, test.status)
+		if got := logs.String(); !strings.Contains(got, want) {
+			t.Errorf("%s %s: got logs %q, want %q", test.method, test.path, got, want)
+		}
+	}
 }

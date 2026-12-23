@@ -35,7 +35,7 @@ var pages = func() map[string]*template.Template {
 		// The dashboard fills the screen, without the layout.
 		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
 	}
-	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "spaces", "items", "calendar", "task"} {
+	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -63,6 +63,7 @@ func (s *Server) handleWeb() {
 		files.ServeHTTP(w, r)
 	})
 
+	page("/", s.notFoundPage)
 	page("GET /{$}", s.homePage)
 	s.mux.Handle("GET /install.sh", secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
@@ -269,6 +270,21 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return render(w, http.StatusOK, "home", page{Title: "Plain text tasks and events", Data: s.config.URL})
+}
+
+// notFoundPage is for addresses that don't have a page.
+func (s *Server) notFoundPage(w http.ResponseWriter, r *http.Request) error {
+	if err := s.unknown(w, r); !errors.Is(err, errNotFound) {
+		return err
+	}
+	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	if err != nil && !errors.Is(err, errNotFound) {
+		return err
+	}
+	if err == nil {
+		setUser(w, r, sess.userID)
+	}
+	return render(w, http.StatusNotFound, "notfound", page{Title: "Page not found", SignedIn: err == nil})
 }
 
 // signInPage returns the page to sign in or to sign up, which go to the next

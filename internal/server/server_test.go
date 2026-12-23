@@ -353,7 +353,7 @@ func TestTelemetry(t *testing.T) {
 			"plannerd.logins", "plannerd.signups", "plannerd.items.written", "plannerd.items.conflicts",
 			"http.server.request.duration", "/api/spaces/{space}/tasks/{id}",
 		},
-		"logs":  {"CANONICAL-REQUEST-LINE method=PUT route=/api/spaces/{space}/tasks/{id}", "trace_id=", "status=412", "status=400", "origin", "ERROR", "database is closed"},
+		"logs":  {"CANONICAL-REQUEST-LINE method=PUT path=/api/spaces/{space}/tasks/{id}", "trace_id=", "status=412", "status=400", "origin", "ERROR", "database is closed"},
 		"spans": {"PUT /api/spaces/{space}/tasks/{id}", "db write item", "user.id"},
 	} {
 		for _, want := range wants {
