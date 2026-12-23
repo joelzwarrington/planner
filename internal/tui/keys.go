@@ -48,14 +48,15 @@ func newKeyMap() keyMap {
 // ShortHelp leaves out Help, which is always at the end of the status bar. The last
 // ones are left out if there is no room for them.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.New, k.Edit, k.Done, k.Undo, k.Delete, k.Switch, k.Search, k.Sync, k.Quit, k.Commands}
+	return []key.Binding{k.New, k.Edit, k.Done, k.Delete, k.Undo, k.Commands, k.Search, k.Switch, k.Sync, k.Quit}
 }
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Left, k.Right, k.Up, k.Down, k.PageUp, k.PageDown, k.Today},
-		{k.New, k.Edit, k.Done, k.Undo, k.Delete},
-		{k.Switch, k.Back, k.Search, k.Commands, k.Sync, k.Help, k.Quit},
+		{k.New, k.Edit, k.Done, k.Delete, k.Undo},
+		{k.Commands, k.Search, k.Switch, k.Back},
+		{k.Sync, k.Help, k.Quit},
 	}
 }
 
