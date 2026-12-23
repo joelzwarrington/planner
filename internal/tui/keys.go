@@ -145,6 +145,23 @@ func (k deleteKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Confirm
 
 func (k deleteKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
 
+// aboutKeyMap has the keys that work in the about page.
+type aboutKeyMap struct {
+	Close key.Binding
+	Quit  key.Binding
+}
+
+func newAboutKeyMap() aboutKeyMap {
+	return aboutKeyMap{
+		Close: key.NewBinding(key.WithKeys("esc", "enter", "q"), key.WithHelp("esc", "close")),
+		Quit:  key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+	}
+}
+
+func (k aboutKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Close, k.Quit} }
+
+func (k aboutKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
+
 // createKeyMap has the keys that work when asking to create the files.
 type createKeyMap struct {
 	Create   key.Binding

@@ -79,6 +79,7 @@ type model struct {
 	form     *form            // nil unless it's shown
 	deleting *deletion        // nil unless it has to be confirmed
 	palette  *palette.Model   // nil unless it's shown
+	about    *about           // nil unless it's shown
 	notice   string           // until the next key press
 	message  message
 	done     []todotxt.Task // marked as done here, which can be undone
@@ -100,6 +101,7 @@ type model struct {
 	createKeys    createKeyMap
 	deleteKeys    deleteKeyMap
 	connectKeys   connectKeyMap
+	aboutKeys     aboutKeyMap
 	help          help.Model
 	styles        styles
 }
@@ -115,6 +117,7 @@ func newModel(ctx context.Context, now time.Time) model {
 		createKeys:  newCreateKeyMap(),
 		deleteKeys:  newDeleteKeyMap(),
 		connectKeys: newConnectKeyMap(),
+		aboutKeys:   newAboutKeyMap(),
 		help:        help.New(),
 		styles:      newStyles(true),
 	}
@@ -167,7 +170,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.files, m.today = msg.files, msg.today
 		m.missing, m.dir = msg.missing, msg.dir
 		if len(m.missing) > 0 {
-			m.loadErr, m.deleting, m.palette = nil, nil, nil
+			m.loadErr, m.deleting, m.palette, m.about = nil, nil, nil, nil
 			// A linked directory has a space already, with items in it.
 			m.createKeys.Examples.SetEnabled(!m.files.linked)
 			m.createKeys.Create.SetHelp("n", "new space")
@@ -201,6 +204,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clearMessageMsg:
 		if msg.seq == m.message.seq {
 			m.message.text = ""
+		}
+
+	case aboutMsg:
+		if m.about != nil { // it may be closed already
+			loaded := about(msg)
+			m.about = &loaded
 		}
 
 	case savedMsg:
@@ -278,6 +287,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleDeleteKey(msg)
 	case m.palette != nil:
 		return m.handlePaletteKey(msg)
+	case m.about != nil:
+		return m.handleAboutKey(msg)
 	case key.Matches(msg, m.keys.Search):
 		return m, m.openPalette()
 	case key.Matches(msg, m.keys.Commands):

@@ -113,6 +113,9 @@ func (m model) View() tea.View {
 	if m.palette != nil {
 		layers = append(layers, m.modalLayer(m.palette.View(), 0, height))
 	}
+	if m.about != nil {
+		layers = append(layers, m.modalLayer(m.viewAbout(), 0, height))
+	}
 	if m.form != nil {
 		layers = append(layers, m.modalLayer(m.form.view(m.formKeys, m.help.ShowAll), formHeight, height))
 	}
@@ -127,7 +130,7 @@ const statusHeight = 1
 // viewHelp returns all keys to show below the status bar, or nothing if the user
 // didn't ask for them. When others work instead, the status bar has them.
 func (m model) viewHelp() string {
-	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.deleting != nil || m.palette != nil || m.asksToCreate() {
+	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.deleting != nil || m.palette != nil || m.about != nil || m.asksToCreate() {
 		return ""
 	}
 	m.help.Styles = m.styles.help
@@ -248,6 +251,9 @@ func (m model) viewStatus() string {
 		status = renderText(room - lipgloss.Width(keys))
 	case m.palette != nil:
 		keys = renderKeys(m.palette.ShortHelp(), room)
+		status = renderText(room - lipgloss.Width(keys))
+	case m.about != nil:
+		keys = renderKeys(m.aboutKeys.ShortHelp(), room)
 		status = renderText(room - lipgloss.Width(keys))
 	default:
 		h := m.keys.Help.Help()

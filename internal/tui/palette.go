@@ -54,6 +54,7 @@ func (v labelValue) Description() string { return v.about }
 var commands = []palette.Item{
 	action{name: "New task", about: "Add a task", run: (*model).newTask},
 	action{name: "New event", about: "Add an event", run: (*model).newEvent},
+	action{name: "About", about: "Show the version and this directory", run: (*model).openAbout},
 }
 
 // commandPrefix is what the input starts with to run a command, instead of
