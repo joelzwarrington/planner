@@ -1,6 +1,26 @@
 # planner
 
-Manages tasks and calendar events in plain text files, `todo.txt` and `calendar.txt`
+Manage tasks and events in plain text files.
+
+```
+todo.txt
+(A) Book flights for the trip +Travel @computer due:2027-01-08
+(B) Call the dentist to reschedule @phone due:2027-01-07
+Water the plants @home
+x 2027-01-06 Set up planner +Planner
+```
+
+```
+calendar.txt
+2027-01-06 09:00-09:15 Daily standup +Launch every:mon,tue,wed,thu,fri
+2027-01-07 14:00-15:30 Roadmap review +Launch @office
+2027-01-09 Dad's birthday every:year
+2027-01-10..2027-01-13 Trip to Quebec City +Travel
+```
+
+![Adding a task in a terminal, then completing another in planner](internal/server/web/static/planner.gif)
+
+![Adding a task on the website, then completing another](demo/website.gif)
 
 ```sh
 go install joelw.dev/planner/cmd/planner@latest

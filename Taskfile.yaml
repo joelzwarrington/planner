@@ -19,6 +19,19 @@ tasks:
     desc: Run tests, e.g. task test -- -run TestName ./ics
     cmd: go test -race {{.CLI_ARGS | default "./..."}}
 
+  demo:
+    desc: Record the demos, which needs vhs, ffmpeg and Chrome
+    deps: [demo:planner, demo:website]
+
+  demo:planner:
+    desc: Record planner in a terminal
+    deps: [build]
+    cmd: PATH="$PWD:$PATH" vhs demo/planner.tape
+
+  demo:website:
+    desc: Record plannerd's website
+    cmd: go run ./demo
+
   fmt:
     desc: Format code
     cmd: gofmt -w .

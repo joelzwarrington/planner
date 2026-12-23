@@ -2,6 +2,8 @@
 
 Syncs [planner](../../README.md#syncing)'s tasks and events between computers, and shows them on a website
 
+![The calendar of a space, then adding a task and completing another](../../demo/website.gif)
+
 ```sh
 go install joelw.dev/planner/cmd/plannerd@latest
 
