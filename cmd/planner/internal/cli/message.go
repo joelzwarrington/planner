@@ -69,22 +69,30 @@ func clean(s string) string {
 // tokens returns the colors for w. There are none if it doesn't have colors, or if
 // its background is unknown, as they might be unreadable.
 func tokens(w io.Writer) (theme.Tokens, bool) {
-	if f, ok := w.(*os.File); !ok || f != os.Stderr {
-		return theme.Tokens{}, false
+	switch w {
+	case os.Stdout:
+		return stdoutTokens()
+	case os.Stderr:
+		return stderrTokens()
 	}
-	return stderrTokens()
+	return theme.Tokens{}, false
 }
 
-// stderrTokens asks the terminal only once, as it has to wait for the answer.
-var stderrTokens = sync.OnceValues(func() (theme.Tokens, bool) {
-	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stderr.Fd()) || !inForeground(os.Stdin) ||
-		colorprofile.Detect(os.Stderr, os.Environ()) < colorprofile.ANSI {
+// These ask the terminal only once, as they have to wait for the answer.
+var (
+	stdoutTokens = sync.OnceValues(func() (theme.Tokens, bool) { return askTokens(os.Stdout) })
+	stderrTokens = sync.OnceValues(func() (theme.Tokens, bool) { return askTokens(os.Stderr) })
+)
+
+func askTokens(out *os.File) (theme.Tokens, bool) {
+	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(out.Fd()) || !inForeground(os.Stdin) ||
+		colorprofile.Detect(out, os.Environ()) < colorprofile.ANSI {
 		return theme.Tokens{}, false
 	}
-	background, err := lipgloss.BackgroundColor(os.Stdin, os.Stderr)
+	background, err := lipgloss.BackgroundColor(os.Stdin, out)
 	if err != nil || background == nil {
 		return theme.Tokens{}, false
 	}
 	isDark := color.GrayModel.Convert(background).(color.Gray).Y < 128
 	return theme.Default().Tokens(isDark), true
-})
+}

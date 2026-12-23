@@ -4,8 +4,8 @@ package tasks
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -138,11 +138,21 @@ func newListCommand() *cobra.Command {
 				}
 				return cli.WriteJSON(cmd.OutOrStdout(), items)
 			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			for _, i := range found {
-				fmt.Fprintf(w, "%d\t%s\n", i+1, strings.ReplaceAll(planner.TaskText(tasks[i]), "\t", " "))
+			if len(found) == 0 {
+				return nil
 			}
-			return w.Flush()
+			styles, format := cli.NewStyles(cmd), planner.TaskLine()
+			var rows [][]string
+			for _, i := range found {
+				text := planner.TaskText(tasks[i])
+				if tasks[i].Done {
+					text = styles.Muted(text)
+				} else {
+					text = styles.Line(format, text)
+				}
+				rows = append(rows, []string{styles.Muted(strconv.Itoa(i + 1)), text})
+			}
+			return cli.WriteRows(cmd.OutOrStdout(), rows)
 		},
 	}
 	flags := cmd.Flags()

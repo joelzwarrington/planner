@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -136,12 +136,27 @@ func newListCommand() *cobra.Command {
 				}
 				return cli.WriteJSON(cmd.OutOrStdout(), items)
 			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			if len(found) == 0 {
+				return nil
+			}
+			styles, format := cli.NewStyles(cmd), planner.EventLine(calendartxt.Event{})
+			var rows [][]string
 			for _, o := range found {
 				date, clock := planner.FormatWhen(o.Event)
-				fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", o.Index+1, date, clock, planner.EventSummary(o.Event))
+				text := planner.EventSummary(o.Event)
+				if o.Status == calendartxt.Cancelled {
+					text = styles.Muted(text)
+				} else {
+					// The rest is the location and status, which aren't written like this.
+					rest := strings.TrimPrefix(text, o.Summary())
+					text = styles.Line(format, o.Summary())
+					if rest != "" {
+						text += " " + styles.Muted(rest)
+					}
+				}
+				rows = append(rows, []string{styles.Muted(strconv.Itoa(o.Index + 1)), styles.Date(date), styles.Date(clock), text})
 			}
-			return w.Flush()
+			return cli.WriteRows(cmd.OutOrStdout(), rows)
 		},
 	}
 	flags := cmd.Flags()
