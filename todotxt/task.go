@@ -62,15 +62,16 @@ func (t *Task) parseText(text string) {
 	t.Tags = make(map[string]string)
 	var words []string
 	for _, word := range strings.Fields(text) {
-		if name, ok := strings.CutPrefix(word, "+"); ok && name != "" {
-			t.Projects = append(t.Projects, name)
-		} else if name, ok := strings.CutPrefix(word, "@"); ok && name != "" {
-			t.Contexts = append(t.Contexts, name)
-		} else if key, value, ok := parseTag(word); ok {
-			if _, exists := t.Tags[key]; !exists {
-				t.Tags[key] = value
+		switch p := splitWord(word); p.Kind {
+		case PartProject:
+			t.Projects = append(t.Projects, p.Value)
+		case PartContext:
+			t.Contexts = append(t.Contexts, p.Value)
+		case PartTag:
+			if _, exists := t.Tags[p.Key]; !exists {
+				t.Tags[p.Key] = p.Value
 			}
-		} else {
+		default:
 			words = append(words, word)
 		}
 	}

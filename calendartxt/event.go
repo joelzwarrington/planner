@@ -520,25 +520,36 @@ func scan(text string) ([]token, error) {
 		if text == "" {
 			return tokens, nil
 		}
-		word, rest := cutWord(text)
-		tok := token{value: word}
-		if key, value, ok := strings.Cut(word, ":"); ok && startsWithLetter(key) {
-			_, known := attributes[key]
-			if strings.HasPrefix(value, `"`) {
-				value, after, ok := unquote(text[len(key)+1:])
-				if ok {
-					tok.key, tok.value, rest = key, value, after
-				} else if known {
-					return nil, fmt.Errorf("%s: has an invalid quoted value", key)
-				}
-			} else if value != "" && (known || plainTagValue(value)) {
-				tok.key, tok.value = key, value
-			}
+		tok, rest, err := scanToken(text)
+		if err != nil {
+			return nil, err
 		}
-		tok.raw = text[:len(text)-len(rest)]
 		tokens = append(tokens, tok)
 		text = rest
 	}
+}
+
+// scanToken returns the token at the start of text, which must start with a word,
+// and what comes after it. If its quoted value is invalid, the token has
+// everything after the key along with the error.
+func scanToken(text string) (tok token, rest string, err error) {
+	word, rest := cutWord(text)
+	tok = token{value: word}
+	if key, value, ok := strings.Cut(word, ":"); ok && startsWithLetter(key) {
+		_, known := attributes[key]
+		if strings.HasPrefix(value, `"`) {
+			quoted, after, ok := unquote(text[len(key)+1:])
+			if ok {
+				tok.key, tok.value, rest = key, quoted, after
+			} else if known {
+				return token{key: key, value: text[len(key)+1:]}, "", fmt.Errorf("%s: has an invalid quoted value", key)
+			}
+		} else if value != "" && (known || plainTagValue(value)) {
+			tok.key, tok.value = key, value
+		}
+	}
+	tok.raw = text[:len(text)-len(rest)]
+	return tok, rest, nil
 }
 
 // plainTagValue reports whether a tag's value can be written without quotes.
