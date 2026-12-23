@@ -15,6 +15,7 @@ require (
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/spf13/cobra v1.10.2
+	github.com/sqids/sqids-go v0.4.1
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/contrib/exporters/autoexport v0.73.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0

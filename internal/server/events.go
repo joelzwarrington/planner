@@ -88,6 +88,9 @@ func (s *Server) createEvent(r *http.Request, userID, spaceID string, form event
 	if err != nil {
 		return "", badRequest("%s", strings.TrimPrefix(err.Error(), "calendartxt: "))
 	}
-	e.ID = newItemID()
-	return e.ID, s.writeItem(r, userID, spaceID, planner.KindEvents, e.ID, "", e.Raw())
+	err = createItem(func(id string) error {
+		e.ID = id
+		return s.writeItem(r, userID, spaceID, planner.KindEvents, id, "", e.Raw())
+	})
+	return e.ID, err
 }

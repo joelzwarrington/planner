@@ -13,6 +13,8 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"joelw.dev/planner/internal/planner"
 )
 
 const (
@@ -154,7 +156,7 @@ func (s *Server) beginRegister(w http.ResponseWriter, r *http.Request) error {
 	if err := checkUsers(r.Context(), s.store.db, s.config.MaxUsers); err != nil {
 		return err
 	}
-	return s.beginRegistration(w, "register", &user{id: rand.Text(), name: name})
+	return s.beginRegistration(w, "register", &user{id: planner.NewID(), name: name})
 }
 
 func (s *Server) finishRegister(w http.ResponseWriter, r *http.Request) error {

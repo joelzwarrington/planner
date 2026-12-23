@@ -3,7 +3,6 @@ package planner
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -206,17 +205,6 @@ func (k kind[T]) assignIDs(lines []T, synced map[string]syncer.Item) bool {
 		k.setID(&lines[i], id)
 	}
 	return true
-}
-
-// newID returns an ID made from text that isn't taken. The same text gets the
-// same ID, so that copies of a file can be synced without duplicating its items.
-func newID(text string, taken func(id string) bool) string {
-	for n := 0; ; n++ {
-		sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d", text, n))
-		if id := fmt.Sprintf("%x", sum[:8]); !taken(id) {
-			return id
-		}
-	}
 }
 
 // items groups lines by their ID.

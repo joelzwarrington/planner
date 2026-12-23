@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	neturl "net/url"
 	"strings"
@@ -135,6 +136,27 @@ func TestChangeTasks(t *testing.T) {
 	for _, revision := range []string{"", before.Revision} {
 		if res := post(t, b, edit, "id", before.ID, "revision", revision, "text", "Back"); res.Status != http.StatusNotFound {
 			t.Errorf("editing a deleted task: got %+v", res)
+		}
+	}
+}
+
+func TestCreateItemTakenID(t *testing.T) {
+	var ids []string
+	err := createItem(func(id string) error {
+		ids = append(ids, id)
+		if len(ids) == 1 {
+			return syncer.ErrConflict
+		}
+		return nil
+	})
+	if err != nil || len(ids) != 2 || ids[0] == ids[1] {
+		t.Errorf("got %v after trying %q", err, ids)
+	}
+
+	failed := errors.New("failed")
+	for _, want := range []error{syncer.ErrConflict, failed} {
+		if err := createItem(func(string) error { return want }); !errors.Is(err, want) {
+			t.Errorf("got %v, want %v", err, want)
 		}
 	}
 }

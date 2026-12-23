@@ -17,6 +17,7 @@ import (
 	_ "modernc.org/sqlite" // the database driver
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/syncer"
 )
 
@@ -249,7 +250,7 @@ func (s *store) authenticate(ctx context.Context, token string) (userID string, 
 }
 
 func insertSpace(ctx context.Context, tx *sql.Tx, userID, name string) (api.Space, error) {
-	space := api.Space{ID: rand.Text(), Name: name}
+	space := api.Space{ID: planner.NewID(), Name: name}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO spaces (id, name, created_at) VALUES (?, ?, ?)", space.ID, name, now()); err != nil {
 		return api.Space{}, err
 	}

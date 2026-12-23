@@ -1,7 +1,6 @@
 package server
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
@@ -87,14 +86,21 @@ func (s *Server) createTask(r *http.Request, userID, spaceID string, form taskFo
 	if err != nil {
 		return err
 	}
-	t.Tags["id"] = newItemID()
-	return s.writeTask(r, userID, spaceID, "", t)
+	return createItem(func(id string) error {
+		t.Tags["id"] = id
+		return s.writeTask(r, userID, spaceID, "", t)
+	})
 }
 
-func newItemID() string {
-	id := make([]byte, 8)
-	rand.Read(id) // never fails
-	return fmt.Sprintf("%x", id)
+// createItem calls write with a new ID, and again with another if it's taken.
+func createItem(write func(id string) error) error {
+	var err error
+	for range 3 {
+		if err = write(planner.NewID()); !errors.Is(err, syncer.ErrConflict) {
+			return err
+		}
+	}
+	return err
 }
 
 func (s *Server) writeTask(r *http.Request, userID, spaceID, revision string, t todotxt.Task) error {
