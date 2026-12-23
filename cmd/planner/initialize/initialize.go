@@ -7,9 +7,9 @@ import (
 	"errors"
 	"io/fs"
 
-	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -28,18 +28,17 @@ The files are created with example tasks and events, to show what they can
 have, unless --empty is given or the directory is linked to a space.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			logger := log.FromContext(cmd.Context())
 			for _, name := range files {
 				added, err := planner.InitFile(name, !empty)
 				switch {
 				case errors.Is(err, fs.ErrExist):
-					logger.Info("already exists, skipping", "file", name)
+					cli.Info(cmd, "%s already exists, skipping it", name)
 				case err != nil:
 					return err
 				case added:
-					logger.Info("created with examples", "file", name)
+					cli.Success(cmd, "Created %s with examples", name)
 				default:
-					logger.Info("created", "file", name)
+					cli.Success(cmd, "Created %s", name)
 				}
 			}
 			return nil

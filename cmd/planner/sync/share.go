@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -74,14 +74,13 @@ If there are tasks or events here, it asks before sharing them with the space.`,
 			if err != nil {
 				return err
 			}
-			logger := log.FromContext(cmd.Context())
-			logger.Info("joined and linked to the space", "space", link.Space.Name, "owner", link.Space.Owner, "server", link.Server)
+			cli.Success(cmd, "Joined and linked to the space %q of %s on %s", link.Space.Name, link.Space.Owner, link.Server)
 			_, changes, err := planner.Sync(cmd.Context(), false)
-			logChanges(logger, changes)
+			showChanges(cmd, changes, false)
 			if err != nil {
 				return err
 			}
-			logger.Info("synced", "space", link.Space.Name, "changes", len(changes))
+			showSynced(cmd, link, changes, false)
 			return nil
 		},
 	}

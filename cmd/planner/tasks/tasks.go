@@ -8,7 +8,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/cmd/planner/internal/cli"
@@ -67,7 +66,7 @@ The text can include +projects, @contexts and key:value tags.`,
 			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
-			logTask(cmd, "added", tasks, len(tasks)-1)
+			showTask(cmd, "Added", tasks, len(tasks)-1)
 			return nil
 		},
 	}
@@ -201,7 +200,7 @@ func newEditCommand() *cobra.Command {
 			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
-			logTask(cmd, "edited", tasks, indexes[0])
+			showTask(cmd, "Edited", tasks, indexes[0])
 			return nil
 		},
 	}
@@ -245,14 +244,14 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 	if err != nil {
 		return err
 	}
-	message, unchanged := "marked as done", "already done, skipping"
+	verb, unchanged := "Completed", "already done"
 	if !done {
-		message, unchanged = "marked as not done", "not done, skipping"
+		verb, unchanged = "Reopened", "not done"
 	}
 	var changed []int
 	for _, i := range indexes {
 		if !planner.SetDone(&tasks[i], done, planner.Today()) {
-			logTask(cmd, unchanged, tasks, i)
+			cli.Info(cmd, "Task %d is %s: %s", i+1, unchanged, planner.TaskText(tasks[i]))
 			continue
 		}
 		changed = append(changed, i)
@@ -264,7 +263,7 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 		return err
 	}
 	for _, i := range changed {
-		logTask(cmd, message, tasks, i)
+		showTask(cmd, verb, tasks, i)
 	}
 	return nil
 }
@@ -288,15 +287,16 @@ func newRemoveCommand() *cobra.Command {
 				return err
 			}
 			for _, i := range indexes {
-				logTask(cmd, "removed", tasks, i)
+				showTask(cmd, "Removed", tasks, i)
 			}
 			return nil
 		},
 	}
 }
 
-func logTask(cmd *cobra.Command, message string, tasks []todotxt.Task, i int) {
-	log.FromContext(cmd.Context()).Info(message, "number", i+1, "task", planner.TaskText(tasks[i]))
+// showTask tells what was done to a task.
+func showTask(cmd *cobra.Command, verb string, tasks []todotxt.Task, i int) {
+	cli.Success(cmd, "%s task %d: %s", verb, i+1, planner.TaskText(tasks[i]))
 }
 
 type taskJSON struct {

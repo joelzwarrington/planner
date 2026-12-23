@@ -6,19 +6,17 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"charm.land/log/v2"
 )
 
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	var logs bytes.Buffer
+	var messages bytes.Buffer
 	cmd := NewCommand()
 	cmd.SetArgs(args)
 	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&logs)))
-	return logs.String(), err
+	cmd.SetErr(&messages)
+	err := cmd.ExecuteContext(t.Context())
+	return messages.String(), err
 }
 
 func assertFile(t *testing.T, name, want string) {
@@ -35,7 +33,7 @@ func assertFile(t *testing.T, name, want string) {
 func TestInitCreatesFilesWithExamples(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	logs, err := run(t)
+	messages, err := run(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +45,8 @@ func TestInitCreatesFilesWithExamples(t *testing.T) {
 		if len(got) == 0 {
 			t.Errorf("%s is empty, want examples", name)
 		}
-		if want := "created with examples file=" + name; !strings.Contains(logs, want) {
-			t.Errorf("logs = %q, want them to contain %q", logs, want)
+		if want := "✓ Created " + name + " with examples\n"; !strings.Contains(messages, want) {
+			t.Errorf("messages = %q, want them to contain %q", messages, want)
 		}
 	}
 }
@@ -72,7 +70,7 @@ func TestInitKeepsExistingFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			logs, err := run(t, "--empty")
+			messages, err := run(t, "--empty")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,8 +81,8 @@ func TestInitKeepsExistingFiles(t *testing.T) {
 				}
 				assertFile(t, name, want)
 			}
-			if want := "already exists, skipping file=" + existing; !strings.Contains(logs, want) {
-				t.Errorf("logs = %q, want them to contain %q", logs, want)
+			if want := "𝑖 " + existing + " already exists, skipping it\n"; !strings.Contains(messages, want) {
+				t.Errorf("messages = %q, want them to contain %q", messages, want)
 			}
 		})
 	}

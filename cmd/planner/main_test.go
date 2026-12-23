@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"io"
 	"strings"
 	"testing"
@@ -9,38 +8,37 @@ import (
 	"charm.land/log/v2"
 )
 
-func run(t *testing.T, args ...string) (string, error) {
+func run(t *testing.T, args ...string) (*log.Logger, error) {
 	t.Helper()
-	var logs bytes.Buffer
+	logger := log.New(io.Discard)
 	cmd := newCommand()
 	cmd.SetArgs(args)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&logs)))
-	return logs.String(), err
+	err := cmd.ExecuteContext(log.WithContext(t.Context(), logger))
+	return logger, err
 }
 
 func TestLogLevel(t *testing.T) {
 	tests := []struct {
-		name   string
-		args   []string
-		logged bool
+		name string
+		args []string
+		want log.Level
 	}{
-		{"default", []string{"init"}, true},
-		{"debug", []string{"init", "--log-level", "debug"}, true},
-		{"info", []string{"init", "--log-level", "info"}, true},
-		{"warn", []string{"init", "--log-level", "warn"}, false},
-		{"error before the command", []string{"--log-level", "error", "init"}, false},
+		{"default", []string{"init"}, log.InfoLevel},
+		{"debug", []string{"init", "--log-level", "debug"}, log.DebugLevel},
+		{"warn", []string{"init", "--log-level", "warn"}, log.WarnLevel},
+		{"error before the command", []string{"--log-level", "error", "init"}, log.ErrorLevel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			logs, err := run(t, tt.args...)
+			logger, err := run(t, tt.args...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := strings.Contains(logs, "created"); got != tt.logged {
-				t.Errorf("logs = %q, want info logged: %t", logs, tt.logged)
+			if got := logger.GetLevel(); got != tt.want {
+				t.Errorf("got level %v, want %v", got, tt.want)
 			}
 		})
 	}

@@ -9,7 +9,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/calendartxt"
@@ -74,7 +73,7 @@ such as remind:1d or tz:America/Toronto.`,
 			if err := planner.SaveEvents(events); err != nil {
 				return err
 			}
-			logEvent(cmd, "added", events, len(events)-1)
+			showEvent(cmd, "Added", events, len(events)-1)
 			return nil
 		},
 	}
@@ -217,7 +216,7 @@ If only the start changes, the event keeps its duration.`,
 			if err := planner.SaveEvents(events); err != nil {
 				return err
 			}
-			logEvent(cmd, "edited", events, indexes[0])
+			showEvent(cmd, "Edited", events, indexes[0])
 			return nil
 		},
 	}
@@ -264,7 +263,7 @@ func newRemoveCommand() *cobra.Command {
 				return err
 			}
 			for _, i := range indexes {
-				logEvent(cmd, "removed", events, i)
+				showEvent(cmd, "Removed", events, i)
 			}
 			return nil
 		},
@@ -290,12 +289,13 @@ func skipOccurrence(cmd *cobra.Command, events []calendartxt.Event, i int, date 
 	if err := planner.SaveEvents(events); err != nil {
 		return err
 	}
-	logEvent(cmd, "skipped "+planner.FormatDate(day), events, i)
+	showEvent(cmd, "Skipped "+planner.FormatDate(day)+" of", events, i)
 	return nil
 }
 
-func logEvent(cmd *cobra.Command, message string, events []calendartxt.Event, i int) {
-	log.FromContext(cmd.Context()).Info(message, "number", i+1, "event", planner.EventText(events[i]))
+// showEvent tells what was done to an event.
+func showEvent(cmd *cobra.Command, verb string, events []calendartxt.Event, i int) {
+	cli.Success(cmd, "%s event %d: %s", verb, i+1, planner.EventText(events[i]))
 }
 
 // flagError is [cli.FlagError] with advice on which flags to use.

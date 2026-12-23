@@ -6,9 +6,10 @@ import (
 	"os"
 	"time"
 
-	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/calendartxt"
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
 )
@@ -54,34 +55,38 @@ file.`,
 				}
 			}
 
-			logger := log.FromContext(cmd.Context())
 			for _, w := range append(warnings, result.Warnings...) {
-				logger.Warn(w.String())
+				cli.Warn(cmd, "%s", w)
 			}
-			message := "imported"
 			if dryRun {
-				message = "dry run, nothing was saved"
-				for _, i := range result.Added {
-					logEvent(cmd, "would add", result.Events, i)
+				would := func(verb string, events []calendartxt.Event, indexes []int) {
+					for _, i := range indexes {
+						cli.Info(cmd, "Would %s event %d: %s", verb, i+1, planner.EventText(events[i]))
+					}
 				}
-				for _, i := range result.Updated {
-					logEvent(cmd, "would update", result.Events, i)
-				}
-			}
-			for _, i := range result.Removed {
-				if dryRun {
-					logEvent(cmd, "would remove", existing, i)
-				} else {
-					logEvent(cmd, "removed", existing, i)
+				would("add", result.Events, result.Added)
+				would("update", result.Events, result.Updated)
+				would("remove", existing, result.Removed)
+			} else {
+				for _, i := range result.Removed {
+					showEvent(cmd, "Removed", existing, i)
 				}
 			}
-			logger.Info(message, "added", len(result.Added), "updated", len(result.Updated),
-				"removed", len(result.Removed), "skipped", result.Skipped)
+			counts := fmt.Sprintf("%d added, %d updated, %d removed, %d skipped",
+				len(result.Added), len(result.Updated), len(result.Removed), result.Skipped)
+			switch {
+			case dryRun:
+				cli.Info(cmd, "Dry run, nothing was saved: %s", counts)
+			case result.Changed():
+				cli.Success(cmd, "Imported events: %s", counts)
+			default:
+				cli.Info(cmd, "Nothing to import: %s", counts)
+			}
 			return nil
 		},
 	}
 	flags := cmd.Flags()
 	flags.BoolVar(&update, "update", false, "replace events that were already imported")
-	flags.BoolVar(&dryRun, "dry-run", false, "log what would change without saving")
+	flags.BoolVar(&dryRun, "dry-run", false, "show what would change without saving")
 	return cmd
 }

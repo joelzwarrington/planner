@@ -14,6 +14,7 @@ import (
 
 	"joelw.dev/planner/cmd/planner/events"
 	"joelw.dev/planner/cmd/planner/initialize"
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
 	"joelw.dev/planner/internal/planner"
@@ -21,12 +22,13 @@ import (
 )
 
 func main() {
-	// Commands get the logger with log.FromContext. It writes to stderr, leaving
-	// stdout for command output.
+	// Commands get the logger with log.FromContext, to help with debugging. They tell
+	// what they did with package cli instead. Both write to stderr, leaving stdout
+	// for command output.
 	logger := log.New(os.Stderr)
 	ctx := log.WithContext(context.Background(), logger)
 	if err := newCommand().ExecuteContext(ctx); err != nil {
-		logger.Error(err)
+		cli.Error(os.Stderr, err)
 		os.Exit(1)
 	}
 }
@@ -44,7 +46,7 @@ func newCommand() *cobra.Command {
 		Version:      planner.Version(),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
-		// main logs the error instead.
+		// main shows the error instead.
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if !slices.Contains(logLevels, logLevel) {

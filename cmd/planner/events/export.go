@@ -3,9 +3,9 @@ package events
 import (
 	"io"
 
-	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
 )
@@ -39,7 +39,7 @@ occurrence that was moved, all of it is exported.`,
 			if err := planner.WriteFile(output, func(w io.Writer) error { return ics.Write(w, events) }); err != nil {
 				return err
 			}
-			log.FromContext(cmd.Context()).Info("exported", "events", len(events), "file", output)
+			cli.Success(cmd, "Exported %s to %s", cli.Count(len(events), "event"), output)
 			return nil
 		},
 	}

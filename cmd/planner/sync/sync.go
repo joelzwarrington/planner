@@ -4,10 +4,12 @@ package sync
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/syncer"
@@ -29,16 +31,11 @@ elsewhere, both versions are kept.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			link, changes, err := planner.Sync(cmd.Context(), dryRun)
-			logger := log.FromContext(cmd.Context())
-			logChanges(logger, changes)
+			showChanges(cmd, changes, dryRun)
 			if err != nil {
 				return err
 			}
-			message := "synced"
-			if dryRun {
-				message = "dry run, nothing was changed"
-			}
-			logger.Info(message, "space", link.Space.Name, "changes", len(changes))
+			showSynced(cmd, link, changes, dryRun)
 			return nil
 		},
 	}
@@ -47,18 +44,49 @@ elsewhere, both versions are kept.`,
 	return cmd
 }
 
-func logChanges(logger *log.Logger, changes []planner.SyncedChange) {
+// showChanges tells about the changes that the user may need to look at, which is all
+// of them in a dry run. The others are logged.
+func showChanges(cmd *cobra.Command, changes []planner.SyncedChange, dryRun bool) {
 	for _, c := range changes {
+		noun := strings.TrimSuffix(c.Kind, "s")
 		text := planner.ItemText(c.Kind, c.Item.Text)
-		if c.Op == syncer.Copy {
-			logger.Warn("changed here and elsewhere, keeping both", c.Kind, text)
-			continue
-		}
-		direction := "received"
+		direction := "receive"
 		if c.Sent {
-			direction = "sent"
+			direction = "send"
 		}
-		logger.Info(direction, "change", string(c.Op), c.Kind, text)
+		switch {
+		case c.Op == syncer.Copy:
+			cli.Warn(cmd, "Changed here and elsewhere, keeping both versions of the %s: %s", noun, text)
+		case dryRun:
+			cli.Info(cmd, "Would %s %s %s: %s", direction, opNames[c.Op], noun, text)
+		default:
+			log.FromContext(cmd.Context()).Debug("synced", "direction", direction, "change", string(c.Op), noun, text)
+		}
+	}
+}
+
+// opNames describe an item by what happened to it.
+var opNames = map[syncer.Op]string{syncer.Create: "new", syncer.Update: "changed", syncer.Delete: "removed"}
+
+// showSynced sums up the changes.
+func showSynced(cmd *cobra.Command, link *planner.Link, changes []planner.SyncedChange, dryRun bool) {
+	var sent, received int
+	for _, c := range changes {
+		switch {
+		case c.Op == syncer.Copy: // which was shown already
+		case c.Sent:
+			sent++
+		default:
+			received++
+		}
+	}
+	switch {
+	case len(changes) == 0:
+		cli.Success(cmd, "Already in sync with the space %q", link.Space.Name)
+	case dryRun:
+		cli.Info(cmd, "Dry run, nothing was changed in the space %q: %d to send, %d to receive", link.Space.Name, sent, received)
+	default:
+		cli.Success(cmd, "Synced with the space %q: %d sent, %d received", link.Space.Name, sent, received)
 	}
 }
 
@@ -77,7 +105,7 @@ computer. You can also open the link on another device, such as your phone.`,
 			if err != nil {
 				return err
 			}
-			log.FromContext(cmd.Context()).Info("logged in", "account", account, "server", args[0])
+			cli.Success(cmd, "Logged in to %s as %s", args[0], account)
 			return nil
 		},
 	}
@@ -105,15 +133,14 @@ Your tasks, events and links aren't affected. To sync again, log in again.`,
 				server = args[0]
 			}
 			server, err := planner.Logout(cmd.Context(), server)
-			logger := log.FromContext(cmd.Context())
 			if revokeErr, ok := errors.AsType[*planner.RevokeError](err); ok {
-				logger.Warn("logged out here only, remove this computer on the website too", "server", server, "error", revokeErr.Err)
+				cli.Warn(cmd, "Logged out here only, remove this computer on %s too: %v", server, revokeErr.Err)
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			logger.Info("logged out", "server", server)
+			cli.Success(cmd, "Logged out of %s", server)
 			return nil
 		},
 	}
@@ -146,11 +173,11 @@ that name.`,
 			if err != nil {
 				return loginError(err)
 			}
-			message := "linked to your existing space"
+			kind := "your existing space"
 			if created {
-				message = "linked to a new space"
+				kind = "a new space"
 			}
-			log.FromContext(cmd.Context()).Info(message, "space", link.Space.Name, "server", link.Server)
+			cli.Success(cmd, "Linked to %s %q on %s", kind, link.Space.Name, link.Server)
 			return nil
 		},
 	}

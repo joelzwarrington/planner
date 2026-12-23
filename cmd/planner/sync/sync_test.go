@@ -63,34 +63,34 @@ func (c computer) lines(t *testing.T, name string) string {
 	return strings.Join(lines, "\n")
 }
 
-func (c computer) try(t *testing.T, args ...string) (stdout, logs string, err error) {
+func (c computer) try(t *testing.T, args ...string) (stdout, messages string, err error) {
 	t.Helper()
 	return c.tryWith(t, io.Discard, args...)
 }
 
-func (c computer) tryWith(t *testing.T, stderr io.Writer, args ...string) (stdout, logs string, err error) {
+func (c computer) tryWith(t *testing.T, stderr io.Writer, args ...string) (stdout, messages string, err error) {
 	t.Helper()
 	t.Setenv("HOME", c.home)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("BROWSER", "true") // a command that does nothing
 	t.Chdir(c.dir)
-	var out, logged bytes.Buffer
+	var out, shown bytes.Buffer
 	cmd := &cobra.Command{Use: "planner", SilenceUsage: true, SilenceErrors: true}
 	cmd.AddCommand(NewCommand())
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
-	cmd.SetErr(stderr)
-	err = cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&logged)))
-	return out.String(), logged.String(), err
+	cmd.SetErr(io.MultiWriter(&shown, stderr))
+	err = cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&shown)))
+	return out.String(), shown.String(), err
 }
 
-func (c computer) run(t *testing.T, args ...string) (logs string) {
+func (c computer) run(t *testing.T, args ...string) (messages string) {
 	t.Helper()
-	_, logs, err := c.try(t, args...)
+	_, messages, err := c.try(t, args...)
 	if err != nil {
 		t.Fatalf("%v: %v", args, err)
 	}
-	return logs
+	return messages
 }
 
 // approver is a terminal with a user who approves the code that it shows.
@@ -110,9 +110,9 @@ func (a approver) Write(p []byte) (int, error) {
 
 func (c computer) login(t *testing.T, url string, b *servertest.Browser) {
 	t.Helper()
-	_, logs, err := c.tryWith(t, approver{t, b}, "sync", "login", url)
-	if err != nil || !strings.Contains(logs, "account=joel") {
-		t.Fatalf("got logs %s, error %v", logs, err)
+	_, messages, err := c.tryWith(t, approver{t, b}, "sync", "login", url)
+	if err != nil || !strings.Contains(messages, " as joel") {
+		t.Fatalf("got %s, error %v", messages, err)
 	}
 }
 
@@ -176,8 +176,8 @@ func TestSync(t *testing.T) {
 	laptop.run(t, "sync", "link", "personal")
 
 	// A dry run changes nothing.
-	if logs := desktop.run(t, "sync", "-n"); !strings.Contains(logs, "Christmas") || strings.Contains(logs, "id:") {
-		t.Errorf("got logs %s", logs)
+	if messages := desktop.run(t, "sync", "-n"); !strings.Contains(messages, "Christmas") || strings.Contains(messages, "id:") {
+		t.Errorf("got %s", messages)
 	}
 	equal(t, "tasks after a dry run", desktop.read(t, "todo.txt"), tasks)
 
@@ -188,8 +188,8 @@ func TestSync(t *testing.T) {
 	if n := strings.Count(desktop.read(t, "todo.txt"), " id:"); n != 3 {
 		t.Errorf("%d tasks have an ID", n)
 	}
-	if logs := desktop.run(t, "sync"); !strings.Contains(logs, "changes=0") {
-		t.Errorf("syncing again: got logs %s", logs)
+	if messages := desktop.run(t, "sync"); !strings.Contains(messages, "Already in sync") {
+		t.Errorf("syncing again: got %s", messages)
 	}
 
 	// Change one task on both, delete another on one, and add to both.
@@ -201,8 +201,8 @@ func TestSync(t *testing.T) {
 	lines := strings.SplitAfter(laptop.read(t, "todo.txt"), "\n")
 	laptop.write(t, lines[0]+lines[2]+"Buy milk\n", strings.Replace(laptop.read(t, "calendar.txt"), "14:00", "15:00", 1))
 	desktop.run(t, "sync")
-	if logs := laptop.run(t, "sync"); !strings.Contains(logs, "keeping both") {
-		t.Errorf("got logs %s", logs)
+	if messages := laptop.run(t, "sync"); !strings.Contains(messages, "keeping both") {
+		t.Errorf("got %s", messages)
 	}
 	desktop.run(t, "sync")
 	want := "(B) 2026-12-01 Email @bob about +Launch plans\n(C) 2026-12-01 Email @bob about +Launch plans\nBuy milk\nCall Mom"
@@ -215,8 +215,8 @@ func TestSync(t *testing.T) {
 	work := computer{desktop.home, t.TempDir()}
 	work.write(t, "Write report\n", "")
 	for _, want := range []string{"new space", "existing space"} {
-		if logs := work.run(t, "sync", "link", "work"); !strings.Contains(logs, want) {
-			t.Errorf("got logs %s, want %q", logs, want)
+		if messages := work.run(t, "sync", "link", "work"); !strings.Contains(messages, want) {
+			t.Errorf("got %s, want %q", messages, want)
 		}
 	}
 	work.run(t, "sync")
@@ -231,8 +231,8 @@ func TestSync(t *testing.T) {
 	if _, _, err := work.try(t, "sync", "link", "typo"); err == nil {
 		t.Error("changed the link to a new space without --replace")
 	}
-	if logs := work.run(t, "sync", "link", "typo", "--replace"); !strings.Contains(logs, "new space") {
-		t.Errorf("created a space without linking to it: got logs %s", logs)
+	if messages := work.run(t, "sync", "link", "typo", "--replace"); !strings.Contains(messages, "new space") {
+		t.Errorf("created a space without linking to it: got %s", messages)
 	}
 
 	// Another user has spaces of their own.
@@ -304,8 +304,8 @@ func TestLogout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if logs := c.run(t, "sync", "logout"); !strings.Contains(logs, "logged out") || strings.Contains(logs, "WARN") {
-		t.Errorf("got logs %s", logs)
+	if messages := c.run(t, "sync", "logout"); !strings.Contains(messages, "Logged out") || strings.Contains(messages, "!") {
+		t.Errorf("got %s", messages)
 	}
 	for _, args := range [][]string{{"sync"}, {"sync", "logout"}} {
 		if _, _, err := c.try(t, args...); err == nil || !strings.Contains(err.Error(), "not logged in") {
@@ -340,8 +340,8 @@ func TestLogoutUnreachable(t *testing.T) {
 	if err := os.WriteFile(name, []byte(`{"current": "`+server+`", "tokens": {"`+server+`": "pln_secret"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if logs := c.run(t, "sync", "logout"); !strings.Contains(logs, "logged out here only") {
-		t.Errorf("got logs %s", logs)
+	if messages := c.run(t, "sync", "logout"); !strings.Contains(messages, "Logged out here only") {
+		t.Errorf("got %s", messages)
 	}
 	if data, err := os.ReadFile(name); err != nil || strings.Contains(string(data), "pln_secret") {
 		t.Errorf("the token is still saved: %s, %v", data, err)
@@ -448,9 +448,9 @@ func TestInviteAndJoin(t *testing.T) {
 	fails(member, "invite's link", "join", code)
 	fails(member, "invalid invite", "join", url+"/other?code="+code)
 	browser := signUp(t, url)
-	_, logs, err := member.tryWith(t, approver{t, browser}, "sync", "join", link)
-	if err != nil || !strings.Contains(logs, "owner=joel") {
-		t.Fatalf("got logs %s, error %v", logs, err)
+	_, messages, err := member.tryWith(t, approver{t, browser}, "sync", "join", link)
+	if err != nil || !strings.Contains(messages, "of joel") {
+		t.Fatalf("got %s, error %v", messages, err)
 	}
 	equal(t, "tasks", member.lines(t, "todo.txt"), "Buy milk")
 	fails(member, "only the owner", "invite")

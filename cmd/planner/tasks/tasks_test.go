@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/log/v2"
-
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -19,7 +17,7 @@ func run(t *testing.T, args ...string) (string, error) {
 	cmd.SetArgs(args)
 	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
-	err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(io.Discard)))
+	err := cmd.ExecuteContext(t.Context())
 	return out.String(), err
 }
 

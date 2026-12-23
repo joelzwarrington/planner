@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"charm.land/log/v2"
-
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
@@ -191,20 +189,21 @@ func TestImportReplacementOfEventWithoutID(t *testing.T) {
 func TestImportWithoutUID(t *testing.T) {
 	setup(t, "")
 	const in = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270101\r\nSUMMARY:Rent\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-	var logs bytes.Buffer
+	var messages bytes.Buffer
 	for range 2 {
 		cmd := NewCommand()
 		cmd.SetArgs([]string{"import", "-"})
 		cmd.SetIn(strings.NewReader(in))
-		if err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(&logs))); err != nil {
+		cmd.SetErr(&messages)
+		if err := cmd.ExecuteContext(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got, want := readCalendar(t), "2027-01-01 Rent\n2027-01-01 Rent\n"; got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	if !strings.Contains(logs.String(), "Rent: it has no ID") {
-		t.Errorf("no warning in\n%s", &logs)
+	if !strings.Contains(messages.String(), "! Rent: it has no ID") {
+		t.Errorf("no warning in\n%s", &messages)
 	}
 }
 
