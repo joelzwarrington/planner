@@ -107,7 +107,7 @@ func serve(ctx context.Context, addr string, config server.Config) (err error) {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
-	logger.InfoContext(ctx, "listening", "address", listener.Addr().String(), "url", config.URL, "signup_code", config.SignupCode != "")
+	logger.InfoContext(ctx, "listening", "address", listener.Addr().String(), "url", config.URL)
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()
