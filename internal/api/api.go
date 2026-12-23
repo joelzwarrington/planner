@@ -1,4 +1,9 @@
 // Package api has the types of plannerd's REST API, and a client for it.
+//
+// Requests need an "Authorization: Bearer <token>" header, except to log in.
+// Writing an item needs If-Match with its revision, or "If-None-Match: *" to
+// create it, and fails with status 412 if it has changed. Listing changes fails
+// with 410 if the server doesn't know the cursor.
 package api
 
 import (

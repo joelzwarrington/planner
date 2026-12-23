@@ -19,7 +19,23 @@ planner events import calendar.ics
 
 Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
 
-To sync between computers, run your own [plannerd](docs/plannerd.md) server.
+## Syncing
+
+To sync between computers, run your own [plannerd](cmd/plannerd/README.md) server. Then, on each computer:
+
+```sh
+planner sync login https://planner.example.com
+planner sync link
+planner sync
+```
+
+Or run `planner` and press `ctrl+s`, which does all three and then keeps the directory synced.
+
+Logging in opens the server's website, where you sign in or sign up with a passkey. Only approve the computer if the page shows the same code as your terminal.
+
+Each directory syncs with one space, `personal` by default. Use `planner sync link work` for another one, which is created if it doesn't exist.
+
+Syncing adds an `id:` tag to each task and event. If something was changed in two places, both versions are kept.
 
 ## Packages
 
