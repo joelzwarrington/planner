@@ -27,11 +27,11 @@ go install joelw.dev/planner/cmd/planner@latest
 
 planner init
 planner tasks add "Call Mom +Family @phone" --due tomorrow
-planner tasks list
+planner tasks
 planner tasks done 1
 planner tasks remove call mom
 planner events add "Team sync" --start "tomorrow 10:30" --every week
-planner events list
+planner events
 planner events export -o calendar.ics
 planner events import calendar.ics
 ```

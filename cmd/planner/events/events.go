@@ -22,14 +22,14 @@ func NewCommand() *cobra.Command {
 		Use:     "events",
 		Aliases: []string{"event"},
 		Short:   "Manage calendar events",
+		Long:    "Manage calendar events.\n\nWithout a command, this lists upcoming events.",
 		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return cmd.Help()
-		},
 	}
+	list := newListCommand()
+	cli.DefaultTo(cmd, list)
 	cmd.AddCommand(
 		newAddCommand(),
-		newListCommand(),
+		list,
 		newEditCommand(),
 		newRemoveCommand(),
 		newExportCommand(),

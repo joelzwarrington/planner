@@ -63,6 +63,13 @@ func isNumber(s string) bool {
 	return err == nil
 }
 
+// DefaultTo makes cmd do the same as sub, and take the same flags, when it's run
+// without a subcommand.
+func DefaultTo(cmd, sub *cobra.Command) {
+	cmd.RunE = sub.RunE
+	cmd.Flags().AddFlagSet(sub.Flags())
+}
+
 // WriteJSON writes v as indented JSON.
 func WriteJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)

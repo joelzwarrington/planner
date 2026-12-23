@@ -21,14 +21,14 @@ func NewCommand() *cobra.Command {
 		Use:     "tasks",
 		Aliases: []string{"task"},
 		Short:   "Manage tasks",
+		Long:    "Manage tasks.\n\nWithout a command, this lists tasks that aren't done.",
 		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return cmd.Help()
-		},
 	}
+	list := newListCommand()
+	cli.DefaultTo(cmd, list)
 	cmd.AddCommand(
 		newAddCommand(),
-		newListCommand(),
+		list,
 		newEditCommand(),
 		newDoneCommand(),
 		newUndoCommand(),

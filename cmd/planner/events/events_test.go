@@ -135,6 +135,7 @@ func TestList(t *testing.T) {
 3  Mon 2027-01-11 to Tue 2027-01-12  all day            Trip +Family
 2  Wed 2027-01-13                    22:00-02:00 (+1d)  Sync, moved
 `},
+		{"--from 2027-01-12 -P Family", "3  Mon 2027-01-11 to Tue 2027-01-12  all day  Trip +Family\n"},
 		{"list --from 2027-01-12 -P Family", "3  Mon 2027-01-11 to Tue 2027-01-12  all day  Trip +Family\n"},
 		{"list --from 2027-01-14 --to 2027-01-17 -c bob --json", "[]\n"},
 	}

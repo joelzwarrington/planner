@@ -101,6 +101,8 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 		{"remove", "a"},
 		{"undo", "one"},
 		{"list", "--all", "--done"},
+		{"--all", "--done"},
+		{"unknown"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			setup(t, sample)
@@ -130,6 +132,9 @@ func TestList(t *testing.T) {
 		args string
 		want string // numbers of the listed tasks
 	}{
+		{"", "1 2"},
+		{"--done", "3"},
+		{"-P Family", "2"},
 		{"list", "1 2"},
 		{"list --all", "1 2 3"},
 		{"list --done", "3"},
