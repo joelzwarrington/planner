@@ -18,6 +18,8 @@ plannerd --db /var/lib/plannerd/plannerd.db --url https://planner.example.com --
 - Without a signup code, anyone who can reach the server can create an account, up to `--max-users`.
 - Whoever runs the server can read its users' tasks and events. Use an encrypted disk, and encrypt backups.
 
+[deploy](../../deploy/README.md) has scripts that set all of this up on a server, with backups.
+
 To try it on your own computer, run `plannerd` and open <http://localhost:8080>. Passkeys don't work on `127.0.0.1`.
 
 ## Accounts

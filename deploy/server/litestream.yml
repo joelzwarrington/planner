@@ -1,0 +1,23 @@
+# The variables are from litestream.env.
+socket:
+  enabled: true
+  path: /run/litestream/litestream.sock
+
+# How far back the database can be restored to.
+snapshot:
+  interval: 24h
+  retention: 720h
+
+dbs:
+  - path: /var/lib/plannerd/plannerd.db
+    replica:
+      type: s3
+      endpoint: ${BACKUP_ENDPOINT}
+      region: auto
+      bucket: ${BACKUP_BUCKET}
+      path: plannerd
+      access-key-id: ${BACKUP_ACCESS_KEY_ID}
+      secret-access-key: ${BACKUP_SECRET_ACCESS_KEY}
+      # Cloudflare encrypts with this key, but doesn't keep it.
+      sse-customer-algorithm: AES256
+      sse-customer-key: ${BACKUP_ENCRYPTION_KEY}

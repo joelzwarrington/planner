@@ -1,0 +1,36 @@
+[Unit]
+Description=plannerd
+Documentation=https://github.com/joelzwarrington/planner
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+# plannerd would create an empty database, when it should be restored.
+AssertPathExists=/var/lib/plannerd/plannerd.db
+
+[Service]
+User=plannerd
+EnvironmentFile=/etc/plannerd/plannerd.env
+ExecStart=/usr/local/bin/plannerd --db /var/lib/plannerd/plannerd.db --url ${PLANNERD_URL} --passkey-domain=${PLANNERD_PASSKEY_DOMAIN} --client-ip-header X-Forwarded-For
+Restart=always
+RestartSec=2
+TimeoutStopSec=40
+
+StateDirectory=plannerd
+StateDirectoryMode=0700
+UMask=0077
+CapabilityBoundingSet=
+LockPersonality=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

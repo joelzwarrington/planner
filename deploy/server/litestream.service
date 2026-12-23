@@ -1,0 +1,36 @@
+# Replaces the service of Litestream's package, which runs as root.
+[Unit]
+Description=Litestream, which backs up plannerd's database
+Documentation=https://litestream.io
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+AssertPathExists=/var/lib/plannerd/plannerd.db
+
+[Service]
+User=plannerd
+EnvironmentFile=/etc/plannerd/litestream.env
+ExecStart=/usr/bin/litestream replicate -config /etc/plannerd/litestream.yml
+Restart=always
+RestartSec=5
+
+StateDirectory=plannerd
+StateDirectoryMode=0700
+RuntimeDirectory=litestream
+UMask=0077
+CapabilityBoundingSet=
+LockPersonality=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

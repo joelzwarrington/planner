@@ -55,3 +55,14 @@ tasks:
       - cmd: go mod tidy -diff
       - task: vet
       - task: test
+
+  infra:
+    desc: Create or change the server that deploy/README.md describes
+    cmd: deploy/infra.sh {{.CLI_ARGS}}
+    interactive: true
+
+  deploy:
+    desc: Install plannerd on that server
+    cmds:
+      - task check # on its own, as it would pass the arguments on to go test
+      - deploy/deploy.sh {{.CLI_ARGS}}

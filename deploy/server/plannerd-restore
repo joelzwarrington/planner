@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Replaces plannerd's database with an earlier one. The current one is kept.
+#
+# Usage: plannerd-restore <time, such as 2027-01-06T15:04:05Z, or backup file>
+set -euo pipefail
+
+data=/var/lib/plannerd
+db=$data/plannerd.db
+
+[[ $# == 1 ]] || { echo "usage: plannerd-restore <time, such as 2027-01-06T15:04:05Z, or backup file>" >&2; exit 2; }
+
+# Get the database first, so that nothing changes if that fails.
+new=$data/restored.db
+rm -f "$new" "$new"-*
+if [[ -f $1 ]]; then
+  install -m 0600 -o plannerd -g plannerd "$1" "$new"
+else
+  systemd-run --quiet --wait --pipe --collect -p User=plannerd -p UMask=0077 \
+    -p EnvironmentFile=/etc/plannerd/litestream.env \
+    litestream restore -config /etc/plannerd/litestream.yml -integrity-check quick -timestamp "$1" -o "$new" "$db"
+fi
+
+old=$data/replaced-$(date -u +%Y%m%dT%H%M%SZ)
+systemctl stop plannerd litestream
+install -d -m 0700 -o plannerd -g plannerd "$old"
+for file in "$db" "$db-wal" "$db-shm"; do
+  [[ ! -e $file ]] || mv "$file" "$old"
+done
+# What Litestream remembers is about the old database.
+rm -rf "$data/.plannerd.db-litestream"
+mv "$new" "$db"
+systemctl start plannerd litestream
+echo "Restored. The previous database is in $old"
+
+for attempt in {1..10}; do
+  sleep 1
+  runuser -u plannerd -- litestream sync -wait -timeout 60 -socket /run/litestream/litestream.sock "$db" >/dev/null 2>&1 && exit
+done
+echo "It isn't being backed up, see: journalctl -u litestream" >&2
+exit 1
