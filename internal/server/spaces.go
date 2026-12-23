@@ -60,8 +60,15 @@ type itemRow struct {
 // inSpace is for pages about a space of the user who's signed in.
 func (s *Server) inSpace(h memberHandler) handler {
 	return s.signedIn(func(w http.ResponseWriter, r *http.Request, sess *session) error {
-		return s.owned(h)(w, r, sess.userID)
+		return s.joined(h)(w, r, sess.userID)
 	})
+}
+
+// ownSpace is for pages about a space that only its owner can use.
+func (s *Server) ownSpace(h memberHandler) sessionHandler {
+	return func(w http.ResponseWriter, r *http.Request, sess *session) error {
+		return s.owned(h)(w, r, sess.userID)
+	}
 }
 
 func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *session) error {

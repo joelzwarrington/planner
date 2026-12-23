@@ -1,0 +1,8 @@
+{{define "content"}}
+<p><strong>{{.Data.Space.Owner}}</strong> invited you to the space <strong>{{.Data.Space.Name}}</strong>.</p>
+<p>You're signed in as <strong>{{.Data.Account}}</strong>. Everyone in the space can see your account name, and the tasks and events that you add to it.</p>
+<form method="post" action="/join">
+  <input type="hidden" name="code" value="{{.Data.Code}}">
+  <button>Join space</button>
+</form>
+{{end}}

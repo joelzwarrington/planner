@@ -24,10 +24,15 @@ import (
 // Tokens stop working when they haven't been used for this long.
 const tokenLifetime = 90 * 24 * time.Hour
 
-const roleOwner = "owner"
+// Members can use a space, and only its owner can also manage it. Each space has one
+// owner.
+const (
+	roleOwner  = "owner"
+	roleMember = "member"
+)
 
 // The version of the schema, held in the database's user_version.
-const schemaVersion = 2
+const schemaVersion = 3
 
 // Items belong to a space, and members give users access to it. The history has
 // every version of every item, including the current one. A version that deleted
@@ -36,6 +41,8 @@ const schemaVersion = 2
 // Sessions are for browsers. One without a verified_at is from a recovery code,
 // and can only add a passkey. Tokens are for the CLI, which gets one from a
 // cli_login that has a user_id, meaning that they approved it.
+//
+// An invite is deleted once someone uses it to become a member.
 const schema = `
 CREATE TABLE users (
 	id         TEXT PRIMARY KEY,
@@ -121,6 +128,18 @@ CREATE TABLE items (
 	PRIMARY KEY (space_id, kind, id)
 ) STRICT;
 CREATE INDEX items_seq ON items (space_id, kind, seq);
+` + invitesSchema
+
+// Added in version 3.
+const invitesSchema = `
+CREATE TABLE invites (
+	hash       BLOB PRIMARY KEY,
+	id         TEXT NOT NULL UNIQUE,
+	space_id   TEXT NOT NULL REFERENCES spaces (id),
+	created_at TEXT NOT NULL,
+	expires_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX invites_space ON invites (space_id);
 `
 
 var (
@@ -177,6 +196,9 @@ func (s *store) migrate(ctx context.Context) error {
 			return err
 		case 1:
 			return errors.New("the database is from a version that used SSH keys to log in, start with a new file")
+		case 2:
+			_, err := tx.ExecContext(ctx, invitesSchema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
+			return err
 		}
 		return fmt.Errorf("the database has version %d, but this plannerd needs %d", version, schemaVersion)
 	})
@@ -258,19 +280,22 @@ func insertSpace(ctx context.Context, tx *sql.Tx, userID, name string) (api.Spac
 	return space, err
 }
 
+// spaces returns the spaces that a user has access to, starting with their own.
 func (s *store) spaces(ctx context.Context, userID string) ([]api.Space, error) {
 	spaces := []api.Space{}
 	err := s.span(ctx, "list spaces", func(ctx context.Context) error {
 		rows, err := s.db.QueryContext(ctx, `
-			SELECT s.id, s.name FROM spaces s JOIN members m ON m.space_id = s.id
-			WHERE m.user_id = ? ORDER BY s.created_at, s.id`, userID)
+			SELECT s.id, s.name, iif(m.role = ?, '', u.name)
+			FROM members m JOIN spaces s ON s.id = m.space_id
+			JOIN members o ON o.space_id = s.id AND o.role = ? JOIN users u ON u.id = o.user_id
+			WHERE m.user_id = ? ORDER BY m.role != ?, s.created_at, s.id`, roleOwner, roleOwner, userID, roleOwner)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var space api.Space
-			if err := rows.Scan(&space.ID, &space.Name); err != nil {
+			if err := rows.Scan(&space.ID, &space.Name, &space.Owner); err != nil {
 				return err
 			}
 			spaces = append(spaces, space)

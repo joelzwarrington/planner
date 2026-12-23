@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -366,4 +368,105 @@ func TestLoginAddress(t *testing.T) {
 			t.Errorf("%s: got error %v, want %q", address, err, want)
 		}
 	}
+}
+
+func TestSyncShared(t *testing.T) {
+	url := startServer(t)
+	owner, member := signUp(t, url), signUp(t, url)
+	theirs, own := newComputer(t), newComputer(t)
+	theirs.login(t, url, owner)
+	own.login(t, url, member)
+	theirs.write(t, "Buy milk\n", "")
+	theirs.run(t, "sync", "link")
+	theirs.run(t, "sync")
+
+	do := func(b *servertest.Browser, method, path string, form neturl.Values) servertest.Response {
+		t.Helper()
+		res, err := b.Do(t.Context(), method, path, form)
+		if err != nil || res.Status != http.StatusOK {
+			t.Fatalf("%s %s: got %+v, %v", method, path, res, err)
+		}
+		return res
+	}
+	res := do(owner, "GET", "/spaces", nil)
+	space := regexp.MustCompile(`href="/spaces/(\w+)"`).FindStringSubmatch(res.Body)[1]
+	res = do(owner, "POST", "/spaces/"+space+"/invites", neturl.Values{})
+	code := regexp.MustCompile(`/join\?code=(\w+)`).FindStringSubmatch(res.Body)[1]
+	do(member, "POST", "/join", neturl.Values{"code": {code}})
+
+	// The default is still their own space, though the shared one has the same name.
+	own.run(t, "sync", "link")
+	own.run(t, "sync")
+	equal(t, "own tasks", own.read(t, "todo.txt"), "")
+
+	shared := computer{own.home, t.TempDir()}
+	shared.write(t, "Buy bread\n", "")
+	shared.run(t, "sync", "link", space)
+	shared.run(t, "sync")
+	theirs.run(t, "sync")
+	for _, c := range []computer{shared, theirs} {
+		equal(t, "shared tasks", c.lines(t, "todo.txt"), "Buy bread\nBuy milk")
+	}
+
+	do(member, "POST", "/spaces/"+space+"/leave", neturl.Values{})
+	if _, _, err := shared.try(t, "sync"); err == nil || !strings.Contains(err.Error(), "no longer have access") {
+		t.Errorf("syncing after leaving: got error %v", err)
+	}
+	equal(t, "tasks after leaving", shared.lines(t, "todo.txt"), "Buy bread\nBuy milk")
+}
+
+func TestInviteAndJoin(t *testing.T) {
+	url := startServer(t)
+	owner := newComputer(t)
+	owner.login(t, url, signUp(t, url))
+	owner.write(t, "Buy milk\n", "")
+	if _, _, err := owner.try(t, "sync", "invite"); err == nil || !strings.Contains(err.Error(), "planner sync link") {
+		t.Errorf("inviting without a link: got error %v", err)
+	}
+	owner.run(t, "sync", "link")
+	owner.run(t, "sync")
+	invite := func(args ...string) (link, code string) {
+		t.Helper()
+		out, _, err := owner.try(t, append([]string{"sync", "invite"}, args...)...)
+		match := regexp.MustCompile(`(?s)(http\S+/join\?code=(\w+))\n.*planner sync join (\w+)\n`).FindStringSubmatch(out)
+		if err != nil || match == nil || match[2] != match[3] {
+			t.Fatalf("got %s, %v", out, err)
+		}
+		return match[1], match[2]
+	}
+	fails := func(c computer, want string, args ...string) {
+		t.Helper()
+		if _, _, err := c.try(t, append([]string{"sync"}, args...)...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: got error %v, want %q", args, err, want)
+		}
+	}
+	fails(owner, `don't have a space "typo"`, "invite", "typo")
+
+	// A link is enough for someone new, in a directory without files.
+	link, code := invite()
+	member := computer{t.TempDir(), t.TempDir()}
+	fails(member, "invite's link", "join", code)
+	fails(member, "invalid invite", "join", url+"/other?code="+code)
+	browser := signUp(t, url)
+	_, logs, err := member.tryWith(t, approver{t, browser}, "sync", "join", link)
+	if err != nil || !strings.Contains(logs, "owner=joel") {
+		t.Fatalf("got logs %s, error %v", logs, err)
+	}
+	equal(t, "tasks", member.lines(t, "todo.txt"), "Buy milk")
+	fails(member, "only the owner", "invite")
+
+	// Neither a linked directory nor saying no uses up the invite.
+	_, code = invite("personal")
+	other := newComputer(t)
+	other.login(t, url, signUp(t, url))
+	other.run(t, "sync", "link")
+	fails(other, "already linked", "join", code)
+	private := computer{other.home, t.TempDir()}
+	private.write(t, "Buy bread\n", "")
+	fails(private, "didn't join", "join", code)
+	private.run(t, "sync", "join", strings.ToLower(code), "--yes")
+	owner.run(t, "sync")
+	equal(t, "shared tasks", owner.lines(t, "todo.txt"), "Buy bread\nBuy milk")
+
+	fails(computer{other.home, t.TempDir()}, "already used", "join", code)
 }

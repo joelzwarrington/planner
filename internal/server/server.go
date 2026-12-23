@@ -1,5 +1,5 @@
-// Package server implements plannerd, which syncs tasks and events between the
-// user's computers.
+// Package server implements plannerd, which syncs tasks and events between
+// computers, and between the members of a space.
 package server
 
 import (
@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -111,7 +112,9 @@ func New(ctx context.Context, config Config) (*Server, error) {
 	s.handle("DELETE /api/token", s.user(s.deleteToken))
 	s.handle("GET /api/spaces", s.user(s.listSpaces))
 	s.handle("POST /api/spaces", s.user(s.createSpace))
-	s.handle("PATCH /api/spaces/{space}", s.member(s.renameSpace))
+	s.handle("PATCH /api/spaces/{space}", s.user(s.owned(s.renameSpace)))
+	s.handle("POST /api/spaces/{space}/invites", s.user(s.owned(s.createInvite)))
+	s.handle("POST /api/join", s.limit(s.limiter, s.user(s.joinSpace)))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
 		path := "/api/spaces/{space}/" + kind
 		s.handle("GET "+path, s.member(s.listItems(kind)))
@@ -336,20 +339,25 @@ func (s *Server) user(h userHandler) handler {
 type memberHandler func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error
 
 // member is for API requests about a space.
-func (s *Server) member(h memberHandler) handler { return s.user(s.owned(h)) }
+func (s *Server) member(h memberHandler) handler { return s.user(s.joined(h)) }
 
-// owned is for requests about a space. All of them go through here, which is what
-// keeps users out of each other's spaces.
-func (s *Server) owned(h memberHandler) userHandler {
+// joined is for requests about a space from any of its members.
+func (s *Server) joined(h memberHandler) userHandler { return s.withRole(h, roleOwner, roleMember) }
+
+// owned is for requests about a space that only its owner can make.
+func (s *Server) owned(h memberHandler) userHandler { return s.withRole(h, roleOwner) }
+
+// withRole is for requests about a space from users with one of the roles in it. All
+// of them go through here, which is what keeps users out of each other's spaces.
+func (s *Server) withRole(h memberHandler, roles ...string) userHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID string) error {
 		spaceID := r.PathValue("space")
 		role, err := s.store.role(r.Context(), spaceID, userID)
 		if err != nil {
 			return err
 		}
-		// Other roles are for sharing, and will need to be checked by method.
-		if role != roleOwner {
-			return errNotFound
+		if !slices.Contains(roles, role) {
+			return &statusError{status: http.StatusForbidden, message: "only the owner of the space can do that"}
 		}
 		trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("plannerd.space.id", spaceID))
 		return h(w, r, userID, spaceID)

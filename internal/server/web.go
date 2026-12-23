@@ -35,7 +35,7 @@ var pages = func() map[string]*template.Template {
 		// The dashboard fills the screen, without the layout.
 		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
 	}
-	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task"} {
+	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task", "members", "join"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -81,6 +81,13 @@ func (s *Server) handleWeb() {
 	page("POST /spaces/{space}/tasks/edit", s.inSpace(s.editTask))
 	page("POST /spaces/{space}/tasks/done", s.inSpace(s.setTaskDone))
 	page("POST /spaces/{space}/events", s.inSpace(s.addEvent))
+	page("GET /spaces/{space}/members", s.inSpace(s.membersPage))
+	page("POST /spaces/{space}/members/remove", s.signedIn(s.ownSpace(s.removeMember)))
+	page("POST /spaces/{space}/leave", s.inSpace(s.leave))
+	page("POST /spaces/{space}/invites", s.signedIn(verified(s.ownSpace(s.addInvite))))
+	page("POST /spaces/{space}/invites/remove", s.signedIn(s.ownSpace(s.removeInvite)))
+	page("GET /join", s.limit(s.limiter, s.signedIn(s.joinPage)))
+	page("POST /join", s.limit(s.limiter, s.signedIn(s.join)))
 	page("GET /login", s.signInPage("login", "Sign in"))
 	page("GET /register", s.signInPage("register", "Create an account"))
 	page("GET /recover", s.recoverPage)
@@ -253,6 +260,8 @@ func safeNext(next string) string {
 			return "/approve?" + url.Values{"code": {code}}.Encode()
 		}
 		return "/approve"
+	case u.Path == "/join":
+		return "/join?" + url.Values{"code": {u.Query().Get("code")}}.Encode()
 	case u.Path == "/settings", strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
 		return (&url.URL{Path: u.Path}).String()
 	}

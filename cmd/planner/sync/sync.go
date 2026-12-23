@@ -30,18 +30,7 @@ elsewhere, both versions are kept.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			link, changes, err := planner.Sync(cmd.Context(), dryRun)
 			logger := log.FromContext(cmd.Context())
-			for _, c := range changes {
-				text := planner.ItemText(c.Kind, c.Item.Text)
-				if c.Op == syncer.Copy {
-					logger.Warn("changed here and elsewhere, keeping both", c.Kind, text)
-					continue
-				}
-				direction := "received"
-				if c.Sent {
-					direction = "sent"
-				}
-				logger.Info(direction, "change", string(c.Op), c.Kind, text)
-			}
+			logChanges(logger, changes)
 			if err != nil {
 				return err
 			}
@@ -54,8 +43,23 @@ elsewhere, both versions are kept.`,
 		},
 	}
 	cmd.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show what would change without changing it")
-	cmd.AddCommand(newLoginCommand(), newLogoutCommand(), newLinkCommand())
+	cmd.AddCommand(newLoginCommand(), newLogoutCommand(), newLinkCommand(), newInviteCommand(), newJoinCommand())
 	return cmd
+}
+
+func logChanges(logger *log.Logger, changes []planner.SyncedChange) {
+	for _, c := range changes {
+		text := planner.ItemText(c.Kind, c.Item.Text)
+		if c.Op == syncer.Copy {
+			logger.Warn("changed here and elsewhere, keeping both", c.Kind, text)
+			continue
+		}
+		direction := "received"
+		if c.Sent {
+			direction = "sent"
+		}
+		logger.Info(direction, "change", string(c.Op), c.Kind, text)
+	}
 }
 
 func newLoginCommand() *cobra.Command {
@@ -69,15 +73,20 @@ computer. You can also open the link on another device, such as your phone.`,
 		Example: `  planner sync login https://planner.example.com`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			account, err := planner.Login(cmd.Context(), args[0], func(code, link string) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "Your code is %s\n\nApprove this computer if the page shows the same code:\n%s\n\n", code, link)
-			})
+			account, err := planner.Login(cmd.Context(), args[0], showLogin(cmd))
 			if err != nil {
 				return err
 			}
 			log.FromContext(cmd.Context()).Info("logged in", "account", account, "server", args[0])
 			return nil
 		},
+	}
+}
+
+// showLogin returns a function that shows the code and link of a login.
+func showLogin(cmd *cobra.Command) func(code, link string) {
+	return func(code, link string) {
+		fmt.Fprintf(cmd.ErrOrStderr(), "Your code is %s\n\nApprove this computer if the page shows the same code:\n%s\n\n", code, link)
 	}
 }
 

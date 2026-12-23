@@ -55,6 +55,14 @@ Logging in opens the server's website, where you sign in or sign up with a passk
 
 Each directory syncs with one space, `personal` by default. Use `planner sync link work` for another one, which is created if it doesn't exist.
 
+To share the space that a directory syncs with, make an invite, which works for one person:
+
+```sh
+planner sync invite
+```
+
+They run `planner sync join` with its link or, if they're already logged in, just its code. That also links their directory to the space and syncs it. Everyone in a space can see and change everything in it. You can also make invites, join and remove members on the website.
+
 Syncing adds an `id:` tag to each task and event. If something was changed in two places, both versions are kept.
 
 ## Packages

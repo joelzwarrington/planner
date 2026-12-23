@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // LoginRequest starts a login, which the user approves in a browser.
@@ -48,11 +49,53 @@ type Login struct {
 type Space struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Owner is the account that shares it with the user, or empty if it's their own.
+	Owner string `json:"owner,omitempty"`
 }
 
 // SpaceRequest creates or renames a space.
 type SpaceRequest struct {
 	Name string `json:"name"`
+}
+
+// Invite lets one person join a space.
+type Invite struct {
+	Code      string    `json:"code"`
+	URL       string    `json:"url"` // of the page to join it
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// JoinRequest joins the space that an invite is for.
+type JoinRequest struct {
+	Code string `json:"code"`
+}
+
+// InviteURL returns the page to join a space with an invite's code, on the server at
+// a URL.
+func InviteURL(server, code string) string {
+	return server + "/join?" + url.Values{"code": {code}}.Encode()
+}
+
+// ParseInvite returns the code of an invite, given that or its URL. The server is
+// empty if it's only a code.
+func ParseInvite(s string) (server, code string, err error) {
+	invalid := errors.New("invalid invite, want its code or link")
+	code = strings.TrimSpace(s)
+	if strings.Contains(code, "://") {
+		u, err := url.Parse(code)
+		if err != nil || u.Path != "/join" {
+			return "", "", invalid
+		}
+		if server, err = ParseURL(u.Scheme + "://" + u.Host); err != nil {
+			return "", "", err
+		}
+		code = u.Query().Get("code")
+	}
+	code = strings.ToUpper(code)
+	if code == "" || strings.ContainsFunc(code, func(r rune) bool { return (r < 'A' || r > 'Z') && (r < '0' || r > '9') }) {
+		return "", "", invalid
+	}
+	return server, code, nil
 }
 
 // ItemRequest creates or replaces an item.

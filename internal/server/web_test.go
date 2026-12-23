@@ -425,6 +425,7 @@ func TestWebSecurity(t *testing.T) {
 		"/approve?code=bcdfghjk&x=y":       "/approve?code=BCDF-GHJK",
 		"/approve":                         "/approve",
 		"/settings":                        "/settings",
+		"/join?code=ABC%26&x=y":            "/join?code=ABC%26",
 		"/spaces/A/tasks":                  "/spaces/A/tasks",
 		"/spaces/..//evil.example.com":     "/spaces",
 		"":                                 "/spaces",

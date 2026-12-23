@@ -315,7 +315,7 @@ func (c *connection) viewSpaces(width, height int, s styles) string {
 	// All of them count, so that the list doesn't move sideways while scrolling.
 	widest := ansi.StringWidth(newSpace)
 	for _, space := range c.spaces {
-		widest = max(widest, ansi.StringWidth(clean(space.Name)))
+		widest = max(widest, ansi.StringWidth(spaceLabel(space)))
 	}
 	width = min(width, widest+2)
 	height = max(1, height)
@@ -324,7 +324,7 @@ func (c *connection) viewSpaces(width, height int, s styles) string {
 	for i := first; i <= len(c.spaces) && len(rows) < height; i++ {
 		marker, name := "  ", newSpace
 		if i < len(c.spaces) {
-			name = clean(c.spaces[i].Name)
+			name = spaceLabel(c.spaces[i])
 		}
 		if i == c.space {
 			marker, name = "› ", s.title.Render(name)
@@ -332,6 +332,14 @@ func (c *connection) viewSpaces(width, height int, s styles) string {
 		rows = append(rows, ansi.Truncate(s.label.Render(marker)+name, width, "…"))
 	}
 	return lipgloss.NewStyle().Width(width).Render(strings.Join(rows, "\n"))
+}
+
+// spaceLabel returns the name of a space, and who shares it if it's not the user's.
+func spaceLabel(space api.Space) string {
+	if space.Owner == "" {
+		return clean(space.Name)
+	}
+	return clean(space.Name) + " (shared by " + clean(space.Owner) + ")"
 }
 
 func (c *connection) viewWaiting(text string, s styles) string {

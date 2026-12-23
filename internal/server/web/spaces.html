@@ -10,12 +10,13 @@
 <ul class="rows spaces">
   {{- range .Data.Spaces}}
   <li>
-    <div><a href="/spaces/{{.ID}}">{{.Name}}</a></div>
+    <div><a href="/spaces/{{.ID}}">{{.Name}}</a>{{with .Owner}}<small>Shared by {{.}}</small>{{end}}</div>
     <span class="links">
       <a href="/spaces/{{.ID}}" aria-label="Calendar of {{.Name}}">Calendar</a>
       <a href="/spaces/{{.ID}}/tasks" aria-label="Tasks in {{.Name}}">Tasks</a>
       <a href="/spaces/{{.ID}}/events" aria-label="Events in {{.Name}}">Events</a>
       <a href="/spaces/{{.ID}}/dashboard" aria-label="Dashboard of {{.Name}}">Dashboard</a>
+      <a href="/spaces/{{.ID}}/members" aria-label="Members of {{.Name}}">Members</a>
     </span>
   </li>
   {{- end}}

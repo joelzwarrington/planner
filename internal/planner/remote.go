@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -270,8 +271,34 @@ func forgetSynced(name string) error {
 // DefaultSpace is the name of the space that new accounts have.
 const DefaultSpace = "personal"
 
+// findSpace returns the space with a name or ID, or nothing if there is none. The
+// user's own spaces come before those of others.
+func findSpace(spaces []api.Space, space string) ([]api.Space, error) {
+	var found []api.Space
+	for _, s := range spaces {
+		if s.ID == space {
+			return []api.Space{s}, nil
+		}
+		if s.Name == space {
+			found = append(found, s)
+		}
+	}
+	// Others can share spaces with the same name, such as the default one.
+	if own := slices.DeleteFunc(slices.Clone(found), func(s api.Space) bool { return s.Owner != "" }); len(own) > 0 {
+		found = own
+	}
+	if len(found) > 1 {
+		var ids []string
+		for _, s := range found {
+			ids = append(ids, s.ID)
+		}
+		return nil, fmt.Errorf("there are %d spaces named %q, use an ID instead: %s", len(found), space, strings.Join(ids, ", "))
+	}
+	return found, nil
+}
+
 // LinkSpace links the current directory to a space, given its name or ID, on a
-// server from [Connect]. If there is none, it creates one with that name, which
+// server from [Connect]. The user's own spaces come before those of others. If there is none, it creates one with that name, which
 // it reports. If the directory is already linked to another space, it returns
 // ErrLinked unless replace is set.
 func LinkSpace(ctx context.Context, client *api.Client, server, space string, replace bool) (l *Link, created bool, err error) {
@@ -279,22 +306,9 @@ func LinkSpace(ctx context.Context, client *api.Client, server, space string, re
 	if err != nil {
 		return nil, false, err
 	}
-	var found []api.Space
-	for _, s := range spaces {
-		if s.ID == space {
-			found = []api.Space{s}
-			break
-		}
-		if s.Name == space {
-			found = append(found, s)
-		}
-	}
-	if len(found) > 1 {
-		var ids []string
-		for _, s := range found {
-			ids = append(ids, s.ID)
-		}
-		return nil, false, fmt.Errorf("there are %d spaces named %q, use an ID instead: %s", len(found), space, strings.Join(ids, ", "))
+	found, err := findSpace(spaces, space)
+	if err != nil {
+		return nil, false, err
 	}
 
 	old, err := LoadLink()
@@ -375,6 +389,9 @@ func Sync(ctx context.Context, dryRun bool) (*Link, []SyncedChange, error) {
 	changes, err := link.Sync(ctx, client, dryRun)
 	if errors.Is(err, api.ErrUnauthorized) {
 		err = ErrNotLoggedIn
+	}
+	if errors.Is(err, api.ErrNotFound) {
+		err = fmt.Errorf("you no longer have access to the space %q, use \"planner sync link --replace\" to add everything here to another one", link.Space.Name)
 	}
 	return link, changes, err
 }

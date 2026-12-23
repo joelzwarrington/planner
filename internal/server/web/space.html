@@ -7,7 +7,7 @@
           <input type="search" aria-label="Search spaces" placeholder="Search spaces" autocomplete="off" spellcheck="false" hidden>
           <ul>
             {{- range .Spaces}}
-            <li><a href="/spaces/{{.ID}}{{with $.Kind}}/{{.}}{{end}}"{{if eq .ID $.Current.ID}} aria-current="true"{{end}}>{{.Name}}</a></li>
+            <li><a href="/spaces/{{.ID}}{{with $.Kind}}/{{.}}{{end}}"{{if eq .ID $.Current.ID}} aria-current="true"{{end}}>{{.Name}}{{with .Owner}}<small>Shared by {{.}}</small>{{end}}</a></li>
             {{- end}}
           </ul>
           <p aria-live="polite" hidden>No matching spaces.</p>
@@ -15,7 +15,7 @@
       </details>
 {{- end}}
 {{define "spacesummary"}}
-        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}}</p>
+        <p><strong>{{.Data.Space.Name}}</strong> · {{.Data.Summary}} · <a href="/spaces/{{.Data.Space.ID}}/members">Members</a></p>
         <nav class="switch" aria-label="Show">
           <a href="/spaces/{{.Data.Space.ID}}"{{if eq .Data.Kind "calendar"}} aria-current="page"{{end}}>Calendar</a>
           <a href="/spaces/{{.Data.Space.ID}}/tasks"{{if eq .Data.Kind "tasks"}} aria-current="page"{{end}}>Tasks</a>

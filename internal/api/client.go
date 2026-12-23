@@ -20,6 +20,16 @@ var ErrUnauthorized = errors.New("not logged in")
 // ErrTooManyRequests means that the client has to wait before trying again.
 var ErrTooManyRequests = errors.New("too many requests, try again in a minute")
 
+// ErrNotFound means that something doesn't exist, or that the user has no access to
+// it.
+var ErrNotFound = errors.New("not found")
+
+// notFoundError is an ErrNotFound with the server's message.
+type notFoundError string
+
+func (e notFoundError) Error() string        { return string(e) }
+func (e notFoundError) Is(target error) bool { return target == ErrNotFound }
+
 // Client makes requests to a server.
 type Client struct {
 	url   string
@@ -64,6 +74,20 @@ func (c *Client) Spaces(ctx context.Context) ([]Space, error) {
 func (c *Client) CreateSpace(ctx context.Context, name string) (Space, error) {
 	var out Space
 	err := c.do(ctx, http.MethodPost, "/api/spaces", nil, SpaceRequest{Name: name}, &out)
+	return out, err
+}
+
+// CreateInvite creates an invite to a space, which the user must own.
+func (c *Client) CreateInvite(ctx context.Context, space string) (Invite, error) {
+	var out Invite
+	err := c.do(ctx, http.MethodPost, "/api/spaces/"+url.PathEscape(space)+"/invites", nil, nil, &out)
+	return out, err
+}
+
+// JoinSpace joins the space that an invite is for, given its code.
+func (c *Client) JoinSpace(ctx context.Context, code string) (Space, error) {
+	var out Space
+	err := c.do(ctx, http.MethodPost, "/api/join", nil, JoinRequest{Code: code}, &out)
 	return out, err
 }
 
@@ -148,6 +172,9 @@ func (c *Client) do(ctx context.Context, method, path string, header http.Header
 		var e Error
 		if err := json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&e); err != nil || e.Error == "" {
 			return fmt.Errorf("the server responded with %s", res.Status)
+		}
+		if res.StatusCode == http.StatusNotFound {
+			return notFoundError(e.Error)
 		}
 		return errors.New(e.Error)
 	}

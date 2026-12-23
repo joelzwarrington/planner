@@ -1,0 +1,56 @@
+{{define "summary"}}
+        <p><a href="/spaces/{{.Data.Space.ID}}">{{.Data.Space.Name}}</a>{{with .Data.Space.Owner}} · Shared by {{.}}{{end}}</p>
+{{- end}}
+{{define "content"}}
+{{- $data := .Data}}
+<section id="members">
+  <h2>Members · {{len .Data.Members}}</h2>
+  <ul class="rows">
+    {{- range .Data.Members}}
+    <li>
+      <div>{{.Name}}{{if eq .ID $data.User}} (you){{end}}<small>{{if .Owner}}Owner{{else}}Member{{end}}</small></div>
+      {{- if not .Owner}}
+      {{- if $data.Owner}}
+      <form method="post" action="/spaces/{{$data.Space.ID}}/members/remove">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button class="secondary" aria-label="Remove {{.Name}}">Remove</button>
+      </form>
+      {{- else if eq .ID $data.User}}
+      <form method="post" action="/spaces/{{$data.Space.ID}}/leave">
+        <button class="secondary">Leave</button>
+      </form>
+      {{- end}}
+      {{- end}}
+    </li>
+    {{- end}}
+  </ul>
+  <p>Members can see and change all tasks and events in this space. Those who leave or are removed keep what their computers already synced.</p>
+  <p>To sync a directory with it, run <code>planner sync link {{.Data.Space.ID}}</code> there.</p>
+</section>
+{{- if .Data.Owner}}
+
+<section id="invites">
+  <h2>Invites · {{len .Data.Invites}}</h2>
+  {{- with .Data.Link}}
+  <p>Send this link to one person. It works once, for 7 days, and isn't shown again.</p>
+  <p class="invite"><code>{{.}}</code></p>
+  {{- end}}
+  <ul class="rows">
+    {{- range .Data.Invites}}
+    <li>
+      <div>Unused invite<small>Made {{date .CreatedAt}}, expires {{date .ExpiresAt}}</small></div>
+      <form method="post" action="/spaces/{{$data.Space.ID}}/invites/remove">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button class="secondary" aria-label="Remove invite made {{date .CreatedAt}}">Remove</button>
+      </form>
+    </li>
+    {{- else}}
+    <li><p>No unused invites.</p></li>
+    {{- end}}
+  </ul>
+  <form method="post" action="/spaces/{{.Data.Space.ID}}/invites" data-verify>
+    <button>Make an invite link</button>
+  </form>
+</section>
+{{- end}}
+{{end}}
