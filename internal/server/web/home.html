@@ -2,24 +2,33 @@
 <main class="home">
   <section class="hero">
     <h1>Your tasks and calendar, in plain text.</h1>
-    <p>planner keeps tasks in <code>todo.txt</code> and events in <code>calendar.txt</code>. Edit them in the terminal, in any text editor, or here, and sync them between your computers.</p>
+    <p>planner saves your tasks and calendar in files on your computer. Sync them yourself with git, or let planner do it and use them on the web too.</p>
     <div class="actions">
       <a class="button" href="/register">Sign up</a>
       <a class="button secondary" href="/login">Sign in</a>
     </div>
   </section>
 
-  <pre class="sample" aria-label="An example todo.txt"><span>todo.txt</span>
+  <img class="demo" src="/static/planner.gif" width="1200" height="720" alt="Adding a task in a terminal, then completing another in planner">
+
+  <div class="samples">
+  <pre aria-label="An example todo.txt"><span>todo.txt</span>
 (A) Book flights for the trip +Travel @computer due:2027-01-08
 (B) Call the dentist to reschedule @phone due:2027-01-07
 Water the plants @home
 x 2027-01-06 Set up planner +Planner</pre>
+  <pre aria-label="An example calendar.txt"><span>calendar.txt</span>
+2027-01-06 09:00-09:15 Daily standup +Launch every:mon,tue,wed,thu,fri
+2027-01-07 14:00-15:30 Roadmap review +Launch @office
+2027-01-09 Dad's birthday every:year
+2027-01-10..2027-01-13 Trip to Quebec City +Travel</pre>
+  </div>
 
   <ul class="features">
-    <li><h2>Files you own</h2><p>Plain text that any editor can read, and that outlives every app.</p></li>
-    <li><h2>Made for the terminal</h2><p>Run <code>planner</code> to see what's due, and to add, edit and complete things.</p></li>
-    <li><h2>Synced with passkeys</h2><p>No passwords. Approve each computer from your browser, then sync.</p></li>
-    <li><h2>Open source</h2><p>Use this server, or run your own <code>plannerd</code>.</p></li>
+    <li><h2>Plain text files you own</h2><p>Tasks in <code>todo.txt</code> and events in <code>calendar.txt</code>, which any editor can open.</p></li>
+    <li><h2>Works offline, no account</h2><p>Run <code>planner</code> in a terminal to see what's due, and to add, edit and complete things.</p></li>
+    <li><h2>Supports manual syncing tools</h2><p>They're only files, so git or a shared folder works too.</p></li>
+    <li><h2>Remote syncing with a web UI</h2><p>Sync automatically across computers, and use your tasks and events anywhere.</p></li>
   </ul>
 
   <section class="install">
