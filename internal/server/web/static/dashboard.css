@@ -28,14 +28,14 @@ html.dashboard { height: 100%; font-size: min(2vw, 3.3333vh); }
 /* Today */
 .today { flex: 1; min-height: 0; display: flex; gap: 1.75rem; padding-top: .875rem; }
 .lists { flex: 1; min-width: 0; overflow: hidden; }
-.agenda { border-top: 2px solid var(--ink); }
-.agenda .row { display: flex; align-items: center; gap: .625rem; height: 2.125rem; border-bottom: 2px solid var(--ink); font-size: 1.0625rem; font-weight: 500; }
-.agenda .row:last-child { border-bottom: 0; }
+.upcoming { border-top: 2px solid var(--ink); }
+.upcoming .row { display: flex; align-items: center; gap: .625rem; height: 2.125rem; border-bottom: 2px solid var(--ink); font-size: 1.0625rem; font-weight: 500; }
+.upcoming .row:last-child { border-bottom: 0; }
 .lists > :not(:first-child) + h2 { margin-top: .875rem; }
-.agenda .when { flex: 0 0 6.25rem; font-size: .875rem; white-space: nowrap; }
-.agenda .time { font-size: .875rem; }
+.upcoming .when { flex: 0 0 6.25rem; font-size: .875rem; white-space: nowrap; }
+.upcoming .time { font-size: .875rem; }
 .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agenda .title { flex: 1; }
+.upcoming .title { flex: 1; }
 aside { flex: 0 0 14.5rem; display: flex; flex-direction: column; }
 .mini { display: grid; grid-template-columns: repeat(7, 1fr); padding-top: .25rem; border-top: 2px solid var(--ink); font: 500 .875rem/1.625rem var(--mono); text-align: center; }
 .mini b { font-size: .75rem; }
