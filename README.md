@@ -37,6 +37,8 @@ planner events import calendar.ics
 
 `planner init` fills the files with example tasks and events to show what they can have; pass `--empty` to start without them.
 
+Commands log what they did to stderr. Pass `--log-level` with `debug`, `info` (the default), `warn` or `error` to choose how much, such as `--log-level warn` to only see problems.
+
 Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
 
 ## Syncing

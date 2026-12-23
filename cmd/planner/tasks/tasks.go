@@ -167,7 +167,7 @@ func newEditCommand() *cobra.Command {
 		Example: `  planner tasks edit 2 --due tomorrow --priority ""`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flags().NFlag() == 0 {
+			if !cli.LocalFlagsChanged(cmd) {
 				return errors.New("nothing to change, use flags to say what to edit")
 			}
 			tasks, err := planner.LoadTasks()

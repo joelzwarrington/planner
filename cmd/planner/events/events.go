@@ -177,7 +177,7 @@ If only the start changes, the event keeps its duration.`,
 		Example: `  planner events edit 3 --start "2027-01-05 11:00" --location ""`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if cmd.Flags().NFlag() == 0 {
+			if !cli.LocalFlagsChanged(cmd) {
 				return errors.New("nothing to change, use flags to say what to edit")
 			}
 			events, err := planner.LoadEvents()

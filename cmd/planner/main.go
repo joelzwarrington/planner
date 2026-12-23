@@ -3,7 +3,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/x/term"
@@ -28,7 +31,12 @@ func main() {
 	}
 }
 
+// logLevels are the values of --log-level. Fatal isn't one, as it would hide why
+// a command failed.
+var logLevels = []string{"debug", "info", "warn", "error"}
+
 func newCommand() *cobra.Command {
+	var logLevel string
 	cmd := &cobra.Command{
 		Use:          "planner",
 		Short:        "Manage tasks and calendar events",
@@ -38,12 +46,28 @@ func newCommand() *cobra.Command {
 		SilenceUsage: true,
 		// main logs the error instead.
 		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if !slices.Contains(logLevels, logLevel) {
+				return fmt.Errorf("--log-level: invalid level %q, use %s", logLevel, strings.Join(logLevels, ", "))
+			}
+			level, err := log.ParseLevel(logLevel)
+			if err != nil {
+				return err
+			}
+			log.FromContext(cmd.Context()).SetLevel(level)
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()) {
 				return tui.Run(cmd.Context())
 			}
 			return cmd.Help()
 		},
+	}
+
+	cmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "lowest `level` to log: "+strings.Join(logLevels, ", "))
+	if err := cmd.RegisterFlagCompletionFunc("log-level", cobra.FixedCompletions(logLevels, cobra.ShellCompDirectiveNoFileComp)); err != nil {
+		panic(err) // only if the flag doesn't exist
 	}
 
 	// Grouping our commands lists them apart from Cobra's help and completion.

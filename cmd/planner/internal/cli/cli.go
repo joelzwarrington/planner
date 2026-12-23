@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -46,6 +49,16 @@ func FlagError(err error) error {
 		return fmt.Errorf("--%s: %w", fieldErr.Field, fieldErr.Err)
 	}
 	return err
+}
+
+// LocalFlagsChanged reports whether any of the command's own flags were set,
+// leaving out those it inherits, such as --log-level.
+func LocalFlagsChanged(cmd *cobra.Command) bool {
+	changed := false
+	cmd.LocalFlags().VisitAll(func(f *pflag.Flag) {
+		changed = changed || f.Changed
+	})
+	return changed
 }
 
 // NonEmpty returns a pointer to s, or nil if it's empty.
