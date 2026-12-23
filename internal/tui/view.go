@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -36,45 +37,45 @@ type styles struct {
 	help                       help.Styles
 }
 
-func newStyles(isDark bool) styles {
-	lightDark := lipgloss.LightDark(isDark)
-	accent := lightDark(lipgloss.Color("#5A3FC0"), lipgloss.Color("#A99BFF"))
-	muted := lightDark(lipgloss.Color("#6B6B6B"), lipgloss.Color("#8E8E8E"))
-	alert := lightDark(lipgloss.Color("#B3261E"), lipgloss.Color("#FF8A80"))
-
-	border := lightDark(lipgloss.Color("#000000"), lipgloss.Color("#FFFFFF"))
-	text := lightDark(lipgloss.Color("#1F1F1F"), lipgloss.Color("#EEEEEE"))
-	onAccent := lightDark(lipgloss.Color("#FFFFFF"), lipgloss.Color("#000000"))
-
-	bar := lipgloss.NewStyle().Foreground(text).Background(lightDark(lipgloss.Color("#E6E6E6"), lipgloss.Color("#303030")))
-	keys := help.DefaultStyles(isDark)
-
-	pane := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(muted).Padding(0, 1)
+func newStyles(t tokens) styles {
+	foreground := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+	muted, primary := foreground(t.muted), foreground(t.primary)
+	onPrimary := foreground(t.onPrimary).Background(t.primary).Bold(true)
+	bar := foreground(t.text).Background(t.surface)
+	pane := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(t.border).Padding(0, 1)
 	return styles{
 		pane:        pane,
-		focusedPane: pane.BorderForeground(border),
+		focusedPane: pane.BorderForeground(t.borderFocused),
 		title:       lipgloss.NewStyle().Bold(true),
-		day:         lipgloss.NewStyle().Bold(true).Foreground(accent),
-		label:       lipgloss.NewStyle().Foreground(accent),
-		muted:       lipgloss.NewStyle().Foreground(muted),
-		alert:       lipgloss.NewStyle().Foreground(alert),
-		today:       lipgloss.NewStyle().Bold(true).Reverse(true),
-		selectedDay: lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent),
+		day:         primary.Bold(true),
+		label:       primary,
+		muted:       muted,
+		alert:       foreground(t.destructive).Bold(true),
+		today:       lipgloss.NewStyle().Bold(true).Underline(true),
+		selectedDay: onPrimary,
 		line: map[planner.LineKind]lipgloss.Style{
-			planner.LineDone:      lipgloss.NewStyle().Foreground(muted),
-			planner.LinePriority:  lipgloss.NewStyle().Bold(true).Foreground(lightDark(lipgloss.Color("#8F5200"), lipgloss.Color("#FFB86B"))),
-			planner.LineDate:      lipgloss.NewStyle().Foreground(lightDark(lipgloss.Color("#00618A"), lipgloss.Color("#7CC7FF"))),
-			planner.LineProject:   lipgloss.NewStyle().Foreground(lightDark(lipgloss.Color("#1B6E3C"), lipgloss.Color("#7ED99B"))),
-			planner.LineContext:   lipgloss.NewStyle().Foreground(lightDark(lipgloss.Color("#A0307A"), lipgloss.Color("#FF9BD2"))),
-			planner.LineAttribute: lipgloss.NewStyle().Foreground(accent),
-			planner.LineTag:       lipgloss.NewStyle().Foreground(muted),
+			planner.LineDone:      muted,
+			planner.LinePriority:  foreground(t.warning).Bold(true),
+			planner.LineDate:      foreground(t.info),
+			planner.LineProject:   foreground(t.secondary).Italic(true),
+			planner.LineContext:   foreground(t.tertiary).Italic(true),
+			planner.LineAttribute: primary,
+			planner.LineTag:       muted,
 		},
 		bar:        bar,
-		successBar: lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#1B6E3C")),
-		failedBar:  lipgloss.NewStyle().Foreground(onAccent).Background(alert),
-		brand:      lipgloss.NewStyle().Bold(true).Foreground(onAccent).Background(accent).Padding(0, 1),
-		barHelp:    bar.Background(lightDark(lipgloss.Color("#D0D0D0"), lipgloss.Color("#4A4A4A"))).Padding(0, 1),
-		help:       keys,
+		successBar: foreground(t.onSuccess).Background(t.success),
+		failedBar:  foreground(t.onDestructive).Background(t.destructive),
+		brand:      onPrimary.Padding(0, 1),
+		barHelp:    bar.Background(t.surfaceStrong).Padding(0, 1),
+		help: help.Styles{
+			ShortKey:       primary,
+			ShortDesc:      muted,
+			ShortSeparator: muted,
+			Ellipsis:       muted,
+			FullKey:        primary,
+			FullDesc:       muted,
+			FullSeparator:  muted,
+		},
 	}
 }
 
@@ -539,7 +540,7 @@ func (m *model) renderEvents(width int) string {
 func (m model) renderRow(marker, label, title, details, right string, style lipgloss.Style, width int) string {
 	// The title needs all of its style at once, as it isn't kept by text that is
 	// already styled.
-	text := style.Bold(strings.TrimSpace(marker) != "").Render(clean(title))
+	text := style.Bold(style.GetBold() || strings.TrimSpace(marker) != "").Render(clean(title))
 	if details != "" {
 		text += " " + m.styles.muted.Render(clean(details))
 	}

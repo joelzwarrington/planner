@@ -291,6 +291,7 @@ func (m *model) fitPalette() {
 	s.Container = m.styles.focusedPane.Padding(0)
 	s.Prompt = m.styles.label
 	s.Placeholder, s.EmptyMessage, s.Footer = m.styles.muted, m.styles.muted, m.styles.muted
+	s.SpinnerLabel, s.FacetHeader = m.styles.muted, m.styles.muted
 
 	room := (m.height - statusHeight - paletteChrome) / delegate.Height()
 	for _, apply := range []palette.Option{

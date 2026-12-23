@@ -103,7 +103,8 @@ type model struct {
 	connectKeys   connectKeyMap
 	aboutKeys     aboutKeyMap
 	help          help.Model
-	styles        styles
+	theme         theme
+	styles        styles // of the theme, for the background of the terminal
 }
 
 // newModel returns a model that is waiting for the commands from Init.
@@ -119,8 +120,9 @@ func newModel(ctx context.Context, now time.Time) model {
 		connectKeys: newConnectKeyMap(),
 		aboutKeys:   newAboutKeyMap(),
 		help:        help.New(),
-		styles:      newStyles(true),
+		theme:       defaultTheme(),
 	}
+	m.styles = newStyles(m.theme.tokens(true))
 	for i := range m.panes {
 		m.panes[i] = viewport.New()
 	}
@@ -139,7 +141,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.layout()
 
 	case tea.BackgroundColorMsg:
-		m.styles = newStyles(msg.IsDark())
+		m.styles = newStyles(m.theme.tokens(msg.IsDark()))
 		m.layout()
 
 	case tea.KeyPressMsg:

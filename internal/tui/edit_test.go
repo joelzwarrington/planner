@@ -289,7 +289,7 @@ func TestLineColors(t *testing.T) {
 			planner.LinePriority: "(B)", planner.LineProject: "+Family", planner.LineContext: "@phone",
 			planner.LineDate: "due:2026-12-24", planner.LineTag: "k:v",
 		} {
-			styled := newStyles(isDark).line[kind].Render(word)
+			styled := newStyles(defaultTheme().tokens(isDark)).line[kind].Render(word)
 			if !strings.Contains(view, styled) {
 				t.Errorf("dark %v: %q isn't in its color: %q", isDark, word, view)
 			}

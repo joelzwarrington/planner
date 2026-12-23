@@ -346,6 +346,16 @@ func (c *connection) viewWaiting(text string, s styles) string {
 	return s.label.Render(c.spinner.View()) + " " + s.muted.Render(text)
 }
 
+// viewInput shows an input in the colors of the theme, instead of its own.
+func viewInput(input textinput.Model, s styles) string {
+	inputStyles := input.Styles()
+	for _, state := range []*textinput.StyleState{&inputStyles.Focused, &inputStyles.Blurred} {
+		state.Prompt, state.Placeholder = s.label, s.muted
+	}
+	input.SetStyles(inputStyles)
+	return input.View()
+}
+
 // view shows the current step in the middle, with space between its parts if there's
 // room.
 func (c *connection) view(width, height int, s styles) string {
@@ -365,7 +375,7 @@ func (c *connection) view(width, height int, s styles) string {
 	var parts []string
 	switch c.step {
 	case stepServer:
-		parts = append(parts, title("Log in or sign up on your server"), c.server.View())
+		parts = append(parts, title("Log in or sign up on your server"), viewInput(c.server, s))
 	case stepConnect, stepLink:
 		parts = append(parts, c.viewWaiting("Connecting…", s))
 	case stepLogin:
@@ -383,7 +393,7 @@ func (c *connection) view(width, height int, s styles) string {
 		}
 		parts = append(parts, heading, c.viewSpaces(width, room, s), about)
 	case stepName:
-		parts = append(parts, title("What do you want to name the space?"), c.name.View())
+		parts = append(parts, title("What do you want to name the space?"), viewInput(c.name, s))
 	case stepSync:
 		parts = append(parts, c.viewWaiting("Syncing…", s))
 	}
