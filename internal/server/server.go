@@ -165,17 +165,23 @@ func (s *Server) handle(pattern string, h handler) {
 	})
 }
 
+// requestMessage is logged once for each request, with everything about it. It's
+// meant to be easy to search for.
+const requestMessage = "CANONICAL-REQUEST-LINE"
+
 type queryKey struct{}
 
 // handleWith registers a handler, with telemetry and a function that responds with
 // errors.
 func (s *Server) handleWith(pattern string, h handler, writeError func(w http.ResponseWriter, status int, message string)) {
+	_, route, _ := strings.Cut(pattern, " ")
 	logged := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		r.URL.RawQuery, _ = r.Context().Value(queryKey{}).(string)
 		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
 		r.Body = http.MaxBytesReader(rec, r.Body, maxBody)
-		level, attrs := slog.LevelInfo, []slog.Attr{slog.String("route", pattern)}
+		// The path itself can have anything in it, so log the route instead.
+		level, attrs := slog.LevelInfo, []slog.Attr{slog.String("method", r.Method), slog.String("route", route)}
 		if err := h(rec, r); err != nil {
 			status, message := describe(err)
 			if status == http.StatusInternalServerError {
@@ -194,7 +200,7 @@ func (s *Server) handleWith(pattern string, h handler, writeError func(w http.Re
 		if space := r.PathValue("space"); space != "" && rec.status < 400 {
 			attrs = append(attrs, slog.String("space", space))
 		}
-		s.config.Logger.LogAttrs(r.Context(), level, "request", attrs...)
+		s.config.Logger.LogAttrs(r.Context(), level, requestMessage, attrs...)
 	})
 	host := s.config.URL
 	if u, err := url.Parse(host); err == nil {

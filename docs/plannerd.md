@@ -93,6 +93,8 @@ docker run --rm -p 4318:4318 -v "$PWD/docs/telemetry/collector.yaml:/etc/otelcol
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 plannerd
 ```
 
+Requests for pages and the API are each logged as one `CANONICAL-REQUEST-LINE`, with its `method`, `route`, `status` and `duration`, and the `user`, `space`, `reason` or `error` if there is one. The `route` is the pattern that matched, such as `/api/spaces/{space}/tasks`, not the path.
+
 Metrics are sent every minute, or as often as `OTEL_METRIC_EXPORT_INTERVAL` says, in milliseconds. Besides those for HTTP requests, there are `plannerd.logins`, `plannerd.signups`, `plannerd.items.written` and `plannerd.items.conflicts`.
 
 `plannerd.logins` has a `method`, which is `passkey`, `recovery` or `computer`.
