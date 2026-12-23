@@ -60,6 +60,8 @@ func TestChanges(t *testing.T) {
 		{"until replaces count", "2027-01-05 Gym every:day count:3\n", []string{"edit", "1", "--until", "2027-02-01"}, "2027-01-05 Gym every:day until:2027-02-01\n"},
 		{"remove", sync + "2027-01-01 Rent\n", []string{"rm", "2"}, sync},
 		{"remove with replaced occurrences", sync + moved + "2027-01-01 Rent\n", []string{"rm", "1"}, "2027-01-01 Rent\n"},
+		{"remove by text", sync + moved + "2027-01-01 Rent\n", []string{"rm", "sync"}, "2027-01-01 Rent\n"},
+		{"skip by text", sync + "2027-01-01 Rent\n", []string{"rm", "sync", "bob", "--date", "2027-01-12"}, "2027-01-05 10:30-11:00 Sync with @bob about +Launch every:tue id:sync except:2027-01-12\n2027-01-01 Rent\n"},
 		{"skip an occurrence", sync, []string{"rm", "1", "--date", "2027-01-12"}, "2027-01-05 10:30-11:00 Sync with @bob about +Launch every:tue id:sync except:2027-01-12\n"},
 		{
 			// Listed on the 13th in UTC.
@@ -103,6 +105,8 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 		{"rm", "2", "--date", "2027-01-01"},
 		{"rm", "1", "--date", "2027-01-06"},
 		{"rm", "1", "2", "--date", "2027-01-05"},
+		{"rm", "n"},
+		{"rm", "dentist"},
 		{"list", "--from", "2027-01-02", "--to", "2027-01-01"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

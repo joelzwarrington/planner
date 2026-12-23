@@ -66,6 +66,8 @@ func TestChanges(t *testing.T) {
 		{"done", []string{"done", "2", "3", "2"}, email + "x " + today + " Call Mom +Family @phone\n" + water},
 		{"undo", []string{"undo", "3"}, email + call + "2026-12-01 Water the plants @home\n"},
 		{"remove", []string{"rm", "3", "1"}, call},
+		{"remove by text", []string{"rm", "call", "mom"}, email + water},
+		{"remove by abbreviated text", []string{"rm", "plnts"}, email + call},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -94,6 +96,9 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 		{"edit", "1", "--description", ""},
 		{"done", "1", "4"},
 		{"remove", "0"},
+		{"remove", ""},
+		{"remove", "dentist"},
+		{"remove", "a"},
 		{"undo", "one"},
 		{"list", "--all", "--done"},
 	} {
@@ -106,6 +111,17 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 				t.Errorf("file changed to\n%s", got)
 			}
 		})
+	}
+}
+
+func TestRemoveMultipleMatches(t *testing.T) {
+	setup(t, "Call Mom id:a\nBuy milk\nx Call Dad\n")
+	_, err := run(t, "rm", "call")
+	const want = `multiple tasks match "call", use the number of one:
+1: Call Mom
+3: x Call Dad`
+	if err == nil || err.Error() != want {
+		t.Errorf("got error %v, want %s", err, want)
 	}
 }
 

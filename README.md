@@ -29,6 +29,7 @@ planner init
 planner tasks add "Call Mom +Family @phone" --due tomorrow
 planner tasks list
 planner tasks done 1
+planner tasks remove call mom
 planner events add "Team sync" --start "tomorrow 10:30" --every week
 planner events list
 planner events export -o calendar.ics
@@ -38,6 +39,8 @@ planner events import calendar.ics
 `planner init` fills the files with example tasks and events to show what they can have; pass `--empty` to start without them.
 
 Commands tell what they did on stderr, so that stdout only has output such as lists and exports. Pass `--log-level debug` to see more, such as each change that `planner sync` made.
+
+Remove a task or event by its number in the list, or by some of its text, such as `planner events remove team sync`. The words can be abbreviated, and if they match more than one, planner lists them instead of removing any.
 
 Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
 

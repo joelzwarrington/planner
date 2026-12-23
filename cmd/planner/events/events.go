@@ -236,23 +236,29 @@ If only the start changes, the event keeps its duration.`,
 func newRemoveCommand() *cobra.Command {
 	var date string
 	cmd := &cobra.Command{
-		Use:     "remove <number>...",
+		Use:     "remove <number>... | <text>...",
 		Aliases: []string{"rm"},
 		Short:   "Remove events, including all of their repeats",
-		Example: `  planner events remove 5 --date 2027-02-02`,
-		Args:    cobra.MinimumNArgs(1),
+		Long: `Remove events by their numbers, or the one that matches the text, including all
+of their repeats.
+
+The text can have any words of the event, which can be abbreviated. If multiple
+events match, they're listed and none are removed.`,
+		Example: `  planner events remove 5 --date 2027-02-02
+  planner events remove roadmap review`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			skip := cmd.Flags().Changed("date")
-			if skip && len(args) > 1 {
-				return errors.New("--date can only be used with one event")
-			}
 			events, err := planner.LoadEvents()
 			if err != nil {
 				return err
 			}
-			indexes, err := cli.ParseNumbers(args, len(events), "event")
+			indexes, err := cli.FindItems(args, events, "event", planner.SearchEvents, planner.EventText)
 			if err != nil {
 				return err
+			}
+			if skip && len(indexes) > 1 {
+				return errors.New("--date can only be used with one event")
 			}
 			if skip {
 				return skipOccurrence(cmd, events, indexes[0], date)
@@ -268,7 +274,7 @@ func newRemoveCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&date, "date", "", "only skip the occurrence on this `date` (takes one number)")
+	cmd.Flags().StringVar(&date, "date", "", "only skip the occurrence on this `date` (takes one event)")
 	return cmd
 }
 

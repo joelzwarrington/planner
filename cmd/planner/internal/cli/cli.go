@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -32,6 +33,34 @@ func ParseNumbers(args []string, length int, noun string) ([]int, error) {
 	}
 	slices.Sort(indexes)
 	return slices.Compact(indexes), nil
+}
+
+// FindItems returns the indexes of the items that args are for, which is either
+// numbers as in [ParseNumbers], or words to search for. Those have to match one
+// item, or the error lists the ones that they do. The text of an item is for that.
+func FindItems[T any](args []string, items []T, noun string, search func([]T, string) []int, text func(T) string) ([]int, error) {
+	if !slices.ContainsFunc(args, func(arg string) bool { return !isNumber(arg) }) {
+		return ParseNumbers(args, len(items), noun)
+	}
+	query := strings.Join(args, " ")
+	found := search(items, query)
+	switch len(found) {
+	case 0:
+		return nil, fmt.Errorf("no %s matches %q", noun, query)
+	case 1:
+		return found, nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "multiple %ss match %q, use the number of one:", noun, query)
+	for _, i := range found {
+		fmt.Fprintf(&b, "\n%d: %s", i+1, text(items[i]))
+	}
+	return nil, errors.New(b.String())
+}
+
+func isNumber(s string) bool {
+	_, err := strconv.Atoi(s)
+	return err == nil
 }
 
 // WriteJSON writes v as indented JSON.

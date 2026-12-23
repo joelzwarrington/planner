@@ -270,16 +270,22 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 
 func newRemoveCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:     "remove <number>...",
+		Use:     "remove <number>... | <text>...",
 		Aliases: []string{"rm"},
 		Short:   "Remove tasks",
-		Args:    cobra.MinimumNArgs(1),
+		Long: `Remove tasks by their numbers, or the one that matches the text.
+
+The text can have any words of the task, which can be abbreviated. If multiple
+tasks match, they're listed and none are removed.`,
+		Example: `  planner tasks remove 2 3
+  planner tasks remove call dentist`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tasks, err := planner.LoadTasks()
 			if err != nil {
 				return err
 			}
-			indexes, err := cli.ParseNumbers(args, len(tasks), "task")
+			indexes, err := cli.FindItems(args, tasks, "task", planner.SearchTasks, planner.TaskText)
 			if err != nil {
 				return err
 			}
