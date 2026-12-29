@@ -219,7 +219,7 @@ func (m model) renderDayItems(items []planner.DayItem, selected, width int) []st
 				style = m.styles.muted.Strikethrough(true)
 			}
 		}
-		rows = append(rows, m.renderRow(marker(i == selected), fmt.Sprintf("%-*s", labelWidth, labels[i]), title, details, "", style, width))
+		rows = append(rows, m.renderRow(marker(i == selected), fmt.Sprintf("%-*s", labelWidth, labels[i]), "", title, details, "", style, width))
 	}
 	return rows
 }

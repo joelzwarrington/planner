@@ -21,8 +21,9 @@ import (
 	"joelw.dev/planner/internal/theme"
 )
 
-// Execute runs a command with styled help and shows its error, if any.
-func Execute(ctx context.Context, cmd *cobra.Command) error {
+// Execute runs a command with help in the colors of a theme, and shows its error, if
+// any.
+func Execute(ctx context.Context, cmd *cobra.Command, t theme.Theme) error {
 	cmd.CompletionOptions.HiddenDefaultCmd = true
 	// Fang asks the terminal for its background, even if it's only for an error.
 	if term.IsTerminal(os.Stdout.Fd()) && !InForeground(os.Stdout) {
@@ -33,7 +34,7 @@ func Execute(ctx context.Context, cmd *cobra.Command) error {
 		return err
 	}
 	return fang.Execute(ctx, cmd,
-		fang.WithColorSchemeFunc(colorScheme),
+		fang.WithColorSchemeFunc(colorScheme(t)),
 		fang.WithErrorHandler(func(w io.Writer, styles fang.Styles, err error) {
 			if f, ok := cmd.ErrOrStderr().(term.File); !ok || !term.IsTerminal(f.Fd()) {
 				showPlain(cmd, err)
@@ -87,31 +88,32 @@ func Clean(s string) string {
 	}, strings.TrimSpace(s))
 }
 
-// colorScheme returns the theme's colors for help.
-func colorScheme(lightDark lipgloss.LightDarkFunc) fang.ColorScheme {
-	light, dark := theme.Default().Light, theme.Default().Dark
-	pick := func(token func(theme.Tokens) color.Color) color.Color {
-		return lightDark(token(light), token(dark))
-	}
-	text := pick(func(t theme.Tokens) color.Color { return t.Text })
-	muted := pick(func(t theme.Tokens) color.Color { return t.Muted })
-	primary := pick(func(t theme.Tokens) color.Color { return t.Primary })
-	return fang.ColorScheme{
-		Base:           text,
-		Title:          primary,
-		Description:    text,
-		Codeblock:      pick(func(t theme.Tokens) color.Color { return t.Surface }),
-		Program:        primary,
-		Command:        primary,
-		Argument:       text,
-		DimmedArgument: muted,
-		QuotedString:   pick(func(t theme.Tokens) color.Color { return t.Info }),
-		Flag:           pick(func(t theme.Tokens) color.Color { return t.Tertiary }),
-		FlagDefault:    muted,
-		Comment:        muted,
-		ErrorHeader: [2]color.Color{
-			pick(func(t theme.Tokens) color.Color { return t.OnDestructive }),
-			pick(func(t theme.Tokens) color.Color { return t.Destructive }),
-		},
+// colorScheme returns a theme's colors for help.
+func colorScheme(th theme.Theme) fang.ColorSchemeFunc {
+	return func(lightDark lipgloss.LightDarkFunc) fang.ColorScheme {
+		pick := func(token func(theme.Tokens) color.Color) color.Color {
+			return lightDark(token(th.Light), token(th.Dark))
+		}
+		text := pick(func(t theme.Tokens) color.Color { return t.Text })
+		muted := pick(func(t theme.Tokens) color.Color { return t.Muted })
+		primary := pick(func(t theme.Tokens) color.Color { return t.Primary })
+		return fang.ColorScheme{
+			Base:           text,
+			Title:          primary,
+			Description:    text,
+			Codeblock:      pick(func(t theme.Tokens) color.Color { return t.Surface }),
+			Program:        primary,
+			Command:        primary,
+			Argument:       text,
+			DimmedArgument: muted,
+			QuotedString:   pick(func(t theme.Tokens) color.Color { return t.Info }),
+			Flag:           pick(func(t theme.Tokens) color.Color { return t.Tertiary }),
+			FlagDefault:    muted,
+			Comment:        muted,
+			ErrorHeader: [2]color.Color{
+				pick(func(t theme.Tokens) color.Color { return t.OnDestructive }),
+				pick(func(t theme.Tokens) color.Color { return t.Destructive }),
+			},
+		}
 	}
 }

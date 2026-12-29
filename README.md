@@ -48,6 +48,18 @@ Run `planner` by itself to see your tasks and upcoming events, and to add, edit 
 
 You add and edit an item as its line in the file. Type `/` to add something to it, such as a due date, or `+`, `@`, `due:` or `every:` to pick from your projects, contexts, a calendar or common repeats.
 
+## Themes
+
+`planner theme` lists the themes for commands and the terminal UI: `mono`, the default, and `vivid`, which has more colors.
+
+```sh
+planner theme vivid        # for all directories
+planner theme mono --here  # only for this one
+planner theme --reset --here
+```
+
+You can also press `>` in the terminal UI and choose one, which changes this directory's own theme if it has one. Your choice for all directories is kept in `planner/settings.json` in your user configuration directory, such as `~/.config` on Linux or `~/Library/Application Support` on macOS.
+
 ## Syncing
 
 To sync between computers, run your own [plannerd](cmd/plannerd/README.md) server. Then, on each computer:

@@ -19,6 +19,7 @@ import (
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server"
+	"joelw.dev/planner/internal/theme"
 )
 
 const shutdownTimeout = 15 * time.Second
@@ -26,7 +27,7 @@ const shutdownTimeout = 15 * time.Second
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := command.Execute(ctx, newCommand()); err != nil {
+	if err := command.Execute(ctx, newCommand(), theme.Default()); err != nil {
 		os.Exit(1)
 	}
 }

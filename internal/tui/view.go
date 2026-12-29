@@ -29,6 +29,8 @@ type styles struct {
 	day               lipgloss.Style // above a group of items, such as those of a day
 	label             lipgloss.Style // to the left of an item
 	muted             lipgloss.Style
+	priority          lipgloss.Style // of an item in a list, like the names below
+	project, context  lipgloss.Style
 	alert             lipgloss.Style                      // for errors and overdue tasks
 	today             lipgloss.Style                      // the number of today in the calendar
 	selectedDay       lipgloss.Style                      // the number of the selected day
@@ -57,6 +59,9 @@ func newStyles(t theme.Tokens) styles {
 		day:         primary.Bold(true),
 		label:       primary,
 		muted:       muted,
+		priority:    foreground(t.ListPriority),
+		project:     foreground(t.ListProject),
+		context:     foreground(t.ListContext),
 		alert:       foreground(t.Destructive).Bold(true),
 		today:       lipgloss.NewStyle().Bold(true).Underline(true),
 		selectedDay: onPrimary,
@@ -578,7 +583,7 @@ func (m model) renderItem(marker, label string, item planner.DayItem, group plan
 			style = m.styles.muted.Strikethrough(true)
 		}
 		title, details := planner.EventTitle(item.Event.Event)
-		return m.renderRow(marker, label, title, details, "", style, width)
+		return m.renderRow(marker, label, "", title, details, "", style, width)
 	}
 	t := *item.Task
 	title, details := planner.TaskTitle(t)
@@ -594,21 +599,26 @@ func (m model) renderItem(marker, label string, item planner.DayItem, group plan
 		label, _ := planner.DueLabel(due, m.today)
 		when = m.styles.alert.Render(label)
 	}
+	var priority string
 	if t.Priority != todotxt.NoPriority && !t.Done {
-		title = "(" + string(rune(t.Priority)) + ") " + title
+		priority = "(" + string(rune(t.Priority)) + ")"
 	}
-	return m.renderRow(marker, label, title, details, when, style, width)
+	return m.renderRow(marker, label, priority, title, details, when, style, width)
 }
 
-// renderRow returns the title of an item in a style, and its details in a quieter
-// one, wrapped to the right of a marker and label. What's on the right of them is
+// renderRow returns the title of an item in a style, after its priority if it has
+// one, and its details in quieter ones, wrapped to the right of a marker and label. What's on the right of them is
 // already styled and cleaned, unlike the title and details.
-func (m model) renderRow(marker, label, title, details, right string, style lipgloss.Style, width int) string {
+func (m model) renderRow(marker, label, priority, title, details, right string, style lipgloss.Style, width int) string {
 	// The title needs all of its style at once, as it isn't kept by text that is
 	// already styled.
-	text := style.Bold(style.GetBold() || strings.TrimSpace(marker) != "").Render(clean(title))
+	bold := style.GetBold() || strings.TrimSpace(marker) != ""
+	text := style.Bold(bold).Render(clean(title))
+	if priority != "" {
+		text = m.styles.priority.Bold(bold).Render(priority) + " " + text
+	}
 	if details != "" {
-		text += " " + m.styles.muted.Render(clean(details))
+		text += " " + m.renderItemDetails(clean(details), style.GetStrikethrough())
 	}
 	padding := 0
 	if label != "" {
@@ -624,6 +634,26 @@ func (m model) renderRow(marker, label, title, details, right string, style lipg
 	}
 	text = lipgloss.NewStyle().Width(max(1, textWidth)).Render(text)
 	return lipgloss.JoinHorizontal(lipgloss.Top, label, text, right)
+}
+
+// renderItemDetails returns the details of an item, with its projects and contexts in their
+// own colors unless it's completed or cancelled.
+func (m model) renderItemDetails(details string, over bool) string {
+	if over {
+		return m.styles.muted.Render(details)
+	}
+	words := strings.Split(details, " ")
+	for i, word := range words {
+		style := m.styles.muted
+		switch {
+		case strings.HasPrefix(word, planner.KeyProject):
+			style = m.styles.project
+		case strings.HasPrefix(word, planner.KeyContext):
+			style = m.styles.context
+		}
+		words[i] = style.Render(word)
+	}
+	return strings.Join(words, " ")
 }
 
 // eventDay returns the date to show an event on, which is today if it began

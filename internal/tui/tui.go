@@ -37,7 +37,10 @@ func Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	slog.Info("Opened the terminal UI", "version", planner.Version())
-	_, err := tea.NewProgram(newModel(ctx, time.Now()), tea.WithContext(ctx)).Run()
+	m := newModel(ctx, time.Now())
+	m.theme, _ = theme.Load() // main tells about the error
+	m.applyTheme()
+	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	return err
 }
 
@@ -132,6 +135,7 @@ type model struct {
 	quitKeys      quitKeyMap
 	help          help.Model
 	theme         theme.Theme
+	isDark        bool   // the background of the terminal
 	styles        styles // of the theme, for the background of the terminal
 }
 
@@ -153,8 +157,9 @@ func newModel(ctx context.Context, now time.Time) model {
 		quitKeys:    newQuitKeyMap(),
 		help:        help.New(),
 		theme:       theme.Default(),
+		isDark:      true,
 	}
-	m.styles = newStyles(m.theme.Tokens(true))
+	m.applyTheme()
 	return m
 }
 
@@ -170,7 +175,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.layout()
 
 	case tea.BackgroundColorMsg:
-		m.styles = newStyles(m.theme.Tokens(msg.IsDark()))
+		m.isDark = msg.IsDark()
+		m.applyTheme()
 		m.layout()
 
 	case tea.KeyPressMsg:
@@ -236,6 +242,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.startLoad()
 		}
 		return m, tea.Batch(m.showMessage("Created "+strings.Join(msg.names, " and "), false), m.startLoad())
+
+	case themeSavedMsg:
+		if msg.err != nil {
+			return m, m.showMessage("Couldn't save the theme: "+msg.err.Error(), true)
+		}
+		return m, m.showMessage("Theme set to "+msg.name, false)
 
 	case clearMessageMsg:
 		if msg.seq == m.message.seq {

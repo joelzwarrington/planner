@@ -9,6 +9,8 @@ import (
 
 // Theme has the colors for each background that a terminal can have.
 type Theme struct {
+	Name, About string
+
 	Light, Dark Tokens
 }
 
@@ -25,6 +27,9 @@ type Tokens struct {
 	Secondary          color.Color // for projects
 	Tertiary           color.Color // for contexts
 
+	// These are for an item in a list, where its title matters most.
+	ListPriority, ListProject, ListContext color.Color
+
 	// These are for text and symbols, or behind text that has the On color.
 	Info                       color.Color // for dates
 	Success, OnSuccess         color.Color
@@ -40,10 +45,15 @@ func (t Theme) Tokens(isDark bool) Tokens {
 	return t.Light
 }
 
+// All returns the themes to choose from, starting with the default.
+func All() []Theme { return []Theme{Default(), vivid()} }
+
 // Default is black, white and grays, like the website. Styles don't rely on color
 // alone, so that what matters still stands out.
 func Default() Theme {
 	return Theme{
+		Name:  "mono",
+		About: "Black, white and grays",
 		Light: Tokens{
 			Text:          lipgloss.Color("#000000"),
 			Muted:         lipgloss.Color("#767676"),
@@ -55,6 +65,9 @@ func Default() Theme {
 			OnPrimary:     lipgloss.Color("#FFFFFF"),
 			Secondary:     lipgloss.Color("#000000"),
 			Tertiary:      lipgloss.Color("#595959"),
+			ListPriority:  lipgloss.Color("#000000"),
+			ListProject:   lipgloss.Color("#767676"),
+			ListContext:   lipgloss.Color("#767676"),
 			Info:          lipgloss.Color("#444444"),
 			Success:       lipgloss.Color("#595959"),
 			OnSuccess:     lipgloss.Color("#FFFFFF"),
@@ -73,6 +86,9 @@ func Default() Theme {
 			OnPrimary:     lipgloss.Color("#000000"),
 			Secondary:     lipgloss.Color("#FFFFFF"),
 			Tertiary:      lipgloss.Color("#B0B0B0"),
+			ListPriority:  lipgloss.Color("#FFFFFF"),
+			ListProject:   lipgloss.Color("#8C8C8C"),
+			ListContext:   lipgloss.Color("#8C8C8C"),
 			Info:          lipgloss.Color("#C4C4C4"),
 			Success:       lipgloss.Color("#B0B0B0"),
 			OnSuccess:     lipgloss.Color("#000000"),

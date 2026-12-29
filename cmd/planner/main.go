@@ -20,7 +20,9 @@ import (
 	"joelw.dev/planner/cmd/planner/logs"
 	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
+	themecmd "joelw.dev/planner/cmd/planner/theme"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/internal/theme"
 	"joelw.dev/planner/internal/tui"
 )
 
@@ -33,7 +35,12 @@ func main() {
 	cmd := newCommand()
 	name := setUpLogFile(cmd, os.Args[1:])
 	start := time.Now()
-	if err := command.Execute(ctx, cmd); err != nil {
+	colors, err := theme.Load()
+	if err != nil {
+		slog.Warn("Using the default theme: " + err.Error())
+		logger.Warn("Using the default theme: " + err.Error())
+	}
+	if err := command.Execute(ctx, cmd, colors); err != nil {
 		var attrs []any
 		if name != "" {
 			attrs = []any{"command", name} // as the error may not make it clear
@@ -126,7 +133,7 @@ func newCommand() *cobra.Command {
 	// Every command has a group, as help lists those without one first.
 	addGroup(cmd, "Tasks and events", tasks.NewCommand(), events.NewCommand())
 	addGroup(cmd, "This directory", initialize.NewCommand(), sync.NewCommand())
-	addGroup(cmd, "Other", logs.NewCommand(), version)
+	addGroup(cmd, "Other", logs.NewCommand(), themecmd.NewCommand(), version)
 	cmd.SetHelpCommandGroupID("Other")
 	return cmd
 }

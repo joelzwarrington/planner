@@ -98,5 +98,6 @@ func askTokens(out *os.File) (theme.Tokens, bool) {
 		return theme.Tokens{}, false
 	}
 	isDark := color.GrayModel.Convert(background).(color.Gray).Y < 128
-	return theme.Default().Tokens(isDark), true
+	t, _ := theme.Load() // main tells about the error
+	return t.Tokens(isDark), true
 }

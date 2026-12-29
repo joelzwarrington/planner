@@ -35,7 +35,7 @@ func names(m model) []string {
 
 func TestPaletteCommands(t *testing.T) {
 	m := update(t, idle(t), loaded("Renew passport"), press(">"))
-	if got := names(m); m.palette.Value() != ">" || !slices.Equal(got, []string{"New task", "New event", "About"}) {
+	if got := names(m); m.palette.Value() != ">" || !slices.Equal(got, []string{"New task", "New event", "About", "Theme: mono", "Theme: vivid"}) {
 		t.Errorf("%q has %q", m.palette.Value(), got)
 	}
 	shows(t, m, "enter run • esc cancel")

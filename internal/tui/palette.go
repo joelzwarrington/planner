@@ -50,11 +50,11 @@ func (v labelValue) Title() string       { return clean(v.name) }
 func (v labelValue) Description() string { return v.about }
 
 // commands are what the palette can run.
-var commands = []paletteItem{
+var commands = append([]paletteItem{
 	action{name: "New task", about: "Add a task", run: (*model).newTask},
 	action{name: "New event", about: "Add an event", run: (*model).newEvent},
 	action{name: "About", about: "Show the version and this directory", run: (*model).openAbout},
-}
+}, themeActions()...)
 
 // commandPrefix is what the input starts with to run a command, instead of
 // searching.

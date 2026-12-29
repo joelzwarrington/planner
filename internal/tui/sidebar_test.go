@@ -130,7 +130,7 @@ func TestRowStyle(t *testing.T) {
 	m := idle(t)
 	style := m.styles.muted.Strikethrough(true)
 	const width = 20
-	row := m.renderRow("› ", "☑", "Call the dentist to reschedule", "", "", style, width)
+	row := m.renderRow("› ", "☑", "", "Call the dentist to reschedule", "", "", style, width)
 	canvas := lipgloss.NewCanvas(width, lipgloss.Height(row)).Compose(lipgloss.NewLayer(row))
 	want := canvas.CellAt(5, 0).Style
 	if lipgloss.Height(row) < 2 || want.Fg == nil || want.Attrs == 0 {

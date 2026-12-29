@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"joelw.dev/planner/internal/theme"
 )
 
 func TestExecuteShowsHelp(t *testing.T) {
@@ -16,7 +18,7 @@ func TestExecuteShowsHelp(t *testing.T) {
 	cmd.AddCommand(&cobra.Command{Use: "sub", Short: "Do less", Run: func(*cobra.Command, []string) {}})
 	cmd.SetArgs([]string{"--help"})
 	cmd.SetOut(&out)
-	if err := Execute(t.Context(), cmd); err != nil {
+	if err := Execute(t.Context(), cmd, theme.Default()); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Do things", "USAGE", "EXAMPLES", "app --fast", "COMMANDS", "Do less", "FLAGS"} {
@@ -35,7 +37,7 @@ func TestExecuteShowsError(t *testing.T) {
 	cmd := &cobra.Command{Use: "app", RunE: func(*cobra.Command, []string) error { return failed }}
 	cmd.SetArgs([]string{})
 	cmd.SetErr(&out)
-	if err := Execute(t.Context(), cmd); !errors.Is(err, failed) {
+	if err := Execute(t.Context(), cmd, theme.Default()); !errors.Is(err, failed) {
 		t.Errorf("got error %v, want %v", err, failed)
 	}
 	if want := "app: --file: can't read  [2Jtodo.txt\n"; out.String() != want {
