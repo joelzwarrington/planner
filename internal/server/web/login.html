@@ -1,6 +1,11 @@
 {{define "main"}}
 <main class="middle sign-in">
+  {{- with .Data.Invited}}
+  <h1>You're invited to join {{.Name}}</h1>
+  <p class="intro"><strong>{{.Owner}}</strong> shared this space with you. Sign in to accept the invitation.</p>
+  {{- else}}
   <h1>{{.Title}}</h1>
+  {{- end}}
   <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
   <form data-passkey="login">
     <button>Sign in with a passkey</button>

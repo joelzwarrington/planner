@@ -288,9 +288,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .not-found .status { margin: 6px 0 20px; color: color-mix(in srgb, var(--ink) 60%, var(--paper)); font: 16px var(--mono); }
 
 /* Signing in and signing up */
-.sign-in h1 { margin-bottom: 24px; font-size: 30px; }
+.sign-in h1 { max-width: 480px; margin-bottom: 24px; font-size: 30px; overflow-wrap: anywhere; text-wrap: balance; }
 .sign-in form, .sign-in #error { width: 100%; max-width: 320px; }
 .sign-in form { margin-bottom: 24px; text-align: left; }
 .sign-in button { justify-content: center; width: 100%; }
 .sign-in p { margin: 0 0 10px; }
-.sign-in .intro { max-width: 320px; margin-bottom: 24px; text-wrap: balance; }
+.sign-in .intro { max-width: 320px; margin-bottom: 24px; overflow-wrap: anywhere; text-wrap: balance; }

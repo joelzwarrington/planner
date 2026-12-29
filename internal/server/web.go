@@ -361,12 +361,37 @@ func (s *Server) signInPage(name, title string) handler {
 		if skipped, err := s.skipSignIn(w, r); skipped || err != nil {
 			return err
 		}
+		next := safeNext(r.FormValue("next"))
+		invited, err := s.invitedTo(r.Context(), next)
+		if err != nil {
+			return err
+		}
 		return render(w, http.StatusOK, name, page{
 			Title: title,
-			Next:  safeNext(r.FormValue("next")),
-			Data:  struct{ NeedsCode bool }{s.config.SignupCode != ""},
+			Next:  next,
+			Data: struct {
+				NeedsCode bool
+				Invited   *api.Space // that they came to join, if any
+			}{s.config.SignupCode != "", invited},
 		})
 	}
+}
+
+// invitedTo returns the space that the next page is an invite to, or nil if it isn't
+// one that works.
+func (s *Server) invitedTo(ctx context.Context, next string) (*api.Space, error) {
+	u, err := url.Parse(next)
+	if err != nil || u.Path != "/join" {
+		return nil, nil
+	}
+	i, err := s.store.invitation(ctx, u.Query().Get("code"), "")
+	if errors.Is(err, errNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &i.Space, nil
 }
 
 // recoverPage asks for a recovery code, and then for a new passkey. After that, or

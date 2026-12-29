@@ -219,6 +219,15 @@ func TestInvites(t *testing.T) {
 	if res, want := get(t, newBrowser(t, url), "/join?code="+code), "/login?"+(neturl.Values{"next": {"/join?code=" + code}}).Encode(); res.Path != want {
 		t.Errorf("signed out: got %s, want %s", res.Path, want)
 	}
+	const invited = "You're invited to join personal"
+	for _, page := range []string{"/login", "/register"} {
+		for next, want := range map[string]bool{"/join?code=" + code: true, "/join?code=" + removed: false, "/settings": false} {
+			res := get(t, newBrowser(t, url), page+"?"+neturl.Values{"next": {next}}.Encode())
+			if got := strings.Contains(res.Body, invited) && strings.Contains(res.Body, "<strong>alice</strong>"); res.Status != http.StatusOK || got != want {
+				t.Errorf("%s before %s: got status %d, invited %t", page, next, res.Status, got)
+			}
+		}
+	}
 
 	for range maxInvites - 1 {
 		newInvite(t, alice, space)
