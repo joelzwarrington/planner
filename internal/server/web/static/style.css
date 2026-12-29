@@ -205,6 +205,12 @@ dd { margin: 0; overflow-wrap: anywhere; }
 
 #error { margin: 0 0 18px; padding: 8px 12px; color: var(--paper); background: var(--ink); font-weight: 600; }
 
+/* Goes away by itself, unless it's being pointed at */
+.toast { position: fixed; z-index: 2; right: 16px; bottom: 16px; left: 16px; width: fit-content; max-width: 360px; margin: 0 auto; padding: 12px 16px; color: var(--paper); background: var(--ink); animation: toast .3s 8s forwards; }
+.toast strong { display: block; }
+.toast:hover { animation-play-state: paused; }
+@keyframes toast { to { opacity: 0; visibility: hidden; } }
+
 @media (max-width: 720px) {
   .hd { min-height: 54px; padding: 0 16px; }
   .space-menu { position: static; }

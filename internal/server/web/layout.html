@@ -49,5 +49,8 @@
     </div>
   </main>
   {{- end}}
+  {{- with .Notice}}
+  <p class="toast" role="status"><strong>{{.Title}}</strong> {{.Text}}</p>
+  {{- end}}
 </body>
 </html>

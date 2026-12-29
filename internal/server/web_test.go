@@ -241,8 +241,12 @@ func TestLogin(t *testing.T) {
 	if err := b.Use(t.Context(), "/verify", b.Passkeys[0]); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.Approve(t.Context(), pending.Code); err != nil {
-		t.Fatal(err)
+	res = post(t, b, "/device", "code", pending.Code, "decision", "approve")
+	if !strings.HasPrefix(res.Path, "/spaces/") || !strings.Contains(res.Body, "Computer authorized") {
+		t.Fatalf("approving: got %+v", res)
+	}
+	if res := get(t, b, res.Path); strings.Contains(res.Body, "Computer authorized") {
+		t.Error("the notice is shown twice")
 	}
 	if err := b.Approve(t.Context(), pending.Code); err == nil {
 		t.Error("approved twice")
@@ -276,8 +280,11 @@ func TestLogin(t *testing.T) {
 	}
 
 	pending = begin()
-	if res := post(t, b, "/device", "code", pending.Code, "decision", "deny"); res.Status != http.StatusOK {
-		t.Errorf("denying: got status %d", res.Status)
+	if _, err := api.NewClient(url, login(t, url, b)).CreateSpace(t.Context(), "work"); err != nil {
+		t.Fatal(err)
+	}
+	if res := post(t, b, "/device", "code", pending.Code, "decision", "deny"); res.Path != "/spaces" || !strings.Contains(res.Body, "Login canceled") {
+		t.Errorf("denying: got %+v", res)
 	}
 	_, err = client.PollLogin(t.Context(), pending.Secret)
 	wantError(t, "denied", err, "denied")

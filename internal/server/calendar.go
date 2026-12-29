@@ -80,7 +80,13 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, userID, sp
 	if err := data.fill(events, tasks, month, now); err != nil {
 		return err
 	}
-	return render(w, http.StatusOK, "calendar", page{Title: "Calendar", SignedIn: true, Menu: &spaceMenu{Current: space, Spaces: spaces}, Data: data})
+	return render(w, http.StatusOK, "calendar", page{
+		Title:    "Calendar",
+		SignedIn: true,
+		Notice:   s.takeNotice(w, r),
+		Menu:     &spaceMenu{Current: space, Spaces: spaces},
+		Data:     data,
+	})
 }
 
 // fill lays out the weeks of the month that has the date month, with the events

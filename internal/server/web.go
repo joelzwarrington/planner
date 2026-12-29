@@ -45,7 +45,27 @@ var pages = func() map[string]*template.Template {
 const (
 	sessionCookie  = "plannerd"
 	ceremonyCookie = "plannerd-passkey"
+	noticeCookie   = "plannerd-notice"
 )
+
+// notice is shown for a moment on the page that a form goes to.
+type notice struct{ Title, Text string }
+
+// notices are by the value of the cookie, so that it can't have any other text.
+var notices = map[string]*notice{
+	"authorized": {"Computer authorized", "You can go back to your terminal."},
+	"canceled":   {"Login canceled", "The computer can't access your account."},
+}
+
+// takeNotice returns the notice to show, if any, and removes it.
+func (s *Server) takeNotice(w http.ResponseWriter, r *http.Request) *notice {
+	name := s.cookie(r, noticeCookie)
+	if name == "" {
+		return nil
+	}
+	s.setCookie(w, noticeCookie, "", 0)
+	return notices[name]
+}
 
 var errUnverified = &statusError{status: http.StatusForbidden, message: "use your passkey first, then try again"}
 
@@ -136,6 +156,7 @@ type page struct {
 	SignedIn bool
 	Next     string // where to go after this page
 	Error    string
+	Notice   *notice    // that something was done, if any
 	Menu     *spaceMenu // to switch between spaces, if any
 	Data     any
 }
@@ -444,11 +465,17 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session) 
 	if err != nil {
 		return err
 	}
-	p := page{Title: "Computer authorized", SignedIn: true, Data: "Go back to your terminal. You can close this page."}
-	if !approve {
-		p.Title, p.Data = "Login canceled", "The computer can't access your account."
+	next, err := s.nextPage(r.Context(), sess.userID, "")
+	if err != nil {
+		return err
 	}
-	return render(w, http.StatusOK, "message", p)
+	name := "authorized"
+	if !approve {
+		name = "canceled"
+	}
+	s.setCookie(w, noticeCookie, name, time.Minute)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+	return nil
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *session) error {

@@ -86,6 +86,7 @@ func (s *Server) renderSpaces(w http.ResponseWriter, r *http.Request, userID str
 		Title:    "Spaces",
 		SignedIn: true,
 		Error:    message,
+		Notice:   s.takeNotice(w, r),
 		Menu:     &spaceMenu{Spaces: spaces},
 		Data: struct {
 			Spaces []api.Space
