@@ -12,7 +12,7 @@ import (
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 )
 
 // NewCommand returns the "sync" command.

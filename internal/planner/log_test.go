@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 	"joelw.dev/planner/todotxt"
 )
 

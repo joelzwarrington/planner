@@ -20,7 +20,7 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/api"
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 	"joelw.dev/planner/todotxt"
 )
 

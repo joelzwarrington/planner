@@ -13,7 +13,7 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 	"joelw.dev/planner/todotxt"
 )
 

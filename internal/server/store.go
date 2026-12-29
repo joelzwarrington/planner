@@ -18,7 +18,7 @@ import (
 
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 )
 
 // Tokens stop working when they haven't been used for this long.

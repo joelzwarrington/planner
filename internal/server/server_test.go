@@ -24,7 +24,7 @@ import (
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server/servertest"
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 )
 
 const serverURL = "https://planner.example.com"

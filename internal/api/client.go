@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"time"
 
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 )
 
 // ErrUnauthorized means that the client isn't logged in.

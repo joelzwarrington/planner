@@ -10,7 +10,7 @@ import (
 
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/internal/syncer"
 )
 
 func TestChangeTasks(t *testing.T) {
