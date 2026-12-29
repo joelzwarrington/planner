@@ -153,7 +153,7 @@ func (b *browser) signUp() error {
 		chromedp.SendKeys(field("name"), "Sam"),
 		chromedp.Click(button("Sign up with a passkey")),
 		chromedp.Click(link("I've saved them")),
-		chromedp.WaitVisible(button("Add space")),
+		chromedp.WaitVisible("//table"), // the calendar of the only space
 	)
 }
 

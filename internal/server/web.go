@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"encoding/base64"
 	"errors"
@@ -246,13 +247,14 @@ func redirect(w http.ResponseWriter, r *http.Request, path, next string) {
 	http.Redirect(w, r, path+"?"+url.Values{"next": {safeNext(next)}}.Encode(), http.StatusSeeOther)
 }
 
+const spacesPath = "/spaces"
+
 // safeNext returns where to go next, which is the list of spaces unless it's
 // another known page. It never returns the address of another site.
 func safeNext(next string) string {
-	const home = "/spaces"
 	u, err := url.Parse(next)
 	if err != nil || u.Scheme != "" || u.Host != "" {
-		return home
+		return spacesPath
 	}
 	switch {
 	case u.Path == "/device":
@@ -265,7 +267,42 @@ func safeNext(next string) string {
 	case u.Path == "/settings", strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
 		return (&url.URL{Path: u.Path}).String()
 	}
-	return home
+	return spacesPath
+}
+
+// nextPage is like safeNext for a user who's signed in. People with a single space
+// go to it, rather than to a list of one.
+func (s *Server) nextPage(ctx context.Context, userID, next string) (string, error) {
+	next = safeNext(next)
+	if next != spacesPath {
+		return next, nil
+	}
+	spaces, err := s.store.spaces(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if len(spaces) == 1 {
+		next += "/" + spaces[0].ID
+	}
+	return next, nil
+}
+
+// skipSignIn goes to the next page if the browser is already signed in, for pages
+// that are only for signing in. It reports whether it did.
+func (s *Server) skipSignIn(w http.ResponseWriter, r *http.Request) (bool, error) {
+	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	if errors.Is(err, errNotFound) || err == nil && sess.restricted() {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	next, err := s.nextPage(r.Context(), sess.userID, r.FormValue("next"))
+	if err != nil {
+		return false, err
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+	return true, nil
 }
 
 // homePage introduces planner to people who aren't signed in.
@@ -300,25 +337,23 @@ func (s *Server) notFoundPage(w http.ResponseWriter, r *http.Request) error {
 // page instead if the browser is already signed in.
 func (s *Server) signInPage(name, title string) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		next := safeNext(r.FormValue("next"))
-		sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
-		if err == nil && !sess.restricted() {
-			http.Redirect(w, r, next, http.StatusSeeOther)
-			return nil
-		}
-		if err != nil && !errors.Is(err, errNotFound) {
+		if skipped, err := s.skipSignIn(w, r); skipped || err != nil {
 			return err
 		}
 		return render(w, http.StatusOK, name, page{
 			Title: title,
-			Next:  next,
+			Next:  safeNext(r.FormValue("next")),
 			Data:  struct{ NeedsCode bool }{s.config.SignupCode != ""},
 		})
 	}
 }
 
-// recoverPage asks for a recovery code, and then for a new passkey.
+// recoverPage asks for a recovery code, and then for a new passkey. After that, or
+// if the browser was already signed in, it goes to the next page.
 func (s *Server) recoverPage(w http.ResponseWriter, r *http.Request) error {
+	if skipped, err := s.skipSignIn(w, r); skipped || err != nil {
+		return err
+	}
 	return s.renderRecover(w, r, http.StatusOK, "")
 }
 
@@ -337,6 +372,10 @@ func (s *Server) renderRecover(w http.ResponseWriter, r *http.Request, status in
 }
 
 func (s *Server) useRecoveryCode(w http.ResponseWriter, r *http.Request) error {
+	// Don't use up a code, or replace the session, if it isn't needed.
+	if skipped, err := s.skipSignIn(w, r); skipped || err != nil {
+		return err
+	}
 	token, userID, err := s.store.recover(r.Context(), r.PostFormValue("code"))
 	if errors.Is(err, errNotFound) {
 		return s.renderRecover(w, r, http.StatusUnauthorized, "That code is wrong or was already used.")
@@ -471,6 +510,10 @@ func (s *Server) removeComputer(w http.ResponseWriter, r *http.Request, sess *se
 }
 
 func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request, sess *session) error {
+	next, err := s.nextPage(r.Context(), sess.userID, r.PostFormValue("next"))
+	if err != nil {
+		return err
+	}
 	codes, err := s.store.newRecoveryCodes(r.Context(), sess.userID)
 	if err != nil {
 		return err
@@ -478,7 +521,7 @@ func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request, sess *
 	return render(w, http.StatusOK, "codes", page{
 		Title:    "Save your recovery codes",
 		SignedIn: true,
-		Next:     safeNext(r.PostFormValue("next")),
+		Next:     next,
 		Data:     codes,
 	})
 }

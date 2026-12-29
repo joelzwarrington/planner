@@ -111,10 +111,10 @@ func TestSignUp(t *testing.T) {
 func TestSignInPages(t *testing.T) {
 	_, url := start(t, Config{SignupCode: "secret"})
 	b := newBrowser(t, url)
-	login := get(t, b, "/login?next=/settings")
-	if login.Status != http.StatusOK || !strings.Contains(login.Body, `data-passkey="login"`) || strings.Contains(login.Body, `data-passkey="register"`) ||
-		!strings.Contains(login.Body, `href="/register?next=%2fsettings"`) {
-		t.Errorf("login page: got %+v", login)
+	signIn := get(t, b, "/login?next=/settings")
+	if signIn.Status != http.StatusOK || !strings.Contains(signIn.Body, `data-passkey="login"`) || strings.Contains(signIn.Body, `data-passkey="register"`) ||
+		!strings.Contains(signIn.Body, `href="/register?next=%2fsettings"`) {
+		t.Errorf("login page: got %+v", signIn)
 	}
 	register := get(t, b, "/register")
 	if register.Status != http.StatusOK || !strings.Contains(register.Body, `data-passkey="register"`) || !strings.Contains(register.Body, `name="code"`) {
@@ -123,10 +123,29 @@ func TestSignInPages(t *testing.T) {
 	if err := b.SignUp(t.Context(), "joel", "secret"); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/login", "/register"} {
-		if res := get(t, b, path); res.Path != "/spaces" {
-			t.Errorf("%s when signed in went to %s", path, res.Path)
+	client := api.NewClient(url, login(t, url, b))
+	spaces, err := client.Spaces(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNext := func(path, want string) {
+		t.Helper()
+		if res := get(t, b, path); res.Path != want {
+			t.Errorf("%s when signed in went to %s, not %s", path, res.Path, want)
 		}
+	}
+	if res := post(t, b, "/settings/recovery-codes", "next", "/spaces"); !strings.Contains(res.Body, `href="/spaces/`+spaces[0].ID+`"`) {
+		t.Errorf("the recovery codes don't link to the space: got %+v", res)
+	}
+	for _, path := range []string{"/login", "/login?next=/spaces", "/register", "/recover"} {
+		wantNext(path, "/spaces/"+spaces[0].ID)
+	}
+	wantNext("/login?next=/settings", "/settings")
+	if _, err := client.CreateSpace(t.Context(), "work"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/login", "/register", "/recover"} {
+		wantNext(path, "/spaces")
 	}
 }
 
@@ -285,7 +304,7 @@ func TestRecovery(t *testing.T) {
 		}
 	}
 	res := post(t, lost, "/recover", "code", strings.ToLower(codes[0]), "next", "/device?code=BCDF-GHJK")
-	if res.Status != http.StatusOK || !strings.Contains(res.Body, `data-passkey="add"`) || !strings.Contains(res.Body, "/device?code=BCDF-GHJK") {
+	if res.Status != http.StatusOK || !strings.Contains(res.Body, `data-passkey="add"`) || res.Path != "/recover?next="+neturl.QueryEscape("/device?code=BCDF-GHJK") {
 		t.Errorf("got %+v", res)
 	}
 	if res := post(t, newBrowser(t, url), "/recover", "code", codes[0]); res.Status != http.StatusUnauthorized {
@@ -314,6 +333,11 @@ func TestRecovery(t *testing.T) {
 	}
 	if err := lost.Approve(t.Context(), pending.Code); err != nil {
 		t.Error(err)
+	}
+
+	// It's signed in now, so another code isn't needed and stays valid.
+	if res := post(t, lost, "/recover", "code", codes[1], "next", "/settings"); res.Path != "/settings" || !strings.Contains(res.Body, "You have 9 left") {
+		t.Errorf("recovered when signed in: got %+v", res)
 	}
 }
 

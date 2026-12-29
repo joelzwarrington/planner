@@ -1,18 +1,22 @@
-{{define "content"}}
-{{- if .Data.AddPasskey}}
-<p>The recovery code worked. Add a new passkey to finish signing in.</p>
-<form data-passkey="add">
-  <button>Add a passkey</button>
-</form>
-{{- else}}
-<p>Enter one of the recovery codes that you saved when you signed up. Each code works once.</p>
-<form method="post" action="/recover">
-  <input type="hidden" name="next" value="{{.Next}}">
-  <label>Recovery code
-    <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
-  </label>
-  <button>Continue</button>
-</form>
-<p><a href="/login?next={{.Next}}">Back to sign in</a></p>
-{{- end}}
+{{define "main"}}
+<main class="middle sign-in">
+  <h1>{{.Title}}</h1>
+  <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
+  {{- if .Data.AddPasskey}}
+  <p class="intro">The recovery code worked. Add a new passkey to finish signing in.</p>
+  <form data-passkey="add">
+    <button>Add a passkey</button>
+  </form>
+  {{- else}}
+  <p class="intro">Enter one of the recovery codes that you saved when you signed up. Each code works once.</p>
+  <form method="post" action="/recover">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label>Recovery code
+      <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+    </label>
+    <button>Continue</button>
+  </form>
+  <p><a href="/login?next={{.Next}}">Back to sign in</a></p>
+  {{- end}}
+</main>
 {{end}}

@@ -33,12 +33,11 @@ async function get(path) {
   await post(`${path}/finish`, credential.toJSON());
 }
 
-const next = () => location.assign(document.body.dataset.next || "/");
-
+// After signing in, the server goes to the next page when this one reloads.
 const actions = {
   async login() {
     await get("/login");
-    next();
+    location.reload();
   },
   async register(form) {
     await create("/register", Object.fromEntries(new FormData(form)));
@@ -48,7 +47,7 @@ const actions = {
     // After a recovery code there's no passkey to use yet.
     if (location.pathname !== "/recover") await get("/verify");
     await create("/passkeys");
-    next();
+    location.reload();
   },
 };
 

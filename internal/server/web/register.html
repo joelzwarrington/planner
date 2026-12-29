@@ -1,21 +1,25 @@
-{{define "content"}}
-<form class="rows" data-passkey="register">
-  <label>Account name
-    <input name="name" required maxlength="100" autocomplete="username">
-    <small>Shown in your list of passkeys</small>
-  </label>
-  {{- if .Data.NeedsCode}}
-  <label>Signup code
-    <input name="code" required autocomplete="off">
-    <small>From whoever runs this server</small>
-  </label>
-  {{- end}}
-  <button>Sign up with a passkey</button>
-</form>
-<p>Already have an account? <a href="/login?next={{.Next}}">Sign in</a></p>
+{{define "main"}}
+<main class="middle sign-in">
+  <h1>{{.Title}}</h1>
+  <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
+  <form data-passkey="register">
+    <label>Account name
+      <input name="name" required maxlength="100" autocomplete="username">
+      <small>Shown in your list of passkeys</small>
+    </label>
+    {{- if .Data.NeedsCode}}
+    <label>Signup code
+      <input name="code" required autocomplete="off">
+      <small>From whoever runs this server</small>
+    </label>
+    {{- end}}
+    <button>Sign up with a passkey</button>
+  </form>
+  <p>Already have an account? <a href="/login?next={{.Next}}">Sign in</a></p>
 
-{{- /* Submitted after signing up. */}}
-<form id="codes" method="post" action="/settings/recovery-codes" hidden>
-  <input type="hidden" name="next" value="{{.Next}}">
-</form>
+  {{- /* Submitted after signing up. */}}
+  <form id="codes" method="post" action="/settings/recovery-codes" hidden>
+    <input type="hidden" name="next" value="{{.Next}}">
+  </form>
+</main>
 {{end}}

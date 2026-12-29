@@ -1,7 +1,11 @@
-{{define "content"}}
-<form data-passkey="login">
-  <button>Sign in with a passkey</button>
-</form>
-<p><a href="/recover?next={{.Next}}">Lost your passkeys?</a></p>
-<p>New here? <a href="/register?next={{.Next}}">Create an account</a></p>
+{{define "main"}}
+<main class="middle sign-in">
+  <h1>{{.Title}}</h1>
+  <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
+  <form data-passkey="login">
+    <button>Sign in with a passkey</button>
+  </form>
+  <p>New here? <a href="/register?next={{.Next}}">Create an account</a></p>
+  <p><a href="/recover?next={{.Next}}">Lost your passkeys?</a></p>
+</main>
 {{end}}
