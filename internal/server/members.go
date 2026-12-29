@@ -174,15 +174,17 @@ func (s *store) join(ctx context.Context, code, userID string) (spaceID string, 
 	return spaceID, err
 }
 
-func membersPath(spaceID string) string { return "/spaces/" + url.PathEscape(spaceID) + "/members" }
-
-func (s *Server) membersPage(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-	return s.renderMembers(w, r, userID, spaceID, "")
+func spaceSettingsPath(spaceID string) string {
+	return "/spaces/" + url.PathEscape(spaceID) + "/settings"
 }
 
-// renderMembers shows who has access to a space, and its invites to the owner. The
-// link is of an invite that was just made, if any, as it can't be shown again.
-func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, userID, spaceID, link string) error {
+func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
+	return s.renderSpaceSettings(w, r, userID, spaceID, "")
+}
+
+// renderSpaceSettings shows who has access to a space, and its invites to the owner.
+// The link is of an invite that was just made, if any, as it can't be shown again.
+func (s *Server) renderSpaceSettings(w http.ResponseWriter, r *http.Request, userID, spaceID, link string) error {
 	space, spaces, err := s.space(r.Context(), userID, spaceID)
 	if err != nil {
 		return err
@@ -198,18 +200,19 @@ func (s *Server) renderMembers(w http.ResponseWriter, r *http.Request, userID, s
 			return err
 		}
 	}
-	return render(w, http.StatusOK, "members", page{
-		Title:    "Members",
+	return render(w, http.StatusOK, "spacesettings", page{
+		Title:    "Space settings",
 		SignedIn: true,
 		Menu:     &spaceMenu{Current: space, Spaces: spaces},
 		Data: struct {
 			Space   api.Space
+			Kind    string
 			User    string // ID of who's looking
 			Owner   bool   // whether that's the owner
 			Members []member
 			Invites []invite
 			Link    string
-		}{space, userID, owner, members, invites, link},
+		}{space, "settings", userID, owner, members, invites, link},
 	})
 }
 
@@ -218,7 +221,7 @@ func (s *Server) addInvite(w http.ResponseWriter, r *http.Request, userID, space
 	if err != nil {
 		return err
 	}
-	return s.renderMembers(w, r, userID, spaceID, api.InviteURL(s.config.URL, code))
+	return s.renderSpaceSettings(w, r, userID, spaceID, api.InviteURL(s.config.URL, code))
 }
 
 // createInvite is like addInvite, but for the CLI. That can't use a passkey, so a
@@ -257,7 +260,7 @@ func (s *Server) removeInvite(w http.ResponseWriter, r *http.Request, _, spaceID
 	if err := s.store.removeInvite(r.Context(), spaceID, r.PostFormValue("id")); err != nil {
 		return err
 	}
-	http.Redirect(w, r, membersPath(spaceID), http.StatusSeeOther)
+	http.Redirect(w, r, spaceSettingsPath(spaceID), http.StatusSeeOther)
 	return nil
 }
 
@@ -265,7 +268,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, _, spaceID
 	if err := s.store.removeMember(r.Context(), spaceID, r.PostFormValue("id")); err != nil {
 		return err
 	}
-	http.Redirect(w, r, membersPath(spaceID), http.StatusSeeOther)
+	http.Redirect(w, r, spaceSettingsPath(spaceID), http.StatusSeeOther)
 	return nil
 }
 

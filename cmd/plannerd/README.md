@@ -30,7 +30,7 @@ Removing a passkey also signs out the browsers that used it, but not computers. 
 
 ## Sharing
 
-The owner of a space can make invite links on its members page, or with `planner sync invite`. Each works once, for 7 days, and the owner can remove those that weren't used. Someone without an account signs up first, which still needs the signup code if there is one.
+The owner of a space can make invite links on its settings page, or with `planner sync invite`. Each works once, for 7 days, and the owner can remove those that weren't used. Someone without an account signs up first, which still needs the signup code if there is one.
 
 Members can see and change all tasks and events in the space, but only the owner can rename it, invite others and remove members. Members can leave. Those who lose access keep the files that they synced.
 

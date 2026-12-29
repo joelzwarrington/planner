@@ -118,7 +118,10 @@ summary + .rows { margin-top: 12px; }
 .edit { font-size: 13px; }
 
 /* Switches between the views of a space */
-.switch { display: flex; margin-left: auto; padding: 2px; border: 2px solid var(--ink); }
+.views { display: flex; gap: 8px; margin-left: auto; }
+.cog { display: flex; flex: none; align-items: center; justify-content: center; width: 40px; border: 2px solid var(--ink); }
+.cog:hover, .cog[aria-current] { color: var(--paper); background: var(--ink); }
+.switch { display: flex; padding: 2px; border: 2px solid var(--ink); }
 .switch a { padding: 6px 14px; font-size: 13.5px; font-weight: 500; text-decoration: none; }
 .switch a[aria-current] { color: var(--paper); background: var(--ink); }
 
@@ -229,8 +232,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .add > .fields [type=time] { width: 122px; padding: 0 6px; }
   .add > .fields [type=time]::-webkit-calendar-picker-indicator { margin-left: 0; }
   .add > .fields label:not(:first-child) { order: 1; }
-  .switch { flex: 1 0 100%; margin: 6px 0 0; }
-  .switch a { flex: 1 0 auto; padding: 6px 8px; text-align: center; }
+  .views { flex: 1 0 100%; margin: 6px 0 0; }
+  .switch { flex: 1; }
+  .switch a { flex: 1 0 auto; padding: 6px 4px; text-align: center; }
   .calendar { margin-bottom: 16px; }
   .calendar th { padding: 0 0 4px; font-size: 10.5px; letter-spacing: 0; text-align: center; }
   .calendar td { position: relative; height: 50px; padding: 4px 2px; text-align: center; }

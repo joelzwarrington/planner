@@ -36,7 +36,7 @@ var pages = func() map[string]*template.Template {
 		// The dashboard fills the screen, without the layout.
 		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
 	}
-	for _, name := range []string{"home", "login", "register", "recover", "device", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task", "members", "join"} {
+	for _, name := range []string{"home", "login", "register", "recover", "device", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task", "spacesettings", "join"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -102,7 +102,7 @@ func (s *Server) handleWeb() {
 	page("POST /spaces/{space}/tasks/edit", s.inSpace(s.editTask))
 	page("POST /spaces/{space}/tasks/done", s.inSpace(s.setTaskDone))
 	page("POST /spaces/{space}/events", s.inSpace(s.addEvent))
-	page("GET /spaces/{space}/members", s.inSpace(s.membersPage))
+	page("GET /spaces/{space}/settings", s.inSpace(s.spaceSettingsPage))
 	page("POST /spaces/{space}/members/remove", s.signedIn(s.ownSpace(s.removeMember)))
 	page("POST /spaces/{space}/leave", s.inSpace(s.leave))
 	page("POST /spaces/{space}/invites", s.signedIn(verified(s.ownSpace(s.addInvite))))

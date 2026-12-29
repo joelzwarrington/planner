@@ -62,8 +62,14 @@ func TestSharing(t *testing.T) {
 		t.Fatal(err)
 	}
 	code := newInvite(t, alice, space)
-	if res := get(t, alice, path+"/members"); strings.Contains(res.Body, code) || !strings.Contains(res.Body, "Unused invite") {
+	if res := get(t, alice, path+"/settings"); strings.Contains(res.Body, code) || !strings.Contains(res.Body, "Unused invite") {
 		t.Errorf("the invite must be listed without its code: got %+v", res)
+	}
+
+	for _, page := range []string{"", "/tasks", "/events", "/settings"} {
+		if res := get(t, alice, path+page); !strings.Contains(res.Body, `href="`+path+`/settings"`) {
+			t.Errorf("%q doesn't link to the settings of the space", page)
+		}
 	}
 
 	// Looking at an invite doesn't use it, not even as someone who can't.
@@ -114,8 +120,8 @@ func TestSharing(t *testing.T) {
 
 	// Only the owner manages the space.
 	aliceID, bobID := userID(t, s, "<alice>"), userID(t, s, "bob")
-	if res := get(t, bob, path+"/members"); res.Status != http.StatusOK || !strings.Contains(res.Body, "Leave") || strings.Contains(res.Body, "invites") {
-		t.Errorf("members page of a member: got %+v", res)
+	if res := get(t, bob, path+"/settings"); res.Status != http.StatusOK || !strings.Contains(res.Body, "Leave") || strings.Contains(res.Body, "invites") {
+		t.Errorf("settings page of a member: got %+v", res)
 	}
 	for _, test := range []struct {
 		browser *servertest.Browser
@@ -146,8 +152,8 @@ func TestSharing(t *testing.T) {
 		_, err := client.CreateInvite(t.Context(), space)
 		wantError(t, "inviting with the API", err, want)
 	}
-	if res := get(t, carol, path+"/members"); res.Status != http.StatusNotFound {
-		t.Errorf("members page of a stranger: got status %d", res.Status)
+	if res := get(t, carol, path+"/settings"); res.Status != http.StatusNotFound {
+		t.Errorf("settings page of a stranger: got status %d", res.Status)
 	}
 
 	// The owner stays, but others can leave or be removed.

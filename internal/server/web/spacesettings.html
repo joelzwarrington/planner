@@ -1,5 +1,6 @@
 {{define "summary"}}
-        <p><a href="/spaces/{{.Data.Space.ID}}">{{.Data.Space.Name}}</a>{{with .Data.Space.Owner}} · Shared by {{.}}{{end}}</p>
+        <p><strong>{{.Data.Space.Name}}</strong>{{with .Data.Space.Owner}} · Shared by {{.}}{{end}}</p>
+        {{- template "spaceviews" .Data}}
 {{- end}}
 {{define "content"}}
 {{- $data := .Data}}
