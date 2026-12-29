@@ -203,7 +203,7 @@ func (s *Server) renderSpaceSettings(w http.ResponseWriter, r *http.Request, use
 	return render(w, http.StatusOK, "spacesettings", page{
 		Title:    "Space settings",
 		SignedIn: true,
-		Menu:     &spaceMenu{Current: space, Spaces: spaces},
+		Menu:     &spaceMenu{Current: space, Spaces: spaces, Settings: true},
 		Data: struct {
 			Space   api.Space
 			Kind    string

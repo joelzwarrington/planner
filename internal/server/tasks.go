@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
+	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/syncer"
 	"joelw.dev/planner/todotxt"
@@ -60,20 +60,20 @@ func formError(err error) (string, bool) {
 
 func (s *Server) addTask(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 	form := readTaskForm(r)
-	err := s.createTask(r, userID, spaceID, form)
+	id, err := s.createTask(r, userID, spaceID, form)
 	if message, ok := formError(err); ok {
-		return s.renderItems(w, r, userID, spaceID, planner.KindTasks, http.StatusBadRequest, form, message)
+		return s.renderList(w, r, userID, spaceID, http.StatusBadRequest, addForm{Kind: planner.KindTasks, Task: form}, message)
 	}
 	if err != nil {
 		return err
 	}
-	redirectToTasks(w, r, spaceID)
+	redirectToList(w, r, spaceID, id)
 	return nil
 }
 
-func (s *Server) createTask(r *http.Request, userID, spaceID string, form taskForm) error {
+func (s *Server) createTask(r *http.Request, userID, spaceID string, form taskForm) (id string, err error) {
 	if form.Text == "" {
-		return &planner.FieldError{Field: "text", Err: errors.New("can't be empty")}
+		return "", &planner.FieldError{Field: "text", Err: errors.New("can't be empty")}
 	}
 	var fields planner.TaskFields
 	if form.Priority != "" {
@@ -84,12 +84,13 @@ func (s *Server) createTask(r *http.Request, userID, spaceID string, form taskFo
 	}
 	t, err := planner.NewTask(form.Text, fields, planner.DateOf(s.now(r)))
 	if err != nil {
-		return err
+		return "", err
 	}
-	return createItem(func(id string) error {
+	err = createItem(func(id string) error {
 		t.Tags["id"] = id
 		return s.writeTask(r, userID, spaceID, "", t)
 	})
+	return t.Tags["id"], err
 }
 
 // createItem calls write with a new ID, and again with another if it's taken.
@@ -123,7 +124,7 @@ func (s *Server) writeItem(r *http.Request, userID, spaceID, kind, id, revision,
 func (s *Server) editTaskPage(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 	id := r.URL.Query().Get("id")
 	if id == "" { // it's lost when signing in
-		redirectToTasks(w, r, spaceID)
+		redirectToList(w, r, spaceID, "")
 		return nil
 	}
 	item, err := s.store.item(r.Context(), spaceID, planner.KindTasks, id)
@@ -142,8 +143,11 @@ func (s *Server) renderTask(w http.ResponseWriter, r *http.Request, userID, spac
 		Title:    "Edit task",
 		SignedIn: true,
 		Error:    message,
-		Menu:     &spaceMenu{Current: space, Spaces: spaces, Kind: planner.KindTasks},
-		Data:     form,
+		Menu:     &spaceMenu{Current: space, Spaces: spaces},
+		Data: struct {
+			taskForm
+			Space api.Space
+		}{form, space},
 	})
 }
 
@@ -175,7 +179,7 @@ func (s *Server) editTask(w http.ResponseWriter, r *http.Request, userID, spaceI
 	if err != nil {
 		return err
 	}
-	redirectToTasks(w, r, spaceID)
+	redirectToList(w, r, spaceID, form.ID)
 	return nil
 }
 
@@ -192,10 +196,6 @@ func (s *Server) setTaskDone(w http.ResponseWriter, r *http.Request, userID, spa
 			return err
 		}
 	}
-	redirectToTasks(w, r, spaceID)
+	redirectToList(w, r, spaceID, "")
 	return nil
-}
-
-func redirectToTasks(w http.ResponseWriter, r *http.Request, spaceID string) {
-	http.Redirect(w, r, "/spaces/"+url.PathEscape(spaceID)+"/tasks", http.StatusSeeOther)
 }

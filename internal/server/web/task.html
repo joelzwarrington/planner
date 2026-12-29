@@ -1,14 +1,24 @@
 {{define "content"}}
+{{- $path := printf "/spaces/%s" .Data.Space.ID}}
 {{- with .Data.Current}}
 <p>It's now: <strong>{{.}}</strong></p>
 {{- end}}
-<form method="post" action="edit">
+<form method="post" action="{{$path}}/tasks/edit">
   <input type="hidden" name="id" value="{{.Data.ID}}">
   <input type="hidden" name="revision" value="{{.Data.Revision}}">
   {{- template "taskfields" .Data}}
   <div class="actions">
     <button>Save</button>
-    <a class="button secondary" href="../tasks">Cancel</a>
+    <a class="button secondary" href="{{$path}}" data-cancel>Cancel</a>
   </div>
 </form>
+<details class="delete">
+  <summary>Delete</summary>
+  <form method="post" action="{{$path}}/tasks/delete">
+    <input type="hidden" name="id" value="{{.Data.ID}}">
+    <input type="hidden" name="revision" value="{{.Data.Revision}}">
+    <button>Delete this task</button>
+  </form>
+</details>
+<script src="/static/edit.js" defer></script>
 {{end}}

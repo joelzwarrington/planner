@@ -64,6 +64,42 @@ func TestDashboardFill(t *testing.T) {
 	}
 }
 
+func TestDashboardTasks(t *testing.T) {
+	now := time.Date(2026, 12, 21, 23, 0, 0, 0, time.FixedZone("", -7*3600))
+	_, tasks, err := parseItems("", strings.Join([]string{
+		"No date",
+		"(B) Later due:2027-02-01",
+		"(B) Tomorrow due:2026-12-22 @home +House",
+		"(B) Whenever",
+		"(A) Overdue due:2026-12-20",
+		"(A) Now due:2026-12-21",
+		"x 2026-12-02 Done",
+	}, "\n"), now.Location())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p dashboardPage
+	p.addTasks(tasks, now)
+	want := dashboardPage{
+		Summary: "6 open · 1 overdue",
+		Tasks: []itemGroup{
+			{"Priority A", []itemRow{
+				{Priority: "A", Title: "Overdue", When: "Late · Dec 20", Late: true},
+				{Priority: "A", Title: "Now", When: "Today"},
+			}},
+			{"Priority B", []itemRow{
+				{Priority: "B", Title: "Tomorrow", Details: "+House @home", When: "Tue, Dec 22"},
+				{Priority: "B", Title: "Later", When: "Feb 1, 2027"},
+				{Priority: "B", Title: "Whenever"},
+			}},
+			{"No priority", []itemRow{{Title: "No date"}}},
+		},
+	}
+	if !reflect.DeepEqual(p, want) {
+		t.Errorf("got  %+v\nwant %+v", p, want)
+	}
+}
+
 func TestDashboardPage(t *testing.T) {
 	s, url := start(t, Config{})
 	b := signedUp(t, url)

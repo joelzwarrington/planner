@@ -21,12 +21,12 @@ const (
 // calendarPage shows the events and due tasks of a space in a month.
 type calendarPage struct {
 	Space     api.Space
-	Kind      string // "calendar", to share the navigation with itemsPage
+	Kind      string // "calendar", to share the navigation with listPage
+	Today     string // YYYY-MM-DD
 	Month     string // such as "December 2026"
 	Prev      string // months, as monthParam
 	Next      string
 	ThisMonth bool // the month shown is the current one
-	Summary   string
 	Weekdays  []string
 	Weeks     [][]calendarDay
 	Undated   int // open tasks without a due date
@@ -44,8 +44,8 @@ type calendarDay struct {
 
 // calendarItem is a task due on a day, or an event on it.
 type calendarItem struct {
+	itemRef
 	Task     bool
-	Href     string // to edit a task
 	Priority string
 	Time     string // empty for all-day events and tasks
 	Title    string
@@ -67,24 +67,27 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, userID, sp
 			return &statusError{status: http.StatusBadRequest, message: fmt.Sprintf("invalid month %q, want YYYY-MM", v)}
 		}
 	}
-	events, err := s.itemsText(r.Context(), spaceID, planner.KindEvents)
-	if err != nil {
-		return err
-	}
-	tasks, err := s.itemsText(r.Context(), spaceID, planner.KindTasks)
+	items, err := s.spaceItems(r.Context(), spaceID)
 	if err != nil {
 		return err
 	}
 
 	data := calendarPage{Space: space, Kind: "calendar"}
-	if err := data.fill(events, tasks, month, now); err != nil {
+	if err := data.fill(items.events, items.tasks, month, now); err != nil {
 		return err
+	}
+	for _, week := range data.Weeks {
+		for _, day := range week {
+			for i := range day.Items {
+				day.Items[i].Revision = items.revision(day.Items[i].itemRef)
+			}
+		}
 	}
 	return render(w, http.StatusOK, "calendar", page{
 		Title:    "Calendar",
 		SignedIn: true,
 		Notice:   s.takeNotice(w, r),
-		Menu:     &spaceMenu{Current: space, Spaces: spaces},
+		Menu:     &spaceMenu{Current: space, Spaces: spaces, View: data.Kind},
 		Data:     data,
 	})
 }
@@ -98,6 +101,7 @@ func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time) 
 	}
 	loc := now.Location()
 	first := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, loc)
+	p.Today = planner.FormatDate(now)
 	p.Month = first.Format(monthTitle)
 	p.Prev = first.AddDate(0, -1, 0).Format(monthParam)
 	p.Next = first.AddDate(0, 1, 0).Format(monthParam)
@@ -113,29 +117,15 @@ func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time) 
 		p.Weekdays = append(p.Weekdays, d.Label[:3])
 	}
 
-	inMonth := 0
-	for _, o := range calendartxt.Between(events, start, start.AddDate(0, 0, len(days))) {
-		begin, _, lastDay := planner.OccurrenceSpan(o, loc)
-		if planner.DaysBetween(first, lastDay) >= 0 && planner.DaysBetween(begin, last) >= 0 {
-			inMonth++
-		}
-	}
-	due := 0
 	for _, t := range tasks {
-		date, ok := planner.Due(t)
-		switch {
-		case t.Done:
-		case !ok:
+		if _, ok := planner.Due(t); !ok && !t.Done {
 			p.Undated++
-		case planner.DaysBetween(first, date) >= 0 && planner.DaysBetween(date, last) >= 0:
-			due++
 		}
 	}
 
 	for week := range slices.Chunk(days, 7) {
 		p.Weeks = append(p.Weeks, week)
 	}
-	p.Summary = fmt.Sprintf("%s · %s · %s", p.Month, plural(inMonth, "event"), plural(due, "task")+" due")
 	return nil
 }
 
@@ -164,7 +154,7 @@ func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string
 				day.Items = append(day.Items, taskItem(*item.Task, d.Date, now, spaceID))
 				continue
 			}
-			c := eventItem(*item.Event)
+			c := eventItem(*item.Event, events, spaceID)
 			c.Time = item.Time
 			day.Items = append(day.Items, c)
 		}
@@ -174,33 +164,22 @@ func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string
 }
 
 // eventItem returns an occurrence of an event, without its time.
-func eventItem(o calendartxt.Occurrence) calendarItem {
+func eventItem(o calendartxt.Occurrence, events []calendartxt.Event, spaceID string) calendarItem {
 	title, details := planner.EventTitle(o.Event)
-	return calendarItem{Title: title, Details: details, Struck: o.Status == calendartxt.Cancelled}
+	return calendarItem{itemRef: eventRef(events[o.Index], spaceID), Title: title, Details: details, Struck: o.Status == calendartxt.Cancelled}
 }
 
 // taskItem returns a task that's due on a date.
 func taskItem(t todotxt.Task, due, now time.Time, spaceID string) calendarItem {
 	row := taskRow(t)
 	item := calendarItem{
+		itemRef: taskRef(t, spaceID),
 		Task:    true,
 		Title:   row.Title,
 		Details: row.Details,
 		Late:    !t.Done && planner.DaysBetween(now, due) < 0,
 		Struck:  t.Done,
 	}
-	if t.Priority != todotxt.NoPriority {
-		item.Priority = string(rune(t.Priority))
-	}
-	if row.ID != "" {
-		item.Href = "/spaces/" + spaceID + "/tasks/edit?id=" + row.ID
-	}
+	item.Priority = row.Priority
 	return item
-}
-
-func plural(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
 }

@@ -44,9 +44,6 @@ func TestCalendarFill(t *testing.T) {
 		if p.Month != "December 2026" || p.Prev != "2026-11" || p.Next != "2027-01" || !p.ThisMonth {
 			t.Errorf("%s: got month %q, %q to %q, this month %v", zone, p.Month, p.Prev, p.Next, p.ThisMonth)
 		}
-		if want := "December 2026 · 6 events · 2 tasks due"; p.Summary != want {
-			t.Errorf("%s: summary = %q, want %q", zone, p.Summary, want)
-		}
 		if p.Undated != 1 {
 			t.Errorf("%s: undated = %d, want 1", zone, p.Undated)
 		}
@@ -68,13 +65,16 @@ func TestCalendarFill(t *testing.T) {
 					t.Errorf("%s: %s outside = %v", zone, d.Date, d.Outside)
 				}
 				for _, item := range d.Items {
+					if item.ID == "" {
+						item.itemRef = itemRef{}
+					}
 					got[d.Date] = append(got[d.Date], item)
 				}
 			}
 		}
 		want := map[string][]calendarItem{
 			"2026-11-30": {{Title: "Outside the month"}},
-			"2026-12-20": {{Task: true, Href: "/spaces/s/tasks/edit?id=a", Priority: "A", Title: "Overdue", Late: true}},
+			"2026-12-20": {{itemRef: itemRef{Kind: "tasks", ID: "a", Path: "/spaces/s/tasks", Href: "/spaces/s/tasks/edit?id=a"}, Task: true, Priority: "A", Title: "Overdue", Late: true}},
 			"2026-12-21": {
 				{Title: "Holiday"},
 				{Task: true, Title: "Due today"},
@@ -102,7 +102,7 @@ func TestCalendarPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := "/spaces/" + spaces[0].ID
+	path := "/spaces/" + spaces[0].ID + "/calendar"
 	today := planner.FormatDate(planner.Today())
 	for kind, text := range map[string]string{
 		planner.KindTasks:  "(A) <b>Task due:" + today + " id:a",

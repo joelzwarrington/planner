@@ -1,0 +1,335 @@
+"use strict";
+
+// Changes tasks and events in the list and calendar without loading the page again,
+// which would scroll to the top and lose an item that's being written. The keys are
+// those of the terminal UI, except that ? shows them instead of ctrl+g, and m switches
+// the mode instead of shift+tab, which browsers need to move the focus back. Tab only
+// differs from what browsers do on an item, where it goes to the form, and at the end of
+// that, where it goes back.
+
+const items = document.querySelector("#items");
+const { view, path, today } = items.dataset;
+const inCalendar = view === "calendar";
+const search = document.querySelector("#search");
+const error = document.querySelector("#error");
+const undo = []; // IDs of tasks that were marked as done here
+
+let selected = null; // the element of an item
+let day = null; // that's selected in the calendar, as YYYY-MM-DD
+let latest = 0;
+
+// Selecting
+
+const cell = (date) => items.querySelector(`td[data-date="${date}"]`);
+const completed = () => items.querySelector(".completed");
+
+// rows returns the elements of the items to choose from.
+function rows() {
+  if (inCalendar) return day ? [...(cell(day)?.querySelectorAll("li") ?? [])] : [];
+  return [...items.querySelectorAll("li")].filter((li) => !li.hidden && !li.closest(".completed:not([open])"));
+}
+
+function select(row, focus = true) {
+  selected?.classList.remove("selected");
+  selected = row ?? null;
+  selected?.classList.add("selected");
+  if (focus) selected?.focus();
+}
+
+function selectDay(date) {
+  const to = cell(date);
+  if (!to || to.classList.contains("outside")) {
+    location.assign(`${path}/calendar?month=${date.slice(0, 7)}&day=${date}`);
+    return;
+  }
+  select(null);
+  if (day) cell(day)?.classList.remove("selected");
+  day = date;
+  to.classList.add("selected");
+  to.scrollIntoView({ block: "nearest" });
+  // Otherwise keys such as Enter would still be for what had the focus.
+  document.activeElement?.blur();
+}
+
+function move(by) {
+  const all = rows();
+  if (all.length === 0) return;
+  const i = all.indexOf(selected);
+  if (inCalendar && i + by < 0) select(null);
+  else if (i < 0) select(all[by > 0 ? 0 : all.length - 1]);
+  else select(all[Math.min(Math.max(i + by, 0), all.length - 1)]);
+}
+
+const parse = (date) => new Date(`${date}T00:00:00Z`);
+const format = (date) => date.toISOString().slice(0, 10);
+
+function addDays(date, n) {
+  const d = parse(date);
+  d.setUTCDate(d.getUTCDate() + n);
+  return format(d);
+}
+
+// addMonths stays in the month if that's shorter.
+function addMonths(date, n) {
+  const d = parse(date);
+  const number = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n + 1, 0); // the last day
+  d.setUTCDate(Math.min(number, d.getUTCDate()));
+  return format(d);
+}
+
+// Clicking on a line of the list selects it, except on its links and buttons. In the
+// calendar, items are links.
+items.addEventListener("click", (e) => {
+  const row = e.target.closest("li");
+  if (row && !inCalendar && !e.target.closest("a, button")) select(row);
+});
+
+// Tabbing to something in a row selects it too.
+items.addEventListener("focusin", (e) => {
+  const row = e.target.closest("li");
+  if (row && row !== e.target && row !== selected && e.target.matches(":focus-visible") && rows().includes(row)) select(row, false);
+});
+
+// Changing
+
+function showError(message) {
+  error.textContent = message;
+  error.hidden = !message;
+  if (message) error.scrollIntoView({ block: "nearest" });
+}
+
+// send posts a form and reports whether that worked.
+async function send(action, fields) {
+  showError("");
+  try {
+    const res = await fetch(action, { method: "POST", body: new URLSearchParams(fields), redirect: "manual" });
+    if (res.type === "opaqueredirect") return true;
+    if (res.status === 401) {
+      location.reload(); // asks to sign in
+      return false;
+    }
+    const page = new DOMParser().parseFromString(await res.text(), "text/html");
+    throw new Error(page.querySelector("#error")?.textContent);
+  } catch (e) {
+    const reason = e instanceof TypeError ? "the server can't be reached" : e.message;
+    showError(`That couldn't be saved: ${reason || "something went wrong"}.`);
+    return false;
+  }
+}
+
+const keyOf = (row) => JSON.stringify([row.dataset.kind, row.dataset.id, row.dataset.replaces]);
+
+// refresh gets the items again. It selects the item with the key again, or else what
+// took its place.
+async function refresh(key = selected && keyOf(selected)) {
+  const request = ++latest;
+  const next = await fetch(location.href)
+    .then(async (res) => res.ok && new DOMParser().parseFromString(await res.text(), "text/html"))
+    .catch(() => null);
+  if (request !== latest) return; // a later one shows this change too
+  if (!next?.querySelector("#items")) {
+    location.reload(); // shows what's wrong
+    return;
+  }
+
+  const before = rows();
+  const place = before.indexOf(selected);
+  // An event that repeats has several rows.
+  const nth = before.slice(0, Math.max(place, 0)).filter((row) => keyOf(row) === key).length;
+  const hadFocus = items.contains(document.activeElement);
+  const open = completed()?.open;
+  const wasSelected = selected;
+  selected = null;
+
+  items.replaceChildren(...next.querySelector("#items").childNodes);
+  if (open && completed()) completed().open = true;
+  if (search?.value) filter();
+  if (day) cell(day)?.classList.add("selected");
+
+  if (!wasSelected) return;
+  const after = rows();
+  const same = key ? after.filter((row) => keyOf(row) === key) : [];
+  let row = same[Math.min(nth, same.length - 1)];
+  if (!row && !inCalendar) {
+    let i = Math.min(place, after.length - 1);
+    while (i > 0 && after[i].closest(".completed")) i--;
+    row = after[i];
+  }
+  select(row, hadFocus);
+}
+
+async function setDone(id, done) {
+  if (!(await send(`${path}/tasks/done`, { id, done }))) return;
+  if (done) undo.push(id);
+  else if (undo.includes(id)) undo.splice(undo.lastIndexOf(id), 1);
+  const key = keyOf({ dataset: { kind: "tasks", id, replaces: "" } });
+  if (!done) await refresh(key);
+  // In the list, the next one is selected instead of the one that's done.
+  else if (!inCalendar && selected && keyOf(selected) === key) await refresh(null);
+  else await refresh();
+}
+
+items.addEventListener("submit", (e) => {
+  if (!e.target.querySelector(".check")) return;
+  e.preventDefault();
+  const fields = new FormData(e.target);
+  setDone(fields.get("id"), fields.get("done") === "true");
+});
+
+const deletion = document.querySelector("#delete");
+let deleting = null; // the data of an item
+
+function askToDelete(row) {
+  deleting = { ...row.dataset };
+  const title = row.querySelector(".title").textContent.trim();
+  deletion.querySelector("p").textContent = `Delete ${"repeats" in deleting ? "all repeats of " : ""}“${title}”?`;
+  deletion.returnValue = "";
+  deletion.showModal();
+}
+
+deletion.addEventListener("close", async () => {
+  if (deletion.returnValue !== "delete") return;
+  const { kind, id, replaces, revision } = deleting;
+  await send(`${path}/${kind}/delete`, { id, replaces, revision });
+  await refresh(); // even if it failed, as it may have changed
+});
+
+deletion.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "y") deletion.close("delete");
+  else if (e.key === "n" || e.key === "q") deletion.close("");
+  else return;
+  e.preventDefault();
+});
+
+// Searching
+
+let openedCompleted = false; // by searching
+
+function filter() {
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const li of items.querySelectorAll("li")) {
+    const text = li.textContent.toLowerCase();
+    li.hidden = !words.every((word) => text.includes(word));
+  }
+  for (const group of items.querySelectorAll(".group, .completed")) group.hidden = !group.querySelector("li:not([hidden])");
+  const done = completed();
+  if (done && words.length > 0 && !done.open) done.open = openedCompleted = true;
+  else if (done && words.length === 0 && openedCompleted) done.open = openedCompleted = false;
+  if (selected && !rows().includes(selected)) select(null);
+}
+
+if (search) {
+  search.hidden = false;
+  search.addEventListener("input", filter);
+  search.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter" || e.key === "ArrowDown") {
+      select(rows()[0]);
+    } else if (e.key === "Escape") {
+      search.value = "";
+      filter();
+      search.blur();
+    } else {
+      return;
+    }
+    e.preventDefault();
+  });
+  if (location.hash === "#search") search.focus();
+}
+
+// Keys
+
+const help = document.querySelector("#help");
+
+const focusText = (kind) => document.querySelector(`.add.${kind} [name=text]`).focus();
+
+function newItem() {
+  if (inCalendar) {
+    location.assign(`${path}?date=${day ?? today}`);
+    return;
+  }
+  document.querySelector("[name=add][value=tasks]").checked = true;
+  focusText("tasks");
+}
+
+function goToSearch() {
+  if (search) search.focus();
+  else location.assign(`${path}#search`);
+}
+
+function edit() {
+  if (selected?.dataset.edit) location.assign(selected.dataset.edit);
+}
+
+const keys = {
+  n: newItem,
+  e: edit,
+  Enter: edit,
+  x: () => selected?.dataset.kind === "tasks" && setDone(selected.dataset.id, !("done" in selected.dataset)),
+  z: () => undo.length > 0 && setDone(undo.at(-1), false),
+  d: () => selected && askToDelete(selected),
+  m: () => location.assign(inCalendar ? path : `${path}/calendar`),
+  "/": goToSearch,
+  "?": () => help.showModal(),
+};
+
+if (inCalendar) {
+  // The first key selects a day to start from.
+  const from = (to) => () => selectDay(day ? to(day) : startDay());
+  const startDay = () => {
+    if (cell(today) && !cell(today).classList.contains("outside")) return today;
+    return items.querySelector("td:not(.outside)").dataset.date;
+  };
+  const inDay = (by) => () => (day ? move(by) : selectDay(startDay()));
+  keys.ArrowLeft = keys.h = from((date) => addDays(date, -1));
+  keys.ArrowRight = keys.l = from((date) => addDays(date, 1));
+  keys.ArrowUp = keys.k = from((date) => addDays(date, -7));
+  keys.ArrowDown = keys.j = from((date) => addDays(date, 7));
+  keys.PageUp = keys.b = from((date) => addMonths(date, -1));
+  keys.PageDown = keys.f = from((date) => addMonths(date, 1));
+  keys.J = keys["shift+ArrowDown"] = inDay(1);
+  keys.K = keys["shift+ArrowUp"] = inDay(-1);
+  keys.t = () => selectDay(today);
+} else {
+  keys.ArrowUp = keys.k = () => move(-1);
+  keys.ArrowDown = keys.j = () => move(1);
+  keys.Tab = () => focusText(document.querySelector("[name=add]:checked").value);
+}
+
+// Tab goes from the end of the form to the list.
+for (const button of document.querySelectorAll(".add > button")) {
+  button.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || e.shiftKey || rows().length === 0) return;
+    e.preventDefault();
+    select(rows().includes(selected) ? selected : rows()[0]);
+  });
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector("dialog[open], .space-menu[open]")) return;
+  if (e.target.matches("input, select, textarea")) {
+    if (e.key === "Escape") e.target.blur();
+    return;
+  }
+  // These have their own use of it.
+  if (e.key === "Enter" && e.target.closest("a, button, summary")) return;
+  if (e.key === "Tab" && (e.shiftKey || !selected || e.target !== selected)) return;
+  const name = e.shiftKey && e.key.startsWith("Arrow") ? `shift+${e.key}` : e.key;
+  if (!Object.hasOwn(keys, name)) return;
+  e.preventDefault();
+  if (e.repeat && ["x", "z", "d"].includes(name)) return;
+  keys[name]();
+});
+
+// Start with what was just saved, or the day that was chosen in another month.
+const query = new URLSearchParams(location.search);
+if (query.has("saved")) {
+  const row = rows().find((li) => li.dataset.id === query.get("saved"));
+  if (row) select(row);
+  history.replaceState(null, "", path);
+}
+if (inCalendar && query.has("day") && cell(query.get("day"))) selectDay(query.get("day"));

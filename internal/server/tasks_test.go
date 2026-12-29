@@ -21,7 +21,8 @@ func TestChangeTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := "/spaces/" + spaces[0].ID + "/tasks"
+	list := "/spaces/" + spaces[0].ID
+	path := list + "/tasks"
 	provider := client.Provider(spaces[0].ID, planner.KindTasks)
 	// only returns the only task, as a computer would get it.
 	only := func() syncer.Item {
@@ -50,14 +51,14 @@ func TestChangeTasks(t *testing.T) {
 		{"text", strings.Repeat("long ", maxText/5)},
 	} {
 		res := post(t, b, path, fields...)
-		if res.Status != http.StatusBadRequest || !strings.Contains(res.Body, `action="tasks"`) ||
+		if res.Status != http.StatusBadRequest || !strings.Contains(res.Body, `action="`+path+`"`) ||
 			strings.Contains(fields[1], "Mom") && !strings.Contains(res.Body, `value="Call &lt;Mom&gt;"`) {
 			t.Errorf("adding %.40q: got %d %.2000s", fields, res.Status, res.Body)
 		}
 	}
 
 	res := post(t, b, path, "text", "Call\r\nMom  @phone id:mine", "priority", "b", "due", "2027-01-05")
-	if res.Status != http.StatusOK || res.Path != path || !strings.Contains(res.Body, "Call Mom") {
+	if res.Status != http.StatusOK || !strings.HasPrefix(res.Path, list+"?saved=") || !strings.Contains(res.Body, "Call Mom") {
 		t.Errorf("got %+v", res)
 	}
 	item := only()
@@ -73,7 +74,7 @@ func TestChangeTasks(t *testing.T) {
 			t.Errorf("%s isn't on the page: %+v", want, res)
 		}
 	}
-	if res := get(t, b, edit); res.Path != path {
+	if res := get(t, b, edit); res.Path != list {
 		t.Errorf("editing nothing: got %s", res.Path)
 	}
 	for _, text := range []string{"", "x Call Dad", "(A) Call Dad"} {
@@ -82,7 +83,7 @@ func TestChangeTasks(t *testing.T) {
 		}
 	}
 	res = post(t, b, edit, "id", item.ID, "revision", item.Revision, "text", "Call Dad +Family", "priority", "", "due", "")
-	if res.Status != http.StatusOK || res.Path != path {
+	if res.Status != http.StatusOK || res.Path != list+"?saved="+item.ID {
 		t.Errorf("got %+v", res)
 	}
 	changed := wantText(today + " Call Dad +Family")
@@ -99,7 +100,7 @@ func TestChangeTasks(t *testing.T) {
 		{"true", "x " + today + " " + today + " Call Dad +Family"},
 		{"false", today + " Call Dad +Family"},
 	} {
-		if res := post(t, b, path+"/done", "id", item.ID, "done", step.done); res.Status != http.StatusOK || res.Path != path {
+		if res := post(t, b, path+"/done", "id", item.ID, "done", step.done); res.Status != http.StatusOK || res.Path != list {
 			t.Errorf("got %+v", res)
 		}
 		first := wantText(step.want)
@@ -113,7 +114,7 @@ func TestChangeTasks(t *testing.T) {
 	before := only()
 	allowMore(s)
 	other := signedUp(t, url)
-	for _, p := range []string{path, edit, path + "/done"} {
+	for _, p := range []string{path, edit, path + "/done", path + "/delete"} {
 		fields := []string{"id", before.ID, "revision", before.Revision, "text", "Stolen", "done", "true"}
 		if res := post(t, other, p, fields...); res.Status != http.StatusNotFound {
 			t.Errorf("%s as another user: got %+v", p, res)
@@ -129,10 +130,19 @@ func TestChangeTasks(t *testing.T) {
 		t.Errorf("got %+v, want %+v", after, before)
 	}
 
-	// An edit must not bring back a task that was deleted.
-	if err := provider.Delete(t.Context(), before.ID, before.Revision); err != nil {
-		t.Fatal(err)
+	// What's deleted has to be what the user saw.
+	if res := post(t, b, path+"/delete", "id", before.ID, "revision", item.Revision); res.Status != http.StatusConflict {
+		t.Errorf("deleting an older revision: got %+v", res)
 	}
+	only()
+	if res := post(t, b, path+"/delete", "id", before.ID, "revision", before.Revision); res.Status != http.StatusOK || res.Path != list {
+		t.Errorf("deleting: got %+v", res)
+	}
+	if changes, err := provider.Changes(t.Context(), ""); err != nil || len(changes.Items) != 0 {
+		t.Errorf("after deleting: got %+v, %v", changes, err)
+	}
+
+	// An edit must not bring back a task that was deleted.
 	for _, revision := range []string{"", before.Revision} {
 		if res := post(t, b, edit, "id", before.ID, "revision", revision, "text", "Back"); res.Status != http.StatusNotFound {
 			t.Errorf("editing a deleted task: got %+v", res)

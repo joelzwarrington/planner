@@ -7,10 +7,10 @@
       <input name="date" value="{{.Date}}" type="date" required>
     </label>
     <label>Starts
-      <input name="start" value="{{.Start}}" type="time" title="Leave this empty if it lasts all day">
+      <input name="start" value="{{.Start}}" type="time"{{if gt (len .Start) 5}} step="1"{{end}} title="Leave this empty if it lasts all day">
     </label>
     <label>Ends
-      <input name="end" value="{{.End}}" type="time">
+      <input name="end" value="{{.End}}" type="time"{{if gt (len .End) 5}} step="1"{{end}}>
     </label>
   </div>
   <details{{if .More}} open{{end}}>

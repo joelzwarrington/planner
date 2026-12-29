@@ -1,13 +1,17 @@
-{{define "summary"}}{{template "spacesummary" .}}{{end}}
+{{define "head"}}
+        <h1 class="unseen">{{.Title}}</h1>
+        <nav class="months" aria-label="Month">
+          <a class="button secondary" href="?month={{.Data.Prev}}" aria-label="Previous month">←</a>
+          <h2>{{.Data.Month}}</h2>
+          <a class="button secondary" href="?month={{.Data.Next}}" aria-label="Next month">→</a>
+          {{- if not .Data.ThisMonth}}
+          <a class="button secondary" href="/spaces/{{.Data.Space.ID}}/calendar">Today</a>
+          {{- end}}
+        </nav>
+        {{- template "spaceviews" .Data}}
+{{- end}}
 {{define "content"}}
-<nav class="months" aria-label="Month">
-  <a class="button secondary" href="?month={{.Data.Prev}}" aria-label="Previous month">←</a>
-  <h2>{{.Data.Month}}</h2>
-  <a class="button secondary" href="?month={{.Data.Next}}" aria-label="Next month">→</a>
-  {{- if not .Data.ThisMonth}}
-  <a class="button secondary" href="/spaces/{{.Data.Space.ID}}">Today</a>
-  {{- end}}
-</nav>
+<div id="items" data-view="calendar" data-path="/spaces/{{.Data.Space.ID}}" data-today="{{.Data.Today}}">
 <table class="calendar">
   <thead>
     <tr>{{range .Data.Weekdays}}<th scope="col">{{.}}</th>{{end}}</tr>
@@ -16,7 +20,7 @@
     {{- range .Data.Weeks}}
     <tr>
       {{- range .}}
-      <td class="{{if .Outside}}outside{{end}}{{if .Today}} today{{end}}"{{if .Today}} aria-current="date"{{end}}>
+      <td data-date="{{.Date}}" class="{{if .Outside}}outside{{end}}{{if .Today}} today{{end}}"{{if .Today}} aria-current="date"{{end}}>
         <time datetime="{{.Date}}">{{.Number}}</time>
         {{- if .Items}}
         {{template "dayitems" .Items}}
@@ -44,12 +48,14 @@
   {{- end}}
 </div>
 {{- with .Data.Undated}}
-<p><a href="/spaces/{{$.Data.Space.ID}}/tasks">{{if eq . 1}}1 open task has{{else}}{{.}} open tasks have{{end}} no due date</a></p>
+<p><a href="/spaces/{{$.Data.Space.ID}}">{{if eq . 1}}1 open task has{{else}}{{.}} open tasks have{{end}} no due date</a></p>
 {{- end}}
+</div>
+{{template "keys" .Data}}
 {{end}}
 {{define "dayitems"}}<ul class="day">
   {{- range .}}
-  <li class="{{if .Task}}task{{else}}event{{end}}{{if .Late}} late-task{{end}}">
+  <li class="{{if .Task}}task{{else}}event{{end}}{{if .Late}} late-task{{end}}" tabindex="-1"{{template "ref" .}}>
     {{- if .Task}}<span class="box" aria-label="{{if .Struck}}Done task{{else}}Task{{end}}">{{if .Struck}}✓{{end}}</span>{{end}}
     {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
     {{- with .Time}}<span class="time">{{.}}</span>{{end}}

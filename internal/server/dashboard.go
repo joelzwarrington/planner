@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -54,11 +55,7 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, userID, s
 	if err != nil {
 		return err
 	}
-	events, err := s.itemsText(r.Context(), spaceID, planner.KindEvents)
-	if err != nil {
-		return err
-	}
-	tasks, err := s.itemsText(r.Context(), spaceID, planner.KindTasks)
+	items, err := s.spaceItems(r.Context(), spaceID)
 	if err != nil {
 		return err
 	}
@@ -66,7 +63,7 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, userID, s
 	if v, err := strconv.Atoi(r.FormValue("interval")); err == nil {
 		data.Interval = min(max(v, minDashboardInterval), maxDashboardInterval)
 	}
-	if err := data.fill(events, tasks, s.now(r)); err != nil {
+	if err := data.fill(items.events, items.tasks, s.now(r)); err != nil {
 		return err
 	}
 	return render(w, http.StatusOK, "dashboard", page{Title: space.Name, SignedIn: true, Data: data})
@@ -79,11 +76,7 @@ func (p *dashboardPage) fill(eventsText, tasksText string, now time.Time) error 
 	}
 	p.Date = now.Format("Monday, January 2")
 
-	var open itemsPage
-	if err := open.addTasks(tasksText, now); err != nil {
-		return err
-	}
-	p.Tasks, p.Summary = open.Groups, open.Summary
+	p.addTasks(tasks, now)
 
 	p.Month.Space = p.Space
 	if err := p.Month.fill(eventsText, tasksText, now, now); err != nil {
@@ -148,4 +141,33 @@ func (p *dashboardPage) fill(eventsText, tasksText string, now time.Time) error 
 		}
 	}
 	return nil
+}
+
+// addTasks groups the open tasks by priority, with those due first at the top.
+func (p *dashboardPage) addTasks(tasks []todotxt.Task, now time.Time) {
+	open := slices.DeleteFunc(slices.Clone(tasks), func(t todotxt.Task) bool { return t.Done })
+	slices.SortStableFunc(open, planner.CompareTasks)
+	late := 0
+	for _, t := range open {
+		row := taskRow(t)
+		title := "No priority"
+		if row.Priority != "" {
+			title = "Priority " + row.Priority
+		}
+		if due, ok := planner.Due(t); ok {
+			row.When, row.Late = planner.DueLabel(due, now)
+		}
+		if row.Late {
+			late++
+		}
+		if n := len(p.Tasks); n == 0 || p.Tasks[n-1].Title != title {
+			p.Tasks = append(p.Tasks, itemGroup{Title: title})
+		}
+		g := &p.Tasks[len(p.Tasks)-1]
+		g.Rows = append(g.Rows, row)
+	}
+	p.Summary = fmt.Sprintf("%d open", len(open))
+	if late > 0 {
+		p.Summary += fmt.Sprintf(" · %d overdue", late)
+	}
 }

@@ -1,0 +1,40 @@
+{{define "ref"}} data-kind="{{.Kind}}" data-id="{{.ID}}" data-replaces="{{.Replaces}}" data-revision="{{.Revision}}"{{with .Href}} data-edit="{{.}}"{{end}}{{if .Done}} data-done{{end}}{{if .Repeats}} data-repeats{{end}}{{end}}
+{{define "keys"}}
+{{- $calendar := eq .Kind "calendar"}}
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Keys</h2>
+  <dl>
+    {{- if $calendar}}
+    <div><dt><kbd>←</kbd> <kbd>→</kbd> or <kbd>h</kbd> <kbd>l</kbd></dt><dd>Previous or next day</dd></div>
+    <div><dt><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>k</kbd> <kbd>j</kbd></dt><dd>Previous or next week</dd></div>
+    <div><dt><kbd>PgUp</kbd> <kbd>PgDn</kbd> or <kbd>b</kbd> <kbd>f</kbd></dt><dd>Previous or next month</dd></div>
+    <div><dt><kbd>K</kbd> <kbd>J</kbd></dt><dd>Previous or next item on the day</dd></div>
+    <div><dt><kbd>t</kbd></dt><dd>Today</dd></div>
+    <div><dt><kbd>n</kbd></dt><dd>New event on the day</dd></div>
+    {{- else}}
+    <div><dt><kbd>k</kbd> <kbd>j</kbd> or <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Previous or next item</dd></div>
+    <div><dt><kbd>n</kbd></dt><dd>New task, or start with a date for an event</dd></div>
+    {{- end}}
+    <div><dt><kbd>e</kbd> or <kbd>Enter</kbd></dt><dd>Edit</dd></div>
+    <div><dt><kbd>x</kbd></dt><dd>Mark a task as done or not</dd></div>
+    <div><dt><kbd>z</kbd></dt><dd>Undo the last task that was marked as done</dd></div>
+    <div><dt><kbd>d</kbd></dt><dd>Delete</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>Search the list</dd></div>
+    {{- if not $calendar}}
+    <div><dt><kbd>Tab</kbd></dt><dd>Go from an item to the form, and from its button back</dd></div>
+    {{- end}}
+    <div><dt><kbd>m</kbd></dt><dd>Switch to the {{if $calendar}}list{{else}}calendar{{end}}</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>Show these keys</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Leave a field, or close this</dd></div>
+  </dl>
+  <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+<dialog id="delete" aria-labelledby="delete-question">
+  <p id="delete-question"></p>
+  <form method="dialog" class="actions">
+    <button value="delete">Delete</button>
+    <button class="secondary" autofocus>Cancel</button>
+  </form>
+</dialog>
+<script src="/static/items.js" defer></script>
+{{- end}}

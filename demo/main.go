@@ -123,6 +123,9 @@ func button(name string) string { return fmt.Sprintf("//button[normalize-space()
 func link(name string) string   { return fmt.Sprintf("//main//a[normalize-space()=%q]", name) }
 func field(name string) string  { return fmt.Sprintf("//input[@name=%q]", name) }
 
+// list is what a space has on its page.
+const list = `//*[@id="items"]`
+
 func (b *browser) start() error {
 	light := emulation.SetEmulatedMediaParams{Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: "light"}}}
 	if _, err := chromedp.Call(b.ctx, emulation.SetEmulatedMedia, light); err != nil {
@@ -153,7 +156,7 @@ func (b *browser) signUp() error {
 		chromedp.SendKeys(field("name"), "Sam"),
 		chromedp.Click(button("Sign up with a passkey")),
 		chromedp.Click(link("I've saved them")),
-		chromedp.WaitVisible("//table"), // the calendar of the only space
+		chromedp.WaitVisible(list), // of the only space
 	)
 }
 
@@ -200,12 +203,12 @@ func (b *browser) syncExamples(dir string) error {
 	return err
 }
 
-// open shows the calendar of a space.
+// open shows the list of a space.
 func (b *browser) open(space string) error {
 	return chromedp.Do(b.ctx,
 		chromedp.Navigate(b.url),
 		chromedp.Click(link(space)),
-		chromedp.WaitVisible("//table"),
+		chromedp.WaitVisible(list),
 	)
 }
 
@@ -213,8 +216,7 @@ func (b *browser) open(space string) error {
 func (b *browser) tour() error {
 	return chromedp.Do(b.ctx,
 		chromedp.Sleep(1500*time.Millisecond),
-		b.click(link("Tasks")),
-		b.click(field("text")),
+		b.click(`//form[contains(@class, "tasks")]//input[@name="text"]`),
 		typeText("Buy a birthday present +Family"),
 		b.click(field("priority")),
 		typeText("A"),

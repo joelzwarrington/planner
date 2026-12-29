@@ -41,14 +41,17 @@
     {{- block "side" .}}{{end}}
     <div class="content">
       <div class="head">
+        {{- block "head" .}}
         <h1>{{.Title}}</h1>
         {{- block "summary" .}}{{end}}
+        {{- end}}
       </div>
       <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
       {{block "content" .}}{{end}}
     </div>
   </main>
   {{- end}}
+  {{- block "foot" .}}{{end}}
   {{- with .Notice}}
   <p class="toast" role="status"><strong>{{.Title}}</strong> {{.Text}}</p>
   {{- end}}

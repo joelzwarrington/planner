@@ -1,0 +1,34 @@
+{{define "content"}}
+{{- $path := printf "/spaces/%s" .Data.Space.ID}}
+{{- with .Data.Current}}
+<p>It's now: <strong>{{.}}</strong></p>
+{{- end}}
+{{- if .Data.Series}}
+<p>This changes all of its repeats.</p>
+{{- else if .Data.Replaces}}
+<p>This only changes the one that was on {{.Data.Replaces}}, not the other repeats.</p>
+{{- end}}
+{{- with .Data.TimeZone}}
+<p>Its times are in the time zone {{.}}.</p>
+{{- end}}
+<form method="post" action="{{$path}}/events/edit">
+  <input type="hidden" name="id" value="{{.Data.ID}}">
+  <input type="hidden" name="replaces" value="{{.Data.Replaces}}">
+  <input type="hidden" name="revision" value="{{.Data.Revision}}">
+  {{- template "eventfields" .Data}}
+  <div class="actions">
+    <button>Save</button>
+    <a class="button secondary" href="{{$path}}" data-cancel>Cancel</a>
+  </div>
+</form>
+<details class="delete">
+  <summary>Delete</summary>
+  <form method="post" action="{{$path}}/events/delete">
+    <input type="hidden" name="id" value="{{.Data.ID}}">
+    <input type="hidden" name="replaces" value="{{.Data.Replaces}}">
+    <input type="hidden" name="revision" value="{{.Data.Revision}}">
+    <button>{{if .Data.Series}}Delete all repeats{{else}}Delete this event{{end}}</button>
+  </form>
+</details>
+<script src="/static/edit.js" defer></script>
+{{end}}

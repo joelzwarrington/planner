@@ -1,0 +1,73 @@
+{{define "head"}}
+        <h1 class="unseen">{{.Title}}</h1>
+        <input id="search" type="search" aria-label="Search the list" placeholder="Search" autocomplete="off" spellcheck="false" hidden>
+        {{- template "spaceviews" .Data}}
+{{- end}}
+{{define "content"}}
+{{- $path := printf "/spaces/%s" .Data.Space.ID}}
+<div id="items" data-view="list" data-path="{{$path}}">
+{{- with .Data.Notice}}
+<p role="status">{{.}}</p>
+{{- end}}
+{{- range .Data.Groups}}
+<section class="group">
+  <h2>{{.Title}}</h2>
+  {{template "rows" .Rows}}
+</section>
+{{- else}}
+<p>Nothing planned.</p>
+{{- end}}
+{{- with .Data.Done}}
+<details class="completed">
+  <summary>Completed · {{len .}}</summary>
+  {{template "rows" .}}
+</details>
+{{- end}}
+</div>
+{{template "keys" .Data}}
+<script src="/static/add.js" defer></script>
+{{end}}
+{{define "foot"}}
+{{- $path := printf "/spaces/%s" .Data.Space.ID}}
+{{- $event := eq .Data.Add.Kind "events"}}
+  <footer class="adds">
+    <div class="bar">
+      <div class="kinds" role="radiogroup" aria-label="What to add">
+        <label><input type="radio" name="add" value="tasks" autocomplete="off"{{if not $event}} checked{{end}}>Task</label>
+        <label><input type="radio" name="add" value="events" autocomplete="off"{{if $event}} checked{{end}}>Event</label>
+      </div>
+      <form class="add tasks" method="post" action="{{$path}}/tasks">
+        {{- template "taskfields" .Data.Add.Task}}
+        <button>Add task</button>
+      </form>
+      <form class="add events" method="post" action="{{$path}}/events"{{if .Data.Add.Focus}} data-focus{{end}}>
+        {{- template "eventfields" .Data.Add.Event}}
+        <button>Add event</button>
+      </form>
+    </div>
+  </footer>
+{{- end}}
+{{define "rows"}}
+  <ul class="rows items">
+    {{- range .}}
+    <li tabindex="-1"{{template "ref" .}}>
+      {{- if .Task}}
+      <form method="post" action="{{.Path}}/done">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <input type="hidden" name="done" value="{{not .Done}}">
+        <button class="check" aria-label="{{if .Done}}Mark as not done{{else}}Mark as done{{end}}: {{.Title}}">{{if .Done}}✓{{end}}</button>
+      </form>
+      {{- else}}
+      <span class="time">{{.When}}</span>
+      {{- end}}
+      <div>
+        {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
+        <span class="title">{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}</span>
+        {{- with .Details}}<span class="details">{{.}}</span>{{end}}
+      </div>
+      {{- if and .Task .When}}<span class="when{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
+      {{- if .Href}}<a class="edit" href="{{.Href}}" aria-label="Edit {{.Title}}">Edit</a>{{end}}
+    </li>
+    {{- end}}
+  </ul>
+{{- end}}

@@ -31,12 +31,12 @@ var pages = func() map[string]*template.Template {
 			}
 			return t.Format("2 Jan 2006")
 		},
-	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html"))
+	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html", "web/keys.html"))
 	pages := map[string]*template.Template{
 		// The dashboard fills the screen, without the layout.
 		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
 	}
-	for _, name := range []string{"home", "login", "register", "recover", "device", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task", "spacesettings", "join"} {
+	for _, name := range []string{"home", "login", "register", "recover", "device", "settings", "codes", "message", "notfound", "spaces", "list", "calendar", "task", "event", "spacesettings", "join"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -92,16 +92,20 @@ func (s *Server) handleWeb() {
 	})))
 	page("GET /spaces", s.signedIn(s.spacesPage))
 	page("POST /spaces", s.signedIn(s.addSpace))
-	page("GET /spaces/{space}", s.inSpace(s.calendarPage))
+	page("GET /spaces/{space}", s.inSpace(s.listPage))
+	page("GET /spaces/{space}/calendar", s.inSpace(s.calendarPage))
 	page("GET /spaces/{space}/dashboard", s.inSpace(s.dashboardPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
-		page("GET /spaces/{space}/"+kind, s.inSpace(s.itemsPage(kind)))
+		page("GET /spaces/{space}/"+kind, s.inSpace(s.oldListPage))
+		page("POST /spaces/{space}/"+kind+"/delete", s.inSpace(s.deleteFromPage(kind)))
 	}
 	page("POST /spaces/{space}/tasks", s.inSpace(s.addTask))
 	page("GET /spaces/{space}/tasks/edit", s.inSpace(s.editTaskPage))
 	page("POST /spaces/{space}/tasks/edit", s.inSpace(s.editTask))
 	page("POST /spaces/{space}/tasks/done", s.inSpace(s.setTaskDone))
 	page("POST /spaces/{space}/events", s.inSpace(s.addEvent))
+	page("GET /spaces/{space}/events/edit", s.inSpace(s.editEventPage))
+	page("POST /spaces/{space}/events/edit", s.inSpace(s.editEvent))
 	page("GET /spaces/{space}/settings", s.inSpace(s.spaceSettingsPage))
 	page("POST /spaces/{space}/members/remove", s.signedIn(s.ownSpace(s.removeMember)))
 	page("POST /spaces/{space}/leave", s.inSpace(s.leave))
@@ -163,9 +167,10 @@ type page struct {
 
 // spaceMenu is in the header, instead of planner's name.
 type spaceMenu struct {
-	Current api.Space // empty if the page isn't about a space
-	Spaces  []api.Space
-	Kind    string // of items the links go to, or empty for the calendar
+	Current  api.Space // empty if the page isn't about a space
+	Spaces   []api.Space
+	View     string // that the links go to, or empty for the list
+	Settings bool   // the page is the settings of the current space
 }
 
 func render(w http.ResponseWriter, status int, name string, p page) error {
