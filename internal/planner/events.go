@@ -38,6 +38,9 @@ type EventFields struct {
 // time, and with fields. Start is required, and projects and contexts are added
 // to those in the text.
 func NewEvent(text string, fields EventFields) (calendartxt.Event, error) {
+	if strings.TrimSpace(text) == "" {
+		return calendartxt.Event{}, &FieldError{"text", ErrEmpty}
+	}
 	var start, end string
 	var err error
 	if fields.Start != nil {
@@ -211,7 +214,7 @@ func SetEventText(e *calendartxt.Event, text string) error {
 	}
 	parsed, err := calendartxt.ParseEvent(text, time.Local)
 	if err != nil {
-		return err
+		return WithoutPackage(err)
 	}
 	if !parsed.Replaces.Equal(e.Replaces) {
 		return errors.New("can't change replaces:")
@@ -355,7 +358,7 @@ func setEvery(e *calendartxt.Event, every string) error {
 	}
 	parsed, err := calendartxt.ParseEvent("2000-01-01 event every:"+every, time.Local)
 	if err != nil {
-		return &FieldError{"every", err}
+		return &FieldError{"every", WithoutPackage(err)}
 	}
 	if e.Repeat != nil {
 		parsed.Repeat.Count, parsed.Repeat.Until = e.Repeat.Count, e.Repeat.Until

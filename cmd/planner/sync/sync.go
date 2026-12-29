@@ -9,6 +9,7 @@ import (
 	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
@@ -28,7 +29,7 @@ elsewhere, both versions are kept.`,
 		Example: `  planner sync login https://planner.example.com
   planner sync link
   planner sync`,
-		Args: cobra.NoArgs,
+		Args: command.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			link, changes, err := planner.Sync(cmd.Context(), dryRun)
 			showChanges(cmd, changes, dryRun)
@@ -99,7 +100,7 @@ func newLoginCommand() *cobra.Command {
 This opens a page where you sign in or sign up with a passkey, and approve this
 computer. You can also open the link on another device, such as your phone.`,
 		Example: `  planner sync login https://planner.example.com`,
-		Args:    cobra.ExactArgs(1),
+		Args:    command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			account, err := planner.Login(cmd.Context(), args[0], showLogin(cmd))
 			if err != nil {
@@ -126,7 +127,7 @@ func newLogoutCommand() *cobra.Command {
 
 Your tasks, events and links aren't affected. To sync again, log in again.`,
 		Example: `  planner sync logout`,
-		Args:    cobra.MaximumNArgs(1),
+		Args:    command.MaxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var server string
 			if len(args) > 0 {
@@ -136,6 +137,12 @@ Your tasks, events and links aren't affected. To sync again, log in again.`,
 			if revokeErr, ok := errors.AsType[*planner.RevokeError](err); ok {
 				cli.Warn(cmd, "Logged out here only, remove this computer on %s too: %v", server, revokeErr.Err)
 				return nil
+			}
+			if errors.Is(err, planner.ErrNotLoggedIn) { // without advice to log in
+				if len(args) > 0 {
+					return fmt.Errorf("not logged in to %s", args[0])
+				}
+				return errors.New("not logged in to a server")
 			}
 			if err != nil {
 				return err
@@ -156,7 +163,7 @@ func newLinkCommand() *cobra.Command {
 Each space has its own tasks and events. It's created if you don't have one with
 that name.`,
 		Example: `  planner sync link work`,
-		Args:    cobra.MaximumNArgs(1),
+		Args:    command.MaxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			space := planner.DefaultSpace
 			if len(args) > 0 {

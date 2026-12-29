@@ -10,6 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"joelw.dev/planner/internal/api"
 )
 
 func TestSidebar(t *testing.T) {
@@ -58,12 +60,15 @@ func TestSidebar(t *testing.T) {
 	check("error", failed, []string{"\n line 2 is invalid", "tab focus editor"}, []string{"│ line 2 is invalid"})
 	check("error without sidebar", update(t, failed, tea.WindowSizeMsg{Width: 100, Height: 30}),
 		[]string{"\n line 2 is invalid", "CALENDAR   tab focus editor"}, nil)
-	offline := &url.Error{Op: "Get", URL: "https://planner.example.com/api", Err: errors.New("no such host")}
+	offline := &api.UnreachableError{
+		Server: "https://planner.example.com",
+		Err:    &url.Error{Op: "Get", URL: "https://planner.example.com/api", Err: errors.New("bad certificate")},
+	}
 	failed = update(t, m, ctrlS, syncedMsg{err: fmt.Errorf("listing: %w", offline)})
-	check("sync error", failed, []string{"\n couldn't sync: no such host ", "⟳  Not syncing due to an error"}, []string{"example.com"})
+	check("sync error", failed, []string{"\n couldn't sync: can't connect to https://planner.example.com: bad certificate ", "⟳  Not syncing due to an error"}, []string{"listing", "/api"})
 	again := update(t, failed, ctrlS, syncedMsg{})
 	again.nextSync = start.Add(time.Hour)
-	check("synced again", update(t, again, after(2*time.Minute, saved)), []string{"Synced 2 minutes ago"}, []string{"no such host"})
+	check("synced again", update(t, again, after(2*time.Minute, saved)), []string{"Synced 2 minutes ago"}, []string{"bad certificate"})
 
 	check("narrow", update(t, m, tea.WindowSizeMsg{Width: 115, Height: 30}), nil, []string{"Projects", "planner"})
 	check("short", update(t, m, tea.WindowSizeMsg{Width: 160, Height: 6}, press("ctrl+g")), nil, nil)

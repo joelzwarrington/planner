@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -154,6 +155,9 @@ func (c *Client) do(ctx context.Context, method, path string, header http.Header
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	res, err := c.http.Do(req)
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		return &UnreachableError{c.url, urlErr}
+	}
 	if err != nil {
 		return err
 	}
@@ -186,3 +190,26 @@ func (c *Client) do(ctx context.Context, method, path string, header http.Header
 	}
 	return nil
 }
+
+// UnreachableError is a [*url.Error] that says which server it's about, without
+// the rest of the request.
+type UnreachableError struct {
+	Server string
+	Err    *url.Error
+}
+
+func (e *UnreachableError) Error() string {
+	dnsErr, isDNS := errors.AsType[*net.DNSError](e.Err)
+	switch {
+	case e.Err.Timeout():
+		return e.Server + " took too long to respond, try again later"
+	case isDNS && dnsErr.IsNotFound:
+		return fmt.Sprintf("can't find %s, check the address and your internet connection", e.Server)
+	case errors.Is(e.Err, connectionRefused):
+		return fmt.Sprintf("can't connect to %s, check that the server is running", e.Server)
+	}
+	// Such as an invalid certificate, or a network that's unreachable.
+	return fmt.Sprintf("can't connect to %s: %v", e.Server, e.Err.Err)
+}
+
+func (e *UnreachableError) Unwrap() error { return e.Err }

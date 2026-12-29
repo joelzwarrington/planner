@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/calendartxt"
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
 )
@@ -23,7 +24,7 @@ func NewCommand() *cobra.Command {
 		Aliases: []string{"event"},
 		Short:   "Manage calendar events",
 		Long:    "Manage calendar events.\n\nWithout a command, this lists upcoming events.",
-		Args:    cobra.NoArgs,
+		Args:    command.NoArgs,
 	}
 	list := newListCommand()
 	cli.DefaultTo(cmd, list)
@@ -50,7 +51,13 @@ The text can include +projects, @contexts and any other calendar.txt attributes,
 such as remind:1d or tz:America/Toronto.`,
 		Example: `  planner events add "Roadmap review +Launch" -s "tomorrow 09:00" -e 12:00 -l "Room 4"
   planner events add "Team sync" -s "2027-01-05 10:30" --every tue --until 2027-06-30`,
-		Args: cobra.MinimumNArgs(1),
+		Args: command.MinArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			if !cmd.Flags().Changed("start") { // before Cobra checks it
+				return errors.New(`missing --start, such as --start "tomorrow 09:00"`)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			events, err := planner.LoadEvents()
 			if err != nil {
@@ -100,7 +107,7 @@ func newListCommand() *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List upcoming events, including repeats",
-		Args:    cobra.NoArgs,
+		Args:    command.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			first, err := planner.ParseDate(from)
 			if err != nil {
@@ -189,10 +196,10 @@ func newEditCommand() *cobra.Command {
 
 If only the start changes, the event keeps its duration.`,
 		Example: `  planner events edit 3 --start "2027-01-05 11:00" --location ""`,
-		Args:    cobra.ExactArgs(1),
+		Args:    command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !cli.LocalFlagsChanged(cmd) {
-				return errors.New("nothing to change, use flags to say what to edit")
+				return errors.New("nothing to change, use flags to say what to edit, such as --start tomorrow")
 			}
 			events, err := planner.LoadEvents()
 			if err != nil {
@@ -261,7 +268,7 @@ The text can have any words of the event, which can be abbreviated. If multiple
 events match, they're listed and none are removed.`,
 		Example: `  planner events remove 5 --date 2027-02-02
   planner events remove roadmap review`,
-		Args: cobra.MinimumNArgs(1),
+		Args: command.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			skip := cmd.Flags().Changed("date")
 			events, err := planner.LoadEvents()

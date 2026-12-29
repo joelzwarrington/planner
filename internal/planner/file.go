@@ -116,7 +116,7 @@ func load[T any](name string, parse func(io.Reader) ([]T, error)) ([]T, error) {
 	defer f.Close()
 	items, err := parse(f)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return nil, fmt.Errorf("%s: %w", name, WithoutPackage(err))
 	}
 	return items, nil
 }
@@ -124,7 +124,7 @@ func load[T any](name string, parse func(io.Reader) ([]T, error)) ([]T, error) {
 // save replaces the contents of the named file, which must exist. The file is
 // left unchanged if there is an error.
 func save[T any](name string, items []T, write func(io.Writer, []T) error) error {
-	return replaceFile(name, func(w io.Writer) error { return write(w, items) })
+	return replaceFile(name, func(w io.Writer) error { return WithoutPackage(write(w, items)) })
 }
 
 // WriteFile creates the named file, or replaces its contents, with what write

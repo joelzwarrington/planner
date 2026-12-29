@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"joelw.dev/planner/calendartxt"
+	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/theme"
 	"joelw.dev/planner/todotxt"
@@ -358,11 +358,11 @@ func (m model) lasting() (text string, failed bool) {
 	return text, failed
 }
 
-// syncErrorText leaves out the address of a request that failed, as that's long and says
-// less than why it did.
+// syncErrorText leaves out what was being sent if the server is unreachable, as
+// that doesn't matter then.
 func syncErrorText(err error) string {
-	if failed, ok := errors.AsType[*url.Error](err); ok {
-		return failed.Err.Error()
+	if unreachable, ok := errors.AsType[*api.UnreachableError](err); ok {
+		return unreachable.Error()
 	}
 	return err.Error()
 }

@@ -59,13 +59,13 @@ func newCommand() *cobra.Command {
 
   # Sync with your other computers
   planner sync`,
-		Args:         cobra.NoArgs,
+		Args:         command.NoArgs,
 		SilenceUsage: true,
 		// main shows the error instead.
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if !slices.Contains(logLevels, logLevel) {
-				return fmt.Errorf("--log-level: invalid level %q, use %s", logLevel, strings.Join(logLevels, ", "))
+				return fmt.Errorf("--log-level: invalid level %q, use debug, info, warn or error", logLevel)
 			}
 			level, err := log.ParseLevel(logLevel)
 			if err != nil {
@@ -113,7 +113,7 @@ func newVersionCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Show the version of planner",
-		Args:  cobra.NoArgs,
+		Args:  command.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, err := fmt.Fprintln(cmd.OutOrStdout(), "planner version", planner.Version())
 			return err

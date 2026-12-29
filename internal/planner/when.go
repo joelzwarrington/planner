@@ -48,7 +48,7 @@ func parseEvent(start, end, text string) (calendartxt.Event, error) {
 	switch {
 	case end == "":
 	case hasClock(start) != hasClock(end):
-		return calendartxt.Event{}, errors.New("the start and end must either both have a time or neither")
+		return calendartxt.Event{}, errors.New("give a time to both the start and end, or to neither")
 	case isClock(end):
 		when += "-" + end
 	default:
@@ -56,7 +56,7 @@ func parseEvent(start, end, text string) (calendartxt.Event, error) {
 	}
 	e, err := calendartxt.ParseEvent(when+" "+text, time.Local)
 	if err != nil {
-		return calendartxt.Event{}, err
+		return calendartxt.Event{}, WithoutPackage(err)
 	}
 	if e.AllDay && hasClock(start) || !e.AllDay && !hasClock(start) {
 		return calendartxt.Event{}, ErrStartsWithTime

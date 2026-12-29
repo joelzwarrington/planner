@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
 )
@@ -22,7 +23,7 @@ This prints a link that works for one person. They'll be able to see and change
 everything in the space. You can remove them, and unused invites, on the website.`,
 		Example: `  planner sync invite
   planner sync invite work`,
-		Args: cobra.MaximumNArgs(1),
+		Args: command.MaxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var name string
 			if len(args) > 0 {
@@ -56,7 +57,7 @@ link, this logs you in first if needed.
 If there are tasks or events here, it asks before sharing them with the space.`,
 		Example: `  planner sync join "https://planner.example.com/join?code=K7Q2M4XWPB3NHT6RZC5VDJ2LFS"
   planner sync join K7Q2M4XWPB3NHT6RZC5VDJ2LFS`,
-		Args: cobra.ExactArgs(1),
+		Args: command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			linkedError := fmt.Errorf("%w, run this in another directory, or use --replace to share everything here with the new one", planner.ErrLinked)
 			if planner.Linked() && !replace {

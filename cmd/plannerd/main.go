@@ -46,7 +46,7 @@ Environment variables:
   OTEL_*                where to export telemetry to, such as OTEL_EXPORTER_OTLP_ENDPOINT`,
 		Example:       `  plannerd --url https://planner.example.com --client-ip-header X-Forwarded-For`,
 		Version:       planner.Version(),
-		Args:          cobra.NoArgs,
+		Args:          command.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -67,7 +67,7 @@ Environment variables:
 	cmd.AddCommand(&cobra.Command{
 		Use:   "backup <file>",
 		Short: "Copy the database to a new file, even while the server is running",
-		Args:  cobra.ExactArgs(1),
+		Args:  command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return server.Backup(cmd.Context(), config.Database, args[0])
 		},

@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/calendartxt"
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
@@ -27,7 +28,7 @@ are kept. Moved occurrences of an updated event are removed if they aren't in th
 file.`,
 		Example: `  planner events import --dry-run calendar.ics
   curl https://example.com/calendar.ics | planner events import --update -`,
-		Args: cobra.ExactArgs(1),
+		Args: command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			existing, err := planner.LoadEvents()
 			if err != nil {
@@ -45,7 +46,7 @@ file.`,
 			}
 			imported, warnings, err := ics.Parse(in, time.Local)
 			if err != nil {
-				return fmt.Errorf("%s: %w", name, err)
+				return fmt.Errorf("can't read %s as iCalendar: %w", name, planner.WithoutPackage(err))
 			}
 
 			result := planner.ImportEvents(existing, imported, update)

@@ -28,6 +28,9 @@ type TaskFields struct {
 // created today, unless the text has a date. Projects and contexts are added to
 // those in the text.
 func NewTask(text string, fields TaskFields, today time.Time) (todotxt.Task, error) {
+	if strings.TrimSpace(text) == "" {
+		return todotxt.Task{}, &FieldError{"text", ErrEmpty}
+	}
 	t := todotxt.ParseTask(text)
 	if t.CreatedOn.IsZero() {
 		t.CreatedOn = today

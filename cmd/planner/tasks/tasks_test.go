@@ -119,9 +119,10 @@ func TestErrorsLeaveFileUnchanged(t *testing.T) {
 func TestRemoveMultipleMatches(t *testing.T) {
 	setup(t, "Call Mom id:a\nBuy milk\nx Call Dad\n")
 	_, err := run(t, "rm", "call")
-	const want = `multiple tasks match "call", use the number of one:
+	const want = `multiple tasks match "call":
 1: Call Mom
-3: x Call Dad`
+3: x Call Dad
+use the number of one, such as 1`
 	if err == nil || err.Error() != want {
 		t.Errorf("got error %v, want %s", err, want)
 	}

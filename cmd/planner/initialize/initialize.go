@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
 )
@@ -26,7 +27,7 @@ func NewCommand() *cobra.Command {
 
 The files are created with example tasks and events, to show what they can
 have, unless --empty is given or the directory is linked to a space.`,
-		Args: cobra.NoArgs,
+		Args: command.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			for _, name := range files {
 				added, err := planner.InitFile(name, !empty)

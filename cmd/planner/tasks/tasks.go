@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/todotxt"
@@ -22,7 +23,7 @@ func NewCommand() *cobra.Command {
 		Aliases: []string{"task"},
 		Short:   "Manage tasks",
 		Long:    "Manage tasks.\n\nWithout a command, this lists tasks that aren't done.",
-		Args:    cobra.NoArgs,
+		Args:    command.NoArgs,
 	}
 	list := newListCommand()
 	cli.DefaultTo(cmd, list)
@@ -47,7 +48,7 @@ func newAddCommand() *cobra.Command {
 
 The text can include +projects, @contexts and key:value tags.`,
 		Example: `  planner tasks add "Call Mom +Family @phone" -p A --due 2026-12-24`,
-		Args:    cobra.MinimumNArgs(1),
+		Args:    command.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tasks, err := planner.LoadTasks()
 			if err != nil {
@@ -86,7 +87,7 @@ func newListCommand() *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List tasks that aren't done",
-		Args:    cobra.NoArgs,
+		Args:    command.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			wantPriority := todotxt.NoPriority
 			var err error
@@ -174,10 +175,10 @@ func newEditCommand() *cobra.Command {
 		Use:     "edit <number>",
 		Short:   "Edit a task",
 		Example: `  planner tasks edit 2 --due tomorrow --priority ""`,
-		Args:    cobra.ExactArgs(1),
+		Args:    command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !cli.LocalFlagsChanged(cmd) {
-				return errors.New("nothing to change, use flags to say what to edit")
+				return errors.New("nothing to change, use flags to say what to edit, such as --due tomorrow")
 			}
 			tasks, err := planner.LoadTasks()
 			if err != nil {
@@ -227,7 +228,7 @@ func newDoneCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "done <number>...",
 		Short: "Mark tasks as done",
-		Args:  cobra.MinimumNArgs(1),
+		Args:  command.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return setDone(cmd, args, true)
 		},
@@ -238,7 +239,7 @@ func newUndoCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "undo <number>...",
 		Short: "Mark tasks as not done",
-		Args:  cobra.MinimumNArgs(1),
+		Args:  command.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return setDone(cmd, args, false)
 		},
@@ -289,7 +290,7 @@ The text can have any words of the task, which can be abbreviated. If multiple
 tasks match, they're listed and none are removed.`,
 		Example: `  planner tasks remove 2 3
   planner tasks remove call dentist`,
-		Args: cobra.MinimumNArgs(1),
+		Args: command.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			tasks, err := planner.LoadTasks()
 			if err != nil {

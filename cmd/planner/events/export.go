@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
@@ -22,7 +23,7 @@ If only part of a repeating event matches --project and --context, such as an
 occurrence that was moved, all of it is exported.`,
 		Example: `  planner events export -o calendar.ics
   planner events export -P Launch > launch.ics`,
-		Args: cobra.NoArgs,
+		Args: command.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			wantProjects, wantContexts, err := parseFilter(projects, contexts)
 			if err != nil {

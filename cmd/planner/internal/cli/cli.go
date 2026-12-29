@@ -24,10 +24,13 @@ func ParseNumbers(args []string, length int, noun string) ([]int, error) {
 	for _, arg := range args {
 		n, err := strconv.Atoi(arg)
 		if err != nil {
-			return nil, fmt.Errorf("invalid %s number %q", noun, arg)
+			return nil, fmt.Errorf("%q isn't a %s number, use one from \"planner %ss\"", arg, noun, noun)
+		}
+		if length == 0 {
+			return nil, fmt.Errorf("there are no %ss", noun)
 		}
 		if n < 1 || n > length {
-			return nil, fmt.Errorf("there is no %s %d", noun, n)
+			return nil, fmt.Errorf("there is no %s %d, use a number from 1 to %d", noun, n, length)
 		}
 		indexes = append(indexes, n-1)
 	}
@@ -51,10 +54,11 @@ func FindItems[T any](args []string, items []T, noun string, search func([]T, st
 		return found, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "multiple %ss match %q, use the number of one:", noun, query)
+	fmt.Fprintf(&b, "multiple %ss match %q:", noun, query)
 	for _, i := range found {
 		fmt.Fprintf(&b, "\n%d: %s", i+1, text(items[i]))
 	}
+	fmt.Fprintf(&b, "\nuse the number of one, such as %d", found[0]+1)
 	return nil, errors.New(b.String())
 }
 
@@ -82,6 +86,9 @@ func WriteJSON(w io.Writer, v any) error {
 // fields have the same names as the flags.
 func FlagError(err error) error {
 	if fieldErr, ok := errors.AsType[*planner.FieldError](err); ok {
+		if fieldErr.Field == "text" { // which is an argument
+			return fmt.Errorf("the text %w", fieldErr.Err)
+		}
 		return fmt.Errorf("--%s: %w", fieldErr.Field, fieldErr.Err)
 	}
 	return err
