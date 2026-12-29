@@ -148,6 +148,36 @@ func EventLine(editing calendartxt.Event) LineFormat {
 	}
 }
 
+// NewLine returns the format of a line for a new item, which is an event if
+// [IsEventLine] says so and otherwise a task. A field that adds a date to the start
+// of a task makes it an event.
+func NewLine(line string) LineFormat {
+	if IsEventLine(line) {
+		return EventLine(calendartxt.Event{})
+	}
+	f := TaskLine()
+	// As text that repeats, what a task starts with is never taken for its value.
+	f.Fields = append(f.Fields, LineField{Key: KeyStart, Name: "Event date", About: "makes it an event", Kind: FieldText, repeats: true})
+	return f
+}
+
+// IsEventLine reports whether a line starts with a date, as all events do. The date
+// can be unfinished if there's nothing after it yet.
+func IsEventLine(line string) bool {
+	word, _, spaced := strings.Cut(strings.TrimLeft(line, " "), " ")
+	date, _, isRange := strings.Cut(word, "..")
+	const pattern = "0000-00-00"
+	if len(date) > len(pattern) || len(date) < len("0000-") {
+		return false
+	}
+	for i := range len(date) {
+		if isDigit(date[i]) != (pattern[i] == '0') || pattern[i] == '-' && date[i] != '-' {
+			return false
+		}
+	}
+	return len(date) == len(pattern) || !spaced && !isRange
+}
+
 func taskParts(line string) []LinePart {
 	kinds := map[todotxt.PartKind]LineKind{
 		todotxt.PartDone:        LineDone,
@@ -196,7 +226,7 @@ func eventParts(line string) []LinePart {
 func (f LineFormat) Describe(line string) (string, error) {
 	for _, p := range f.Parts(line) {
 		for _, field := range f.Fields {
-			if line[p.Start:p.End] == field.Key+":" {
+			if field.Key != KeyStart && line[p.Start:p.End] == field.Key+":" {
 				return "", &FieldError{field.Key, ErrEmpty}
 			}
 		}

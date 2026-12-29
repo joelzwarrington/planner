@@ -60,9 +60,10 @@ type loadedMsg struct {
 	files fileStamps
 	today time.Time
 
+	dir string // that the files are in, to show to the user
+
 	// If any files are missing, nothing else is loaded.
 	missing []string
-	dir     string // that they're missing from
 
 	tasks     []todotxt.Task // those to show, in order
 	tasksErr  error
@@ -75,10 +76,9 @@ type loadedMsg struct {
 func load() tea.Msg {
 	// Changes made while reading have to look new to the next tick, so this comes
 	// first.
-	msg := loadedMsg{files: stampFiles(), today: planner.Today()}
+	msg := loadedMsg{files: stampFiles(), today: planner.Today(), dir: currentDir()}
 
 	if msg.missing = planner.MissingFiles(); len(msg.missing) > 0 {
-		msg.dir = currentDir()
 		return msg
 	}
 

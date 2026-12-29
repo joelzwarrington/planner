@@ -27,8 +27,8 @@ func TestAbout(t *testing.T) {
 	for _, want := range []string{"☑ planner", "Version  " + planner.Version(), filepath.Base(dir), "Syncing  not configured", "esc close"} {
 		shows(t, m, want)
 	}
-	// Other keys don't reach the panes behind it.
-	if got := update(t, m, press("n")); got.form != nil || got.about == nil {
+	// Other keys don't reach what is behind it.
+	if got := update(t, m, press("n")); got.focus != focusMain || got.about == nil {
 		t.Error("n did something")
 	}
 	for _, k := range []tea.KeyPressMsg{esc, enter, press("q")} {

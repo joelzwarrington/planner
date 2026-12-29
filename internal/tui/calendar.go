@@ -19,10 +19,10 @@ import (
 const minDayWidth = 7
 
 // renderCalendar returns the weeks of the selected day's month, with the events
-// and due tasks on each day, to fill the pane. As that's where the selected day
-// is, the lines are only set for the list, which scrolls.
+// and due tasks on each day, to fill the main view. As that's where the selected
+// day is, the lines are only set for the list, which scrolls.
 func (m *model) renderCalendar(width, height int) string {
-	m.lines[paneCalendar] = nil
+	m.lines = nil
 	y, month, _ := m.day.Date()
 	start, n := planner.MonthWeeks(time.Date(y, month, 1, 0, 0, 0, 0, time.Local))
 	days := planner.Days(m.calendar, m.tasks, start, n)
@@ -74,8 +74,10 @@ func (m model) renderDay(d planner.Day, month time.Month, width, height int) []s
 	outside := d.Date.Month() != month
 	number := lipgloss.NewStyle().Bold(true)
 	rule := m.styles.muted
+	selected := -1 // of its items
 	switch {
 	case planner.DaysBetween(d.Date, m.day) == 0:
+		selected = m.dayItem
 		number, rule = m.styles.selectedDay, m.styles.label
 	case planner.DaysBetween(d.Date, m.today) == 0:
 		number = m.styles.today
@@ -94,8 +96,13 @@ func (m model) renderDay(d planner.Day, month time.Month, width, height int) []s
 	}
 	lines := []string{fit(head+m.styles.muted.Render(more), width)}
 
-	for _, item := range d.Items[:shown] {
-		lines = append(lines, fit(m.renderDayItem(item, outside, width), width))
+	first := max(0, selected-shown+1) // so that the selected one is visible
+	for i := first; i < first+shown; i++ {
+		text := fit(m.renderDayItem(d.Items[i], outside, width), width)
+		if i == selected {
+			text = m.styles.selectedDay.Render(ansi.Strip(text))
+		}
+		lines = append(lines, text)
 	}
 	for len(lines) < height {
 		lines = append(lines, strings.Repeat(" ", width))
@@ -161,36 +168,26 @@ func (m *model) renderMonthList(days []planner.Day, month time.Month, width int)
 		}
 		add(heading)
 
-		events, tasks := splitItems(d.Items)
-		for _, row := range append(m.renderDayItems(events, width), m.renderDayItems(tasks, width)...) {
+		item := -1
+		if selected {
+			item = m.dayItem
+		}
+		for _, row := range m.renderDayItems(d.Items, item, width) {
 			add(row)
 		}
 		if len(d.Items) == 0 {
 			add(m.styles.muted.Render("  Nothing on this day"))
 		}
 		if selected {
-			m.lines[paneCalendar] = []int{begin, line}
+			m.lines = []int{begin, line}
 		}
 	}
 	return strings.Join(rows, "\n")
 }
 
-// splitItems separates the events of a day from its tasks, as the labels of only one
-// kind line up well.
-func splitItems(items []planner.DayItem) (events, tasks []planner.DayItem) {
-	for _, item := range items {
-		if item.Task != nil {
-			tasks = append(tasks, item)
-		} else {
-			events = append(events, item)
-		}
-	}
-	return events, tasks
-}
-
 // renderDayItems returns a row for each of the items of a day, with their labels
-// lined up.
-func (m model) renderDayItems(items []planner.DayItem, width int) []string {
+// lined up. The index of the selected one is -1 if there's none.
+func (m model) renderDayItems(items []planner.DayItem, selected, width int) []string {
 	var rows []string
 	labels := make([]string, len(items))
 	labelWidth := 0
@@ -222,7 +219,7 @@ func (m model) renderDayItems(items []planner.DayItem, width int) []string {
 				style = m.styles.muted.Strikethrough(true)
 			}
 		}
-		rows = append(rows, m.renderRow("  ", fmt.Sprintf("%-*s", labelWidth, labels[i]), title, details, "", style, width))
+		rows = append(rows, m.renderRow(marker(i == selected), fmt.Sprintf("%-*s", labelWidth, labels[i]), title, details, "", style, width))
 	}
 	return rows
 }

@@ -20,8 +20,8 @@ func TestMessages(t *testing.T) {
 	m := update(t, idle(t), linked())
 	check := func(want string) {
 		t.Helper()
-		if text, failed := m.status(); text != want || failed {
-			t.Errorf("got %q, failed %v, want %q", text, failed, want)
+		if m.message.text != want || m.message.failed {
+			t.Errorf("got %+v, want %q", m.message, want)
 		}
 		m = update(t, m, linked()) // which leaves it
 		shows(t, m, want)
@@ -29,17 +29,23 @@ func TestMessages(t *testing.T) {
 
 	m = fill(t, run(t, m, press("n")), "New")
 	check("Task added")
-	m = run(t, m, press("e"), press("!"), ctrlS)
+	if m.focus != focusEditor || m.form.isDraft() {
+		t.Error("the editor isn't ready for another task")
+	}
+	m = run(t, m, press("tab"), press("e"), press("!"), ctrlS)
 	check("Task updated")
+	if m.focus != focusMain {
+		t.Error("the editor is still focused after editing")
+	}
 	m = run(t, m, press("x"))
 	check("Task completed")
 	m = run(t, m, press("z"))
 	check("Task reopened")
 
-	m = run(t, m, press("tab"), press("n"))
-	m = run(t, typeText(t, m, "Party"), ctrlS)
+	m = run(t, m, press("n"))
+	m = run(t, typeText(t, m, day(0)+" Party"), ctrlS)
 	check("Event added")
-	m = run(t, m, press("e"), press("!"), ctrlS)
+	m = run(t, m, press("tab"), press("e"), press("!"), ctrlS)
 	check("Event updated")
 }
 
@@ -55,20 +61,16 @@ func TestMessageTimeout(t *testing.T) {
 		t.Fatal("nothing clears it")
 	}
 	first := clearMessageMsg{m.message.seq}
-	if _, failed := m.status(); !failed {
-		t.Error("the error doesn't look like one")
-	}
+	shows(t, m, " ERROR  first")
 	m.showMessage("second", false)
 	m = update(t, m, first)
-	if text, failed := m.status(); text != "second" || failed {
-		t.Errorf("got %q, failed %v after the first timed out", text, failed)
-	}
+	shows(t, m, " OKAY!  second")
 	if m = update(t, m, clearMessageMsg{m.message.seq}); m.message.text != "" {
 		t.Errorf("%q is still shown", m.message.text)
 	}
 
 	m.showMessage(strings.Repeat("long ", 50), false)
-	if bar := m.viewStatus(); lipgloss.Width(bar) != m.width || !strings.Contains(bar, "…") {
+	if bar := m.viewBar(m.width); lipgloss.Width(bar) != m.width || !strings.Contains(bar, "…") {
 		t.Errorf("got %q", bar)
 	}
 }

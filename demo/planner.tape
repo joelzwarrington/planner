@@ -34,10 +34,7 @@ Sleep 300ms
 Enter
 Sleep 2.5s
 
-# Complete a task.
-Tab
-Sleep 1s
-Down@400ms 2
+# Complete the first task.
 Sleep 500ms
 Type "x"
 Sleep 2.5s

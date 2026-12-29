@@ -66,7 +66,7 @@ func (m *model) openPalette() tea.Cmd {
 	items := append(m.taskActions(), m.eventActions()...)
 	facets := labelFacets(items)
 	p := newPalette(
-		withPaletteHelp(false), // the status bar has the keys
+		withPaletteHelp(false), // the help bar has the keys
 		withPaletteModes(
 			paletteMode{
 				Name:         "commands",
@@ -202,7 +202,7 @@ func (m *model) taskActions() []paletteItem {
 			values[labelPriority] = []string{string(rune(t.Priority))}
 		}
 		items = append(items, action{withDetails(title, details), about, func(m *model) tea.Cmd {
-			m.goTo(paneTasks, planner.FindTask(m.tasks, t))
+			m.goTo(itemRef{task: &t})
 			return nil
 		}, values})
 	}
@@ -222,14 +222,7 @@ func (m *model) eventActions() []paletteItem {
 		title, details := planner.EventTitle(o.Event)
 		about := "Event" + separated(formatDay(m.today, m.eventDay(o.Event))) + separated(m.eventLabel(o.Event))
 		items = append(items, action{withDetails(title, details), about, func(m *model) tea.Cmd {
-			index, found := planner.FindEvent(m.calendar, event), -1
-			for i, o := range m.events {
-				if o.Index == index {
-					found = i
-					break
-				}
-			}
-			m.goTo(paneEvents, found)
+			m.goTo(itemRef{event: &event, start: o.Start})
 			return nil
 		}, map[string][]string{labelType: {"event"}, labelProject: o.Projects, labelContext: o.Contexts}})
 	}
@@ -240,21 +233,8 @@ func withDetails(title, details string) string {
 	return clean(strings.TrimSpace(title + " " + details))
 }
 
-// goTo selects an item in a pane, unless its index is negative as it's gone.
-func (m *model) goTo(p pane, i int) {
-	if i < 0 {
-		m.notice = "that was changed or deleted"
-		return
-	}
-	m.saved = nil // the user chose another
-	m.focus, m.selected[p] = p, i
-	m.layout()
-}
-
 func (m model) handlePaletteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
-	case msg.String() == "ctrl+c": // as q is for typing
-		return m, tea.Quit
 	case key.Matches(msg, m.palette.KeyMap.Cancel) && !m.palette.Completing():
 		m.closePalette()
 		return m, nil
@@ -292,7 +272,7 @@ func (m *model) fitPalette() {
 	s.Placeholder, s.EmptyMessage, s.Footer = m.styles.muted, m.styles.muted, m.styles.muted
 	s.SpinnerLabel, s.FacetHeader = m.styles.muted, m.styles.muted
 
-	room := (m.height - statusHeight - paletteChrome) / delegate.Height()
+	room := (m.height - barHeight - paletteChrome) / delegate.Height()
 	for _, apply := range []paletteOption{
 		withPaletteDelegate(delegate),
 		withPaletteStyles(s),
@@ -303,16 +283,11 @@ func (m *model) fitPalette() {
 	m.palette.SetWidth(min(m.width, paletteWidth))
 }
 
-// modalLayer returns a view to show over everything but the status bar, such as the
-// palette or a form. Its place is based on usualHeight, or on its own height if
-// that's 0.
-func (m model) modalLayer(view string, usualHeight, height int) *lipgloss.Layer {
+// modalLayer returns a view to show over the rest, such as the palette. It's in the
+// middle of the lines above the help bar, or a bit higher.
+func (m model) modalLayer(view string, height int) *lipgloss.Layer {
 	view = lipgloss.NewStyle().MaxHeight(max(1, height)).Render(view)
-	viewHeight := lipgloss.Height(view)
-	if usualHeight == 0 {
-		usualHeight = viewHeight
-	}
 	x := max(0, m.width-lipgloss.Width(view)) / 2
-	y := max(0, min((height-usualHeight)/4, height-viewHeight))
+	y := max(0, height-lipgloss.Height(view)) / 4
 	return lipgloss.NewLayer(view).X(x).Y(y).Z(1)
 }

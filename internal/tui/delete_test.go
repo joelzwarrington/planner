@@ -54,15 +54,15 @@ func TestDeleteTask(t *testing.T) {
 	if len(m.done) != 0 {
 		t.Error("offers to reopen the deleted task")
 	}
-	if m = update(t, m, load()); len(m.tasks) != 1 || m.selected[paneTasks] != 0 {
-		t.Errorf("got tasks %v, selected %d", m.tasks, m.selected[paneTasks])
+	if m = update(t, m, load()); len(m.tasks) != 1 || m.selected != 0 {
+		t.Errorf("got tasks %v, selected %d", m.tasks, m.selected)
 	}
 }
 
 func TestDeleteEvent(t *testing.T) {
 	date := planner.Today().Format(time.DateOnly)
 	inDir(t, "", date+" Gym every:day id:1\n")
-	m := run(t, update(t, idle(t), load(), press("tab"), down), press("d"))
+	m := run(t, update(t, idle(t), load(), down), press("d"))
 	shows(t, m, "Delete all repeats of “Gym”?")
 	m = run(t, m, press("y"))
 	shows(t, m, "Event deleted")
@@ -70,8 +70,4 @@ func TestDeleteEvent(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 
-	// Nothing is selected in the calendar.
-	if m = update(t, m, press("tab"), press("d")); m.deleting != nil {
-		t.Error("asks to delete from the calendar")
-	}
 }

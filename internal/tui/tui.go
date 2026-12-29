@@ -1,15 +1,12 @@
-// Package tui is planner's interactive terminal interface. Like the website, it
-// shows a calendar of the events and due tasks in the current directory, the
-// tasks and the upcoming events, with their projects and contexts on the left and
-// details of what's selected on the right. It lets the user add and edit both and complete
-// tasks, and keeps them synced.
+// Package tui is planner's interactive terminal interface. It shows the tasks and
+// events in the current directory together, as a list or as a calendar. Below that is
+// an editor to add and change them, and on the right are details of what's focused.
+// It keeps them synced.
 package tui
 
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -42,14 +39,30 @@ func Run(ctx context.Context) error {
 	return err
 }
 
-type pane int
+// mode is how the main view shows the tasks and events.
+type mode int
 
-// The panes are views that are shown one at a time, in this order.
 const (
-	paneCalendar pane = iota
-	paneTasks
-	paneEvents
-	paneCount
+	modeList mode = iota
+	modeCalendar
+)
+
+func (m mode) String() string {
+	if m == modeCalendar {
+		return "calendar"
+	}
+	return "list"
+}
+
+// other returns the mode to switch to.
+func (m mode) other() mode { return modeCalendar - m }
+
+// focus is what keys are for.
+type focus int
+
+const (
+	focusMain focus = iota
+	focusEditor
 )
 
 // model is the state of the interface. Update never blocks: anything slow, such as
@@ -61,25 +74,31 @@ type model struct {
 	tasks    []todotxt.Task // the completed ones are last
 	calendar []calendartxt.Event
 	events   []calendartxt.Occurrence // of those in calendar
+	agenda   []planner.AgendaGroup    // of the tasks and events
+	items    []planner.DayItem        // of the agenda
 	files    fileStamps               // when they were last loaded
 	today    time.Time                // the date they were last loaded on
 	loading  bool
 	loadErr  error
 
-	day time.Time // selected in the calendar, as midnight UTC like today
+	mode     mode
+	focus    focus
+	selected int       // index of an item in the list
+	day      time.Time // selected in the calendar, as midnight UTC like today
+	dayItem  int       // index of the selected item on that day, or -1
 
+	dir       string   // that the files are in, to show to the user
 	missing   []string // files to ask about creating
-	dir       string   // that they're missing from
 	createErr error
 
-	selected [paneCount]int   // index of an item
-	lines    [paneCount][]int // the line that each item starts on, and where they end
-	saved    *savedMsg        // to select once it's loaded
-	form     *form            // nil unless it's shown
-	deleting *deletion        // nil unless it has to be confirmed
-	palette  *paletteModel    // nil unless it's shown
-	about    *about           // nil unless it's shown
-	notice   string           // until the next key press
+	lines    []int         // the line that each item in the main view starts on, and where they end
+	saved    *savedMsg     // to select once it's loaded
+	form     *form         // the editor, which always has one
+	deleting *deletion     // nil unless it has to be confirmed
+	palette  *paletteModel // nil unless it's shown
+	about    *about        // nil unless it's shown
+	quitting *quitting     // nil unless it has to be confirmed
+	notice   string        // until the next key press
 	message  message
 	done     []todotxt.Task // marked as done here, which can be undone
 
@@ -92,8 +111,7 @@ type model struct {
 
 	connection *connection // nil unless syncing is being set up
 
-	focus         pane
-	panes         [paneCount]viewport.Model
+	main          viewport.Model
 	width, height int
 	keys          keyMap
 	formKeys      formKeyMap
@@ -101,6 +119,7 @@ type model struct {
 	deleteKeys    deleteKeyMap
 	connectKeys   connectKeyMap
 	aboutKeys     aboutKeyMap
+	quitKeys      quitKeyMap
 	help          help.Model
 	theme         theme.Theme
 	styles        styles // of the theme, for the background of the terminal
@@ -112,19 +131,20 @@ func newModel(ctx context.Context, now time.Time) model {
 		ctx:         ctx,
 		now:         now,
 		loading:     true,
+		dayItem:     -1,
+		form:        newForm(&newItem{}, nil),
+		main:        viewport.New(),
 		keys:        newKeyMap(),
 		formKeys:    newFormKeyMap(),
 		createKeys:  newCreateKeyMap(),
 		deleteKeys:  newDeleteKeyMap(),
 		connectKeys: newConnectKeyMap(),
 		aboutKeys:   newAboutKeyMap(),
+		quitKeys:    newQuitKeyMap(),
 		help:        help.New(),
 		theme:       theme.Default(),
 	}
 	m.styles = newStyles(m.theme.Tokens(true))
-	for i := range m.panes {
-		m.panes[i] = viewport.New()
-	}
 	return m
 }
 
@@ -183,12 +203,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.createErr = nil
 		// Keep what was there if a file is invalid, as it may be half edited.
+		tasks, calendar, events := m.tasks, m.calendar, m.events
 		if msg.tasksErr == nil {
-			m.setTasks(msg.tasks)
+			tasks = msg.tasks
 		}
 		if msg.eventsErr == nil {
-			m.setEvents(msg.calendar, msg.events)
+			calendar, events = msg.calendar, msg.events
 		}
+		m.setItems(tasks, calendar, events)
 		m.loadErr = errors.Join(msg.tasksErr, msg.eventsErr)
 		m.layout()
 		if !couldSync {
@@ -247,11 +269,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.connection != nil && m.connection.step == stepSync {
 			m.closeConnection()
 		}
+		m.layout() // as an error needs room
 		return m, tea.Batch(cmd, m.startLoad())
 
 	default: // such as pasted text
-		if m.form != nil {
-			return m.updateForm(msg)
+		if _, ok := msg.(tea.PasteMsg); ok && m.quitting != nil {
+			return m, nil
 		}
 		if m.connection != nil {
 			return m.updateConnection(msg)
@@ -259,23 +282,35 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.palette != nil {
 			return m.updatePalette(msg)
 		}
+		if m.focus == focusEditor && !m.asksToCreate() {
+			return m.updateForm(msg)
+		}
 	}
 	return m, nil
 }
 
-// asksToCreate reports whether the user is asked to create the missing files. A
-// form stays open, so that what they wrote isn't lost.
-func (m model) asksToCreate() bool { return len(m.missing) > 0 && m.form == nil }
+// asksToCreate reports whether the user is asked to create the missing files. That
+// waits for what they're writing, so that it isn't lost.
+func (m model) asksToCreate() bool { return len(m.missing) > 0 && !m.form.isDraft() }
 
 func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.quitting != nil {
+		return m.handleQuitKey(msg)
+	}
+	if key.Matches(msg, quitKey) {
+		m.quitting = &quitting{yes: true}
+		m.layout()
+		return m, nil
+	}
+	if key.Matches(msg, helpKey) && m.hasMoreKeys() {
+		m.help.ShowAll = !m.help.ShowAll
+		m.layout()
+		return m, nil
+	}
 	m.notice = ""
 	switch {
-	case m.form != nil:
-		return m.handleFormKey(msg)
 	case m.asksToCreate():
 		switch {
-		case key.Matches(msg, m.createKeys.Quit):
-			return m, tea.Quit
 		case key.Matches(msg, m.createKeys.Create):
 			return m, createFiles(m.missing, false)
 		case key.Matches(msg, m.createKeys.Examples):
@@ -290,34 +325,26 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePaletteKey(msg)
 	case m.about != nil:
 		return m.handleAboutKey(msg)
+	case m.focus == focusEditor:
+		return m.handleFormKey(msg)
 	case key.Matches(msg, m.keys.Search):
 		return m, m.openPalette()
 	case key.Matches(msg, m.keys.Commands):
 		focus := m.openPalette()
 		next, cmd := m.updatePalette(msg) // types the prefix
 		return next, tea.Batch(focus, cmd)
-	case key.Matches(msg, m.keys.Quit):
-		return m, tea.Quit
 	case key.Matches(msg, m.keys.Switch):
-		m.focus = (m.focus + 1) % paneCount
-		m.layout()
-		return m, nil
-	case key.Matches(msg, m.keys.Back):
-		m.focus = (m.focus + paneCount - 1) % paneCount
-		m.layout()
+		return m, m.focusForm()
+	case key.Matches(msg, m.keys.Mode):
+		m.switchMode()
 		return m, nil
 	case key.Matches(msg, m.keys.New):
-		if m.focus == paneTasks {
-			return m, m.newTask()
+		if m.mode == modeCalendar {
+			return m, m.newEvent()
 		}
-		return m, m.newEvent()
+		return m, m.newTask()
 	case key.Matches(msg, m.keys.Edit):
-		if m.focus == paneEvents {
-			e := m.calendar[m.events[m.selected[paneEvents]].Index]
-			return m, m.openForm(paneEvents, newEventForm(&e))
-		}
-		t := m.tasks[m.selected[paneTasks]]
-		return m, m.openForm(paneTasks, newTaskForm(&t))
+		return m, m.editSelected()
 	case key.Matches(msg, m.keys.Done):
 		return m, m.toggleDone()
 	case key.Matches(msg, m.keys.Undo):
@@ -336,12 +363,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.syncAsked = m.canSync()
 		return m, m.startSync()
-	case key.Matches(msg, m.keys.Help):
-		m.help.ShowAll = !m.help.ShowAll
-		m.layout()
-		return m, nil
 	}
-	if m.focus == paneCalendar {
+	if m.mode == modeCalendar {
 		m.moveDay(msg)
 	} else {
 		m.moveSelection(msg)
@@ -349,70 +372,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) newTask() tea.Cmd { return m.openForm(paneTasks, newTaskForm(nil)) }
-
-// newEvent asks for an event, on the selected day if that's in the calendar or else
-// today.
-func (m *model) newEvent() tea.Cmd {
-	if m.focus == paneCalendar {
-		return m.openForm(paneCalendar, newEventFormOn(m.day))
-	}
-	return m.openForm(paneEvents, newEventFormOn(m.today))
-}
-
-// moveDay selects another day in the calendar if the key is for that.
-func (m *model) moveDay(msg tea.KeyPressMsg) {
-	day := m.day
-	switch {
-	case key.Matches(msg, m.keys.Left):
-		day = day.AddDate(0, 0, -1)
-	case key.Matches(msg, m.keys.Right):
-		day = day.AddDate(0, 0, 1)
-	case key.Matches(msg, m.keys.Up):
-		day = day.AddDate(0, 0, -7)
-	case key.Matches(msg, m.keys.Down):
-		day = day.AddDate(0, 0, 7)
-	case key.Matches(msg, m.keys.PageUp):
-		day = addMonths(day, -1)
-	case key.Matches(msg, m.keys.PageDown):
-		day = addMonths(day, 1)
-	case key.Matches(msg, m.keys.Today):
-		day = m.today
-	default:
-		return
-	}
-	m.day = day
-	m.renderPanes()
-}
-
-// toggleDone marks the selected task as done, or as not done if it was.
-func (m *model) toggleDone() tea.Cmd {
-	i := m.selected[paneTasks]
-	seen := m.tasks[i]
-	changed := seen
-	planner.SetDone(&changed, !seen.Done, m.today)
-
-	// Don't wait for the file, so that the key can be pressed again for the next
-	// task.
-	m.saved = nil
-	rest := planner.Remove(m.tasks, []int{i})
-	m.setTasks(rest)
-	if changed.Done {
-		// The selected task is the next one, unless that's already completed.
-		if open := m.openTasks(); open > 0 {
-			m.selected[paneTasks] = min(m.selected[paneTasks], open-1)
-		}
-	} else {
-		m.saved = &savedMsg{task: &changed}
-		if undo := planner.FindTask(m.done, seen); undo >= 0 {
-			m.done = planner.Remove(m.done, []int{undo})
-		}
-	}
-	tasks := append(slices.Clone(rest), changed)
-	slices.SortStableFunc(tasks, planner.CompareTasks)
-	m.setTasks(tasks)
+func (m *model) switchMode() {
+	m.mode = m.mode.other()
+	m.main.SetYOffset(0)
 	m.layout()
-	return setDone(seen, changed.Done)
 }
 
 func (m model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
@@ -436,108 +399,6 @@ func (m *model) loadAndSync() tea.Cmd {
 	// A sync that's in progress may not include it, so follow it with another.
 	m.nextSync = m.now
 	return tea.Batch(m.startLoad(), m.startSync())
-}
-
-// setTasks replaces the tasks, and selects the one that was just saved or the same
-// one as before.
-func (m *model) setTasks(tasks []todotxt.Task) {
-	selected := &m.selected[paneTasks]
-	found := -1
-	if m.saved != nil && m.saved.task != nil {
-		if found = planner.FindTask(tasks, *m.saved.task); found >= 0 {
-			m.saved = nil
-		}
-	}
-	if found < 0 && *selected < len(m.tasks) {
-		found = planner.FindTask(tasks, m.tasks[*selected])
-	}
-	if found < 0 { // it's gone, so select what took its place
-		found = max(0, min(*selected, len(tasks)-1))
-	}
-	m.tasks, *selected = tasks, found
-}
-
-// setEvents is like setTasks. Of an event that repeats, it selects the occurrence
-// closest to the one from before.
-func (m *model) setEvents(calendar []calendartxt.Event, events []calendartxt.Occurrence) {
-	selected := &m.selected[paneEvents]
-	index := -1 // in calendar
-	var start time.Time
-	if *selected < len(m.events) {
-		o := m.events[*selected]
-		index, start = planner.FindEvent(calendar, m.calendar[o.Index]), o.Start
-	}
-	saved := false
-	if m.saved != nil && m.saved.event != nil {
-		if i := planner.FindEvent(calendar, *m.saved.event); i >= 0 {
-			if i != index {
-				index, start = i, m.saved.event.Start
-			}
-			m.saved, saved = nil, true
-		}
-	}
-	found := -1
-	for i, o := range events {
-		if o.Index == index && (found < 0 || o.Start.Sub(start).Abs() < events[found].Start.Sub(start).Abs()) {
-			found = i
-		}
-	}
-	if saved && found < 0 && m.focus == paneEvents {
-		m.message.text = "" // the notice says more
-		m.notice = fmt.Sprintf("saved, but it isn't in the next %d days: %s", eventDays, planner.EventSummary(calendar[index]))
-	}
-	if found < 0 {
-		found = max(0, min(*selected, len(events)-1))
-	}
-	m.calendar, m.events, *selected = calendar, events, found
-}
-
-// moveSelection selects another item in the focused pane if the key is for that.
-func (m *model) moveSelection(msg tea.KeyPressMsg) {
-	count := len(m.lines[m.focus]) - 1
-	if count < 1 {
-		return
-	}
-	height := m.panes[m.focus].Height()
-	to := m.selected[m.focus]
-	switch {
-	case key.Matches(msg, m.keys.Up):
-		to--
-	case key.Matches(msg, m.keys.Down):
-		to++
-	case key.Matches(msg, m.keys.PageUp):
-		to = m.itemAway(-height)
-	case key.Matches(msg, m.keys.PageDown):
-		to = m.itemAway(height)
-	case key.Matches(msg, m.keys.HalfPageUp):
-		to = m.itemAway(-height / 2)
-	case key.Matches(msg, m.keys.HalfPageDown):
-		to = m.itemAway(height / 2)
-	default:
-		return
-	}
-	m.saved = nil // the user chose another
-	m.selected[m.focus] = max(0, min(to, count-1))
-	m.layout() // as the keys depend on it
-}
-
-// itemAway returns the index of the item that is a number of lines from the
-// selected one, and at least the next or previous one. It may be out of range.
-func (m *model) itemAway(lines int) int {
-	starts, selected := m.lines[m.focus], m.selected[m.focus]
-	line := starts[selected] + lines
-	if lines < 0 {
-		i := selected - 1
-		for i > 0 && starts[i-1] >= line {
-			i--
-		}
-		return i
-	}
-	i := selected + 1
-	for i+2 < len(starts) && starts[i+1] <= line {
-		i++
-	}
-	return i
 }
 
 // startLoad returns a command to load the files, or nil if they're already being

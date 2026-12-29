@@ -222,6 +222,7 @@ func (f *form) pick(always bool) bool {
 func (f *form) setLine(line string, cursor int) {
 	f.input.SetValue(line)
 	f.input.SetPosition(cursor)
+	f.updateFormat()
 	f.picker, f.closedAt = nil, -1
 }
 

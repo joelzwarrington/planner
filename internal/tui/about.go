@@ -44,10 +44,7 @@ func (m *model) openAbout() tea.Cmd {
 }
 
 func (m model) handleAboutKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch {
-	case key.Matches(msg, m.aboutKeys.Quit):
-		return m, tea.Quit
-	case key.Matches(msg, m.aboutKeys.Close):
+	if key.Matches(msg, m.aboutKeys.Close) {
 		m.about = nil
 		m.layout()
 	}

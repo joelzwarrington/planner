@@ -23,7 +23,7 @@ type deletedMsg struct {
 	err error
 }
 
-// question asks to confirm it in the status bar.
+// question asks to confirm it in the help bar.
 func (d deletion) question() string {
 	if d.task != nil {
 		title, _ := planner.TaskTitle(*d.task)
@@ -46,12 +46,13 @@ func (d deletion) run() tea.Msg {
 
 // askToDelete asks to confirm deleting the selected item.
 func (m *model) askToDelete() {
-	if m.focus == paneEvents {
-		e := m.calendar[m.events[m.selected[paneEvents]].Index]
-		m.deleting = &deletion{event: &e}
-	} else {
-		t := m.tasks[m.selected[paneTasks]]
+	item, _ := m.selectedItem()
+	if item.Task != nil {
+		t := *item.Task
 		m.deleting = &deletion{task: &t}
+	} else {
+		e := m.calendar[item.Event.Index]
+		m.deleting = &deletion{event: &e}
 	}
 	m.layout()
 }
@@ -59,8 +60,6 @@ func (m *model) askToDelete() {
 func (m model) handleDeleteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch {
-	case key.Matches(msg, m.deleteKeys.Quit):
-		return m, tea.Quit
 	case key.Matches(msg, m.deleteKeys.Confirm):
 		cmd = m.deleting.run
 	case !key.Matches(msg, m.deleteKeys.Cancel):

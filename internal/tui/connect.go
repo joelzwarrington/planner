@@ -19,7 +19,7 @@ import (
 	"joelw.dev/planner/internal/planner"
 )
 
-// connection sets up syncing, in place of all panes. It logs in if needed,
+// connection sets up syncing, in place of everything else. It logs in if needed,
 // links the directory to the space that the user chooses and shows the first sync.
 type connection struct {
 	step   connectStep
@@ -129,6 +129,7 @@ func (m *model) openConnection() {
 	c.server.Placeholder = "https://planner.example.com"
 	c.ctx, c.cancel = context.WithCancel(m.ctx)
 	m.connection = c
+	m.message.text = "" // as it hides the keys
 	m.layout()
 }
 
@@ -161,8 +162,6 @@ func (c *connection) askServer(err error) tea.Cmd {
 func (m model) handleConnectionKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	c := m.connection
 	switch {
-	case key.Matches(msg, m.connectKeys.Quit):
-		return m, tea.Quit
 	case c.step == stepName && key.Matches(msg, m.connectKeys.Cancel):
 		c.step, c.err = stepSpace, nil
 		c.name.Blur()

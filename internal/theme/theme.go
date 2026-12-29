@@ -19,7 +19,7 @@ type Tokens struct {
 	Muted color.Color // for text that matters less
 
 	Border, BorderFocused  color.Color
-	Surface, SurfaceStrong color.Color // behind the status bar, and its help
+	Surface, SurfaceStrong color.Color // behind messages, and their labels
 
 	Primary, OnPrimary color.Color // for headings, labels and what's selected
 	Secondary          color.Color // for projects

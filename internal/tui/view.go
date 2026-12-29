@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -22,9 +23,10 @@ import (
 )
 
 type styles struct {
-	pane, focusedPane lipgloss.Style
-	title             lipgloss.Style // of a pane, which is the tab of its view
-	day               lipgloss.Style // above a day's events
+	pane, focusedPane lipgloss.Style // boxes over the rest
+	sidebar           lipgloss.Style
+	title             lipgloss.Style
+	day               lipgloss.Style // above a group of items, such as those of a day
 	label             lipgloss.Style // to the left of an item
 	muted             lipgloss.Style
 	alert             lipgloss.Style                      // for errors and overdue tasks
@@ -32,9 +34,12 @@ type styles struct {
 	selectedDay       lipgloss.Style                      // the number of the selected day
 	line              map[planner.LineKind]lipgloss.Style // the parts of an item's line
 
-	// These are of the status bar.
+	// These are of the help bar. What takes its place starts with a label.
+	badge                      lipgloss.Style
 	bar, successBar, failedBar lipgloss.Style
-	brand, barHelp             lipgloss.Style // at its start and end
+	barLabel                   lipgloss.Style
+	key                        lipgloss.Style // that looks like a button
+	button                     lipgloss.Style
 	help                       help.Styles
 }
 
@@ -47,6 +52,7 @@ func newStyles(t theme.Tokens) styles {
 	return styles{
 		pane:        pane,
 		focusedPane: pane.BorderForeground(t.BorderFocused),
+		sidebar:     lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).BorderForeground(t.Border).Padding(0, 1),
 		title:       lipgloss.NewStyle().Bold(true),
 		day:         primary.Bold(true),
 		label:       primary,
@@ -58,8 +64,10 @@ func newStyles(t theme.Tokens) styles {
 		bar:         bar,
 		successBar:  foreground(t.OnSuccess).Background(t.Success),
 		failedBar:   foreground(t.OnDestructive).Background(t.Destructive),
-		brand:       onPrimary.Padding(0, 1),
-		barHelp:     bar.Background(t.SurfaceStrong).Padding(0, 1),
+		badge:       onPrimary.Padding(0, 1),
+		barLabel:    bar.Background(t.SurfaceStrong).Bold(true).Padding(0, 1),
+		button:      bar.Background(t.SurfaceStrong),
+		key:         bar.Background(t.SurfaceStrong).Bold(true).Padding(0, 1),
 		help: help.Styles{
 			ShortKey:       primary,
 			ShortDesc:      muted,
@@ -72,6 +80,46 @@ func newStyles(t theme.Tokens) styles {
 	}
 }
 
+// areas are where everything goes in the terminal: the main view with the editor and
+// help bar below it, and the sidebar to the right of them.
+type areas struct {
+	left, top     int // of the main view and editor
+	width         int // of those
+	height        int // of the main view
+	lasting       int // the line above the editor that it starts on
+	editor        int // the line that it starts on
+	rows, summary int // of the editor, for the text and for the summary below it
+	bar           int // the line that it starts on
+	barWidth      int
+	sidebar       int // its width, or 0 if it isn't shown
+}
+
+func (m model) areas() areas {
+	a := areas{sidebar: m.sidebarWidth()}
+	a.barWidth = m.width - a.sidebar
+	a.bar = max(0, m.height-lipgloss.Height(m.viewBar(a.barWidth)))
+	if m.width >= 40 {
+		a.left = 1
+	}
+	a.width = max(1, a.barWidth-2*a.left)
+
+	gap := 0 // above the editor
+	if m.height >= shortHeight {
+		a.top, gap = 1, 1
+	}
+	a.rows, a.summary = m.form.rows(m.height), 1 // which is empty with a sidebar
+	if a.sidebar == 0 && m.height >= shortHeight {
+		a.summary = max(1, lipgloss.Height(m.form.viewSummary(a.width, 3)))
+	}
+	a.editor = max(0, a.bar-a.summary-a.rows)
+	a.lasting = a.editor
+	if view := m.viewLasting(a.width); view != "" {
+		a.lasting = max(0, a.editor-lipgloss.Height(view))
+	}
+	a.height = max(0, a.lasting-gap-a.top)
+	return a
+}
+
 func (m model) View() tea.View {
 	var v tea.View
 	v.AltScreen = true
@@ -79,219 +127,272 @@ func (m model) View() tea.View {
 	if m.width == 0 {
 		return v // the size isn't known yet
 	}
-	left, right := m.sideWidths()
-	helpView := m.viewHelp()
-	height := m.height - statusHeight
-	if helpView != "" {
-		height -= lipgloss.Height(helpView)
-	}
-
-	main := m.viewPane(m.focus)
-	if m.asksToCreate() {
-		main = m.viewLanding(m.width, height)
-	}
-	layers := []*lipgloss.Layer{
-		lipgloss.NewLayer(main).X(left),
-		lipgloss.NewLayer(m.viewStatus()).Y(max(0, height)),
-	}
-	if helpView != "" {
-		layers = append(layers, lipgloss.NewLayer(helpView).Y(max(0, height)+statusHeight))
-	}
-	frame := m.styles.pane.GetHorizontalFrameSize()
-	if left > 0 {
-		layers = append(layers, lipgloss.NewLayer(m.viewSidePane(m.renderNames(left-frame), left, height)))
-	}
-	if right > 0 {
-		layers = append(layers, lipgloss.NewLayer(m.viewSidePane(m.renderDetails(right-frame), right, height)).X(m.width-right))
+	a := m.areas()
+	var layers []*lipgloss.Layer
+	add := func(view string, x, y int) { layers = append(layers, lipgloss.NewLayer(view).X(x).Y(y)) }
+	add(m.viewBar(a.barWidth), 0, a.bar)
+	switch {
+	case m.asksToCreate():
+		add(m.viewLanding(m.width, a.bar), 0, 0)
+	case m.connection != nil:
+		add(m.viewConnection(a.bar), 0, 0)
+	default:
+		if a.height > 0 {
+			add(m.viewMain(), a.left, a.top)
+		}
+		if a.lasting < a.editor {
+			add(m.viewLasting(a.width), a.left, a.lasting)
+		}
+		add(m.form.view(a.width, a.rows), a.left, a.editor)
+		if a.sidebar > 0 {
+			add(m.viewSidebar(a.sidebar, m.height), a.barWidth, 0)
+		} else {
+			add(m.form.viewSummary(a.width, a.summary), a.left, a.editor+a.rows)
+		}
+		if p := m.form.picker; p != nil && a.editor > 0 {
+			view := p.view(a.width, a.editor, m.styles)
+			layers = append(layers, lipgloss.NewLayer(view).X(a.left).Y(max(0, a.editor-lipgloss.Height(view))).Z(1))
+		}
 	}
 	if m.palette != nil {
-		layers = append(layers, m.modalLayer(m.palette.View(), 0, height))
+		layers = append(layers, m.modalLayer(m.palette.View(), a.bar))
 	}
 	if m.about != nil {
-		layers = append(layers, m.modalLayer(m.viewAbout(), 0, height))
+		layers = append(layers, m.modalLayer(m.viewAbout(), a.bar))
 	}
-	if m.form != nil {
-		layers = append(layers, m.modalLayer(m.form.view(m.formKeys, m.help.ShowAll), formHeight, height))
+	if m.quitting != nil { // over the others, and in the middle
+		view := lipgloss.NewStyle().MaxHeight(max(1, a.bar)).Render(m.viewQuit())
+		x, y := (m.width-lipgloss.Width(view))/2, (a.bar-lipgloss.Height(view))/2
+		layers = append(layers, lipgloss.NewLayer(view).X(max(0, x)).Y(max(0, y)).Z(2))
 	}
 	// The canvas cuts off what doesn't fit in the terminal.
 	v.SetContent(lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(layers...)).Render())
 	return v
 }
 
-// statusHeight is how many lines the status bar has.
-const statusHeight = 1
-
-// viewHelp returns all keys to show below the status bar, or nothing if the user
-// didn't ask for them. When others work instead, the status bar has them.
-func (m model) viewHelp() string {
-	if !m.help.ShowAll || m.form != nil || m.connection != nil || m.deleting != nil || m.palette != nil || m.about != nil || m.asksToCreate() {
-		return ""
+// viewMain returns the list or calendar. Above the latter is the month.
+func (m model) viewMain() string {
+	if m.today.IsZero() {
+		return m.styles.muted.Render("Loading…")
 	}
-	m.help.Styles = m.styles.help
-	return m.help.FullHelpView(m.keys.FullHelp())
+	if m.mode == modeCalendar {
+		return m.styles.title.Render(m.day.Format("January 2006")) + "\n" + m.main.View()
+	}
+	return m.main.View()
 }
 
-// viewPane returns the focused pane, with the tabs to switch to the others above
-// it, as on the website.
-func (m model) viewPane(p pane) string {
-	body := m.panes[p]
-	var title string
-	if m.connection != nil {
-		body.SetContent(m.connection.view(body.Width(), body.Height(), m.styles))
-		body.SetYOffset(0)
-	} else {
-		title = m.viewTabs(body.Width())
-	}
-	return m.styles.focusedPane.Width(body.Width() + m.styles.pane.GetHorizontalFrameSize()).Render(title + "\n" + body.View())
+// viewConnection returns the steps to set up syncing, in all of the space above the
+// help bar.
+func (m model) viewConnection(height int) string {
+	box := m.styles.focusedPane
+	width, height := m.width-box.GetHorizontalFrameSize(), height-box.GetVerticalFrameSize()
+	return box.Width(m.width).Render(m.connection.view(width, height, m.styles))
 }
 
-// viewTabs returns the names of the panes, and a summary of the focused one to
-// the right of them.
-func (m model) viewTabs(width int) string {
-	names := [paneCount]string{"Calendar", "Tasks", "Events"}
-	tabs := make([]string, paneCount)
-	for i, name := range names {
-		style := m.styles.muted
-		if pane(i) == m.focus {
-			style = m.styles.title.Underline(true)
-		}
-		tabs[i] = style.Render(name)
-	}
-	left := strings.Join(tabs, "  ")
-	right := m.styles.muted.Render(clean(m.summary()))
-	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
-	if gap < 2 {
-		return ansi.Truncate(left, width, "…")
-	}
-	return left + strings.Repeat(" ", gap) + right
-}
+// barHeight is how many lines the help bar has, unless it shows all keys.
+const barHeight = 1
 
-// summary describes what the focused pane shows.
-func (m model) summary() string {
-	switch m.focus {
-	case paneCalendar:
-		return m.day.Format("January 2006")
-	case paneEvents:
-		return fmt.Sprintf("Next %d days", eventDays)
-	}
-	late := 0
-	for _, t := range m.tasks {
-		if m.overdue(t) {
-			late++
-		}
-	}
-	text := fmt.Sprintf("%d open", m.openTasks())
-	if late > 0 {
-		text += fmt.Sprintf(" · %d overdue", late)
-	}
-	return text
-}
-
-// viewStatus returns the status bar, with the status and the main keys that work
-// now.
-func (m model) viewStatus() string {
-	text, failed := m.status()
-	bar := m.styles.bar
+// currentKeys returns the keys that work now.
+func (m model) currentKeys() help.KeyMap {
 	switch {
-	case m.deleting != nil: // which hides any message
-	case failed:
-		bar = m.styles.failedBar
-	case m.message.text != "":
-		bar = m.styles.successBar
-	}
-	// The help model leaves spaces without a background, so it isn't used here.
-	renderKeys := func(keys []key.Binding, room int) string {
-		var view string
-		for _, k := range keys {
-			if !k.Enabled() {
-				continue
-			}
-			h := k.Help()
-			item := bar.Bold(true).Render(h.Key) + bar.Render(" "+h.Desc)
-			if view != "" {
-				item = bar.Render(" • ") + item
-			}
-			if lipgloss.Width(view)+lipgloss.Width(item)+2 > room { // for the padding
-				break
-			}
-			view += item
-		}
-		if view == "" {
-			return ""
-		}
-		return bar.Render(" ") + view + bar.Render(" ")
-	}
-	renderText := func(room int) string {
-		if room < 3 || text == "" {
-			return ""
-		}
-		return bar.Padding(0, 1).Render(ansi.Truncate(clean(text), room-2, "…"))
-	}
-
-	brand := m.styles.brand.Render("planner")
-	room := m.width - lipgloss.Width(brand)
-	var status, keys, end string
-	switch {
-	case m.form != nil: // which has its own keys
-		status = renderText(room)
-	case m.asksToCreate(): // the keys matter more, as they aren't anywhere else
-		keys = renderKeys(m.createKeys.ShortHelp(), room)
-		status = renderText(room - lipgloss.Width(keys))
+	case m.quitting != nil:
+		return m.quitKeys
+	case m.asksToCreate():
+		return m.createKeys
 	case m.connection != nil:
-		keys = renderKeys(m.connectKeys.ShortHelp(), room)
-		status = renderText(room - lipgloss.Width(keys))
-	case m.deleting != nil:
-		keys = renderKeys(m.deleteKeys.ShortHelp(), room)
-		status = renderText(room - lipgloss.Width(keys))
+		return m.connectKeys
 	case m.palette != nil:
-		keys = renderKeys(m.palette.ShortHelp(), room)
-		status = renderText(room - lipgloss.Width(keys))
+		return searchKeyMap{m.palette}
 	case m.about != nil:
-		keys = renderKeys(m.aboutKeys.ShortHelp(), room)
-		status = renderText(room - lipgloss.Width(keys))
-	default:
-		h := m.keys.Help.Help()
-		end = m.styles.barHelp.Render(h.Key + " " + h.Desc)
-		room -= lipgloss.Width(end)
-		status = renderText(room)
-		if !m.help.ShowAll {
-			keys = renderKeys(m.keys.ShortHelp(), room-lipgloss.Width(status))
-		}
+		return m.aboutKeys
+	case m.focus == focusEditor:
+		return m.shownFormKeys()
 	}
-	gap := max(0, room-lipgloss.Width(status)-lipgloss.Width(keys))
-	return ansi.Truncate(brand+status+bar.Render(strings.Repeat(" ", gap))+keys+end, m.width, "")
+	return m.keys
 }
 
-// status returns what the user has to confirm, or the message if there is one. Otherwise, it describes syncing or
-// what went wrong. It also reports whether something did.
-func (m model) status() (text string, failed bool) {
-	if m.deleting != nil {
-		return m.deleting.question(), false
+// shownFormKeys returns the keys of the editor for the help. Those that a picker takes
+// are only left out here, as it doesn't always do so.
+func (m model) shownFormKeys() formKeyMap {
+	keys := m.formKeys
+	picking := m.form.picker != nil
+	keys.Choose.SetEnabled(picking && m.form.picker.dates == nil)
+	keys.Pick.SetEnabled(picking)
+	keys.Close.SetEnabled(picking)
+	for _, k := range []*key.Binding{&keys.Switch, &keys.Mode, &keys.Save, &keys.Cancel, &keys.Add, &keys.Help} {
+		k.SetEnabled(!picking)
 	}
-	if m.message.text != "" {
-		return m.message.text, m.message.failed
+	if !m.form.isDraft() {
+		keys.Cancel.SetHelp("esc", "back")
 	}
+	keys.Switch.SetHelp("tab", "focus "+m.mode.String())
+	return keys
+}
+
+// viewBar returns the help bar, which has the mode and the keys that work now. A
+// message or question takes its place.
+func (m model) viewBar(width int) string {
+	badge := strings.ToUpper(m.mode.String())
+	if m.asksToCreate() || m.connection != nil {
+		badge = "planner" // as there's no main view
+	}
+	badge = m.styles.badge.Render(badge) + "  "
+	room := max(0, width-lipgloss.Width(badge))
+	keys := m.currentKeys()
+
+	first := shortHelp(keys.ShortHelp(), room, m.styles.help)
+
+	var more string
+	if m.showsAllKeys() {
+		all := m.help
+		all.Styles = m.styles.help
+		all.SetWidth(room)
+		lines := strings.Split(all.FullHelpView(keys.FullHelp()), "\n")
+		// The rest needs some of the room too.
+		lines = lines[:min(len(lines), max(1, m.height/3))]
+		if len(lines) > 1 { // or else there's no room for any of the columns
+			first = lines[0]
+		}
+		for _, line := range lines[1:] {
+			more += "\n" + strings.Repeat(" ", lipgloss.Width(badge)) + line
+		}
+	}
+
+	line := badge + first
 	switch {
-	case m.loadErr != nil:
-		failed, text = true, m.loadErr.Error()
+	case m.quitting != nil: // whose keys matter more
+	case m.deleting != nil: // which hides any message
+		line = m.viewBanner("DELETE", m.deleting.question(), m.styles.bar, m.deleteKeys.ShortHelp(), width)
+	case m.message.text != "" && m.message.failed:
+		line = m.viewBanner("ERROR", m.message.text, m.styles.failedBar, nil, width)
+	case m.message.text != "":
+		line = m.viewBanner("OKAY!", m.message.text, m.styles.successBar, nil, width)
 	case m.notice != "":
-		text = m.notice
-	case m.today.IsZero():
-		text = "loading…"
-	case m.asksToCreate(), !m.files.linked: // nothing is synced yet
+		line = m.viewBanner("NOTE", m.notice, m.styles.bar, nil, width)
+	}
+	return ansi.Truncate(line, width, "") + more
+}
+
+// showsAllKeys reports whether the help bar has all keys, if the user asked for them.
+func (m model) showsAllKeys() bool {
+	return m.help.ShowAll && m.hasMoreKeys()
+}
+
+// hasMoreKeys reports whether there are keys that the help bar doesn't have on one
+// line. Questions show all of theirs, and a picker needs the room more.
+func (m model) hasMoreKeys() bool {
+	if m.quitting != nil || m.deleting != nil {
+		return false
+	}
+	inEditor := m.focus == focusEditor && m.palette == nil && m.about == nil && m.connection == nil && !m.asksToCreate()
+	return !inEditor || m.form.picker == nil
+}
+
+// viewBanner returns text on a line in one color, with a label before it and maybe
+// some keys after it.
+func (m model) viewBanner(label, text string, style lipgloss.Style, keys []key.Binding, width int) string {
+	label = m.styles.barLabel.Render(label)
+	room := max(0, width-lipgloss.Width(label)-2) // for the spaces around the text
+	var end string
+	if len(keys) > 0 {
+		bold := style.Bold(true)
+		end = shortHelp(keys, room, help.Styles{ShortKey: bold, ShortDesc: style, ShortSeparator: style, Ellipsis: style})
+		room = max(0, room-lipgloss.Width(end)-2)
+		end = style.Render("  ") + end
+	}
+	line := label + style.Render(" "+ansi.Truncate(clean(text), room, "…")) + end
+	return line + style.Render(strings.Repeat(" ", max(0, width-lipgloss.Width(line))))
+}
+
+// shortHelp returns as many keys as fit on a line, with an ellipsis if some don't. If
+// the last one is for all of the help, it's always at the end.
+func shortHelp(keys []key.Binding, width int, s help.Styles) string {
+	var items []string
+	var end string
+	for _, k := range keys {
+		if !k.Enabled() {
+			continue
+		}
+		item := s.ShortKey.Render(k.Help().Key) + s.ShortDesc.Render(" "+k.Help().Desc)
+		if k.Help() == helpKey.Help() {
+			end = item
+		} else {
+			items = append(items, item)
+		}
+	}
+	separator := s.ShortSeparator.Render(" • ")
+	for n := len(items); n > 0; n-- {
+		view := strings.Join(items[:n], separator)
+		switch {
+		case n < len(items) && end != "":
+			view += s.Ellipsis.Render(" … ") + end
+		case n < len(items):
+			view += s.Ellipsis.Render(" …")
+		case end != "":
+			view += separator + end
+		}
+		if lipgloss.Width(view) <= width {
+			return view
+		}
+	}
+	if lipgloss.Width(end) <= width {
+		return end
+	}
+	return ""
+}
+
+// lasting returns what the user should know for as long as it's the case, and reports
+// whether something went wrong.
+func (m model) lasting() (text string, failed bool) {
+	switch {
+	case m.asksToCreate(): // which has its own error
+	case m.loadErr != nil:
+		failed, text = true, errorText(m.loadErr)
 	case m.connection != nil: // which shows its own progress
-	case m.syncing, errors.Is(m.syncErr, planner.ErrFileChanged): // which is retried soon
-		text = "syncing…"
-	case errors.Is(m.syncErr, planner.ErrNotLoggedIn): // the key to sync asks them to
-	case m.syncErr != nil:
-		failed, text = true, "couldn't sync: "+m.syncErr.Error()
-	case m.help.ShowAll && !m.lastSync.IsZero(): // it's rarely of interest
-		text = "synced at " + m.lastSync.Format("15:04")
+	case m.syncErr != nil && !errors.Is(m.syncErr, planner.ErrFileChanged) && !errors.Is(m.syncErr, planner.ErrNotLoggedIn):
+		failed, text = true, "couldn't sync: "+syncErrorText(m.syncErr)
 	}
 	if m.conflicts > 0 {
 		text = fmt.Sprintf("changed here and elsewhere, kept both: %d", m.conflicts) + separated(text)
 	}
 	return text, failed
+}
+
+// syncErrorText leaves out the address of a request that failed, as that's long and says
+// less than why it did.
+func syncErrorText(err error) string {
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		return failed.Err.Error()
+	}
+	return err.Error()
+}
+
+// viewLasting returns what the user should know in a line or two, or nothing.
+func (m model) viewLasting(width int) string {
+	text, failed := m.lasting()
+	if text == "" {
+		return ""
+	}
+	style := m.styles.muted
+	if failed {
+		style = m.styles.alert
+	}
+	height := 2
+	if m.height < shortHeight {
+		height = 1
+	}
+	return style.Render(wrapLines(clean(text), width, height))
+}
+
+// wrapLines wraps text to at most height lines, with an ellipsis if there's more.
+func wrapLines(text string, width, height int) string {
+	width = max(1, width)
+	lines := strings.Split(ansi.Wrap(text, width, ""), "\n")
+	if len(lines) > height {
+		lines = lines[:height]
+		lines[height-1] = ansi.Truncate(lines[height-1], width-1, "") + "…"
+	}
+	return strings.Join(lines, "\n")
 }
 
 // separated returns text to put after other text, if there is any.
@@ -305,23 +406,24 @@ func separated(text string) string {
 // layout enables the keys that can be used, and fits everything to the size of the
 // terminal. It's needed when either could change.
 func (m *model) layout() {
-	count := len(m.tasks)
-	switch m.focus {
-	case paneEvents:
-		count = len(m.events)
-	case paneCalendar:
-		count = 0 // as items in the calendar can't be selected
-	}
-	m.keys.Edit.SetEnabled(count > 0)
-	m.keys.Delete.SetEnabled(count > 0)
+	item, ok := m.selectedItem()
+	m.keys.Edit.SetEnabled(ok)
+	m.keys.Delete.SetEnabled(ok)
+	m.keys.Done.SetEnabled(ok && item.Task != nil)
 	m.keys.Done.SetHelp("x", "done")
-	if m.focus == paneTasks && count > 0 && m.tasks[m.selected[paneTasks]].Done {
+	if ok && isDone(item) {
 		m.keys.Done.SetHelp("x", "reopen")
 	}
-	calendar := m.focus == paneCalendar
+	m.keys.Undo.SetEnabled(len(m.done) > 0)
+	m.keys.Sync.SetEnabled(m.hasFiles())
+
+	calendar := m.mode == modeCalendar
 	for _, k := range []*key.Binding{&m.keys.Left, &m.keys.Right, &m.keys.Today} {
 		k.SetEnabled(calendar)
 	}
+	hasItems := calendar && len(m.dayItems()) > 0
+	m.keys.PreviousItem.SetEnabled(hasItems)
+	m.keys.NextItem.SetEnabled(hasItems)
 	m.keys.HalfPageUp.SetEnabled(!calendar)
 	m.keys.HalfPageDown.SetEnabled(!calendar)
 	if calendar {
@@ -337,9 +439,7 @@ func (m *model) layout() {
 		m.keys.PageUp.SetHelp("b/pgup", "page up")
 		m.keys.PageDown.SetHelp("f/pgdn", "page down")
 	}
-	m.keys.Done.SetEnabled(m.focus == paneTasks && count > 0)
-	m.keys.Undo.SetEnabled(len(m.done) > 0)
-	m.keys.Sync.SetEnabled(m.hasFiles())
+
 	if c := m.connection; c != nil {
 		m.connectKeys.Choose.SetEnabled(c.step == stepSpace)
 		m.connectKeys.Confirm.SetEnabled(!c.waiting())
@@ -351,58 +451,49 @@ func (m *model) layout() {
 		if c.step == stepName {
 			m.connectKeys.Cancel.SetHelp("esc", "back")
 		}
+		// The prompt and cursor also need room.
+		width := max(1, m.width-m.styles.pane.GetHorizontalFrameSize()-3)
+		c.server.SetWidth(min(width, 40))
+		c.name.SetWidth(min(width, 40))
 	}
-	m.help.SetWidth(m.width)
-	// Below the panes are the status bar and help, and above their content a title.
-	height := m.height - statusHeight - 1 - m.styles.pane.GetVerticalFrameSize()
-	if view := m.viewHelp(); view != "" {
-		height -= lipgloss.Height(view)
-	}
-	left, right := m.sideWidths()
-	for i := range m.panes {
-		m.panes[i].SetWidth(max(0, m.width-left-right-m.styles.pane.GetHorizontalFrameSize()))
-		m.panes[i].SetHeight(max(0, height))
-	}
-	if m.form != nil {
-		m.form.resize(m.width, m.height-statusHeight, m.styles)
+
+	m.form.resize(m.areas().width, m.height, m.styles)
+	a := m.areas() // again, as its text may be wrapped differently now
+	m.main.SetWidth(a.width)
+	m.main.SetHeight(a.height)
+	if calendar { // the month is above it
+		m.main.SetHeight(max(0, a.height-1))
 	}
 	if m.palette != nil {
 		m.fitPalette()
 	}
-	if m.connection != nil {
-		// The prompt and cursor also need room.
-		width := max(1, m.panes[m.focus].Width()-3)
-		m.connection.server.SetWidth(min(width, 40))
-		m.connection.name.SetWidth(min(width, 40))
-	}
-	m.renderPanes()
+	m.renderMain()
 }
 
-// renderPanes updates the content of the panes. It's only needed when that, their
+// renderMain updates the content of the main view. It's only needed when that, its
 // size, the selection or the styles change.
-func (m *model) renderPanes() {
+func (m *model) renderMain() {
 	if m.today.IsZero() {
 		return // nothing is loaded yet
 	}
-	calendar := &m.panes[paneCalendar]
-	calendar.SetContent(m.renderCalendar(calendar.Width(), calendar.Height()))
-	m.panes[paneTasks].SetContent(m.renderTasks(m.panes[paneTasks].Width()))
-	m.panes[paneEvents].SetContent(m.renderEvents(m.panes[paneEvents].Width()))
-
-	if m.lines[paneCalendar] == nil {
-		calendar.SetYOffset(0) // it fits
-	}
-	for i := range m.panes { // scroll to the selected item, or day
-		p, lines, selected := &m.panes[i], m.lines[i], m.selected[i]
-		if selected+1 < len(lines) {
-			p.SetYOffset(min(lines[selected], max(p.YOffset(), lines[selected+1]-p.Height())))
+	selected := 0
+	if m.mode == modeCalendar {
+		m.main.SetContent(m.renderCalendar(m.main.Width(), m.main.Height()))
+		if m.lines == nil {
+			m.main.SetYOffset(0) // it fits
 		}
+	} else {
+		m.main.SetContent(m.renderList(m.main.Width()))
+		selected = m.selected
+	}
+	if selected+1 < len(m.lines) { // scroll to the selected item, or day
+		m.main.SetYOffset(min(m.lines[selected], max(m.main.YOffset(), m.lines[selected+1]-m.main.Height())))
 	}
 }
 
 // marker returns what's to the left of an item, to show whether it's selected.
-func (m model) marker(p pane, i int) string {
-	if p == m.focus && i == m.selected[p] {
+func marker(selected bool) string {
+	if selected {
 		return "› "
 	}
 	return "  "
@@ -429,102 +520,84 @@ func checkbox(t todotxt.Task) string {
 	return "☐"
 }
 
-// taskGroup returns the title of the group that a task is in.
-func taskGroup(t todotxt.Task) string {
-	switch {
-	case t.Done:
-		return "Completed"
-	case t.Priority != todotxt.NoPriority:
-		return "Priority " + string(rune(t.Priority))
+// groupTitle returns what's above a group of items.
+func (m model) groupTitle(g planner.AgendaGroup) string {
+	title := "Overdue"
+	switch g.Kind {
+	case planner.AgendaDay:
+		return formatDay(m.today, g.Date)
+	case planner.AgendaNoDate:
+		title = "No date"
+	case planner.AgendaCompleted:
+		title = "Completed"
 	}
-	return "No priority"
+	return fmt.Sprintf("%s · %d", title, len(g.Items))
 }
 
-// renderTasks groups the open tasks by priority, with the completed ones after
-// them, as the website does. It also sets the lines that they're on, like
-// renderEvents.
-func (m *model) renderTasks(width int) string {
-	lines := []int{0}
-	defer func() { m.lines[paneTasks] = lines }()
-	if len(m.tasks) == 0 {
-		return m.styles.muted.Render("Nothing to do")
-	}
-	counts := make(map[string]int)
-	for _, t := range m.tasks {
-		counts[taskGroup(t)]++
+// renderList returns the tasks and events in their groups. It also sets the lines
+// that they're on.
+func (m *model) renderList(width int) string {
+	m.lines = []int{0}
+	if len(m.items) == 0 {
+		return m.styles.muted.Render("Nothing planned")
 	}
 	var rows []string
-	for i, t := range m.tasks {
-		end := lines[i]
-		if group := taskGroup(t); i == 0 || group != taskGroup(m.tasks[i-1]) {
-			if i > 0 {
-				rows = append(rows, "")
-				end++
-			}
-			rows = append(rows, m.styles.day.Render(fmt.Sprintf("%s · %d", group, counts[group])))
-			end++
-		}
-		var when string
-		var style lipgloss.Style
-		if t.Done {
-			style = m.styles.muted.Strikethrough(true)
-			if !t.CompletedOn.IsZero() {
-				when = m.styles.muted.Render("Done " + planner.ShortDate(t.CompletedOn, m.today))
-			}
-		} else if due, ok := planner.Due(t); ok {
-			label, late := planner.DueLabel(due, m.today)
-			style := m.styles.muted
-			if late {
-				style = m.styles.alert
-			}
-			when = style.Render(label)
-		}
-		title, details := planner.TaskTitle(t)
-		row := m.renderRow(m.marker(paneTasks, i), checkbox(t), title, details, when, style, width)
+	end := 0 // of the rows
+	add := func(row string) {
 		rows = append(rows, row)
-		lines = append(lines, end+lipgloss.Height(row))
+		end += lipgloss.Height(row)
+	}
+	i := 0
+	for _, g := range m.agenda {
+		if i > 0 {
+			add("")
+		}
+		add(m.styles.day.Render(m.groupTitle(g)))
+		labels, widest := make([]string, len(g.Items)), 0 // which line up in the group
+		for n, item := range g.Items {
+			if item.Task != nil {
+				labels[n] = checkbox(*item.Task)
+			} else {
+				labels[n] = m.eventLabel(item.Event.Event)
+			}
+			widest = max(widest, ansi.StringWidth(labels[n]))
+		}
+		for n, item := range g.Items {
+			add(m.renderItem(marker(i == m.selected), fit(labels[n], widest), item, g.Kind, width))
+			m.lines = append(m.lines, end)
+			i++
+		}
 	}
 	return strings.Join(rows, "\n")
 }
 
-func (m *model) renderEvents(width int) string {
-	lines := []int{0}
-	defer func() { m.lines[paneEvents] = lines }()
-	if len(m.events) == 0 {
-		return m.styles.muted.Render("No events")
-	}
-	// The labels line up with those of the same day.
-	labels := make([]string, len(m.events))
-	widths := make(map[time.Time]int)
-	for i, e := range m.events {
-		labels[i] = m.eventLabel(e.Event)
-		day := m.eventDay(e.Event)
-		widths[day] = max(widths[day], ansi.StringWidth(labels[i]))
-	}
-	var rows []string
-	var last time.Time
-	for i, e := range m.events {
-		end := lines[i]
-		if day := m.eventDay(e.Event); !day.Equal(last) {
-			if i > 0 {
-				rows = append(rows, "")
-				end++
-			}
-			rows = append(rows, m.styles.day.Render(formatDay(m.today, day)))
-			end++
-			last = day
-		}
-		var style lipgloss.Style
-		if e.Status == calendartxt.Cancelled {
+func (m model) renderItem(marker, label string, item planner.DayItem, group planner.AgendaKind, width int) string {
+	var style lipgloss.Style
+	if item.Event != nil {
+		if item.Event.Status == calendartxt.Cancelled {
 			style = m.styles.muted.Strikethrough(true)
 		}
-		label := fmt.Sprintf("%-*s", widths[last], labels[i])
-		title, details := planner.EventTitle(e.Event)
-		row := m.renderRow(m.marker(paneEvents, i), label, title, details, "", style, width)
-		rows = append(rows, row)
-		lines = append(lines, end+lipgloss.Height(row))
+		title, details := planner.EventTitle(item.Event.Event)
+		return m.renderRow(marker, label, title, details, "", style, width)
 	}
-	return strings.Join(rows, "\n")
+	t := *item.Task
+	title, details := planner.TaskTitle(t)
+	var when string
+	switch group {
+	case planner.AgendaCompleted:
+		style = m.styles.muted.Strikethrough(true)
+		if !t.CompletedOn.IsZero() {
+			when = m.styles.muted.Render("Done " + planner.ShortDate(t.CompletedOn, m.today))
+		}
+	case planner.AgendaOverdue:
+		due, _ := planner.Due(t)
+		label, _ := planner.DueLabel(due, m.today)
+		when = m.styles.alert.Render(label)
+	}
+	if t.Priority != todotxt.NoPriority && !t.Done {
+		title = "(" + string(rune(t.Priority)) + ") " + title
+	}
+	return m.renderRow(marker, label, title, details, when, style, width)
 }
 
 // renderRow returns the title of an item in a style, and its details in a quieter

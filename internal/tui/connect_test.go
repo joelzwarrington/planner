@@ -205,7 +205,7 @@ func TestConnectFullWidth(t *testing.T) {
 	shows(t, m, "Projects")
 	m = update(t, m, ctrlS)
 	if s := screen(m); strings.Contains(s, "Projects") || strings.Count(strings.SplitN(s, "\n", 2)[0], "╭") != 1 {
-		t.Errorf("shows other panes:\n%s", s)
+		t.Errorf("shows more than that:\n%s", s)
 	}
 	shows(t, update(t, m, esc), "Projects")
 }

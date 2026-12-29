@@ -6,11 +6,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// messageTimeout is how long the status bar shows a message.
+// messageTimeout is how long the help bar shows a message.
 const messageTimeout = 2 * time.Second
 
-// message says what came of something the user did. The status bar shows it for a
-// moment, in place of the status.
+// message says what came of something the user did. It takes the place of the
+// help bar for a moment.
 type message struct {
 	text   string // empty if there's none
 	failed bool

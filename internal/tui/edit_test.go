@@ -14,12 +14,13 @@ import (
 	"joelw.dev/planner/internal/theme"
 )
 
-// inForm returns a model with a form for a new task or event, after typing text.
-func inForm(t *testing.T, p pane, text string) model {
+// inForm returns a model with a new item in the editor, after typing text. In the
+// calendar, that's an event for today.
+func inForm(t *testing.T, mode mode, text string) model {
 	t.Helper()
 	m := update(t, idle(t), load())
-	for m.focus != p {
-		m = update(t, m, press("tab"))
+	if m.mode != mode {
+		m = update(t, m, press("shift+tab"))
 	}
 	return typeText(t, run(t, m, press("n")), text)
 }
@@ -27,8 +28,8 @@ func inForm(t *testing.T, p pane, text string) model {
 // checkLine checks the line in the form, with "|" for the cursor.
 func checkLine(t *testing.T, m model, want string) {
 	t.Helper()
-	if m.form == nil {
-		t.Fatalf("no form:\n%s", screen(m))
+	if m.focus != focusEditor {
+		t.Fatalf("not in the editor:\n%s", screen(m))
 	}
 	line, cursor := m.form.input.Value(), m.form.input.Position()
 	if got := line[:cursor] + "|" + line[cursor:]; got != want {
@@ -41,7 +42,7 @@ func day(days int) string { return planner.FormatDate(planner.Today().AddDate(0,
 func TestAddTask(t *testing.T) {
 	inDir(t, "Existing\n", "")
 	// Letters that are keys elsewhere are typed here.
-	m := inForm(t, paneTasks, "(B) qa? +Rare due:20")
+	m := inForm(t, modeList, "(B) qa? +Rare due:20")
 	m = run(t, m, enter)
 	if s := screen(m); !strings.Contains(s, "invalid date") || !strings.Contains(s, "qa? +Rare") {
 		t.Fatalf("the error or text isn't shown:\n%s", s)
@@ -50,40 +51,40 @@ func TestAddTask(t *testing.T) {
 		t.Errorf("saved an invalid task: %q", got)
 	}
 	m = run(t, typeText(t, m, "26-12-24"), enter)
-	if m.form != nil {
-		t.Fatalf("still open after saving:\n%s", screen(m))
+	if m.form.isDraft() || m.form.input.Value() != "" {
+		t.Fatalf("still there after saving:\n%s", screen(m))
 	}
 	if got, want := readTasks(t), "Existing\n(B) "+day(0)+" qa? +Rare due:2026-12-24\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	m = update(t, m, load())
-	if got := m.tasks[m.selected[paneTasks]].Description; got != "qa?" {
+	if got := selected(m); got != "qa?" {
 		t.Errorf("selected %q, want the new task", got)
 	}
 }
 
 func TestAddNothing(t *testing.T) {
 	inDir(t, "", "")
-	for _, p := range []pane{paneTasks, paneEvents} {
+	for _, p := range []mode{modeList, modeCalendar} {
 		m := run(t, inForm(t, p, ""), enter)
-		if s := screen(m); m.form == nil || !strings.Contains(s, "can't be empty") {
+		if s := screen(m); m.focus != focusEditor || !strings.Contains(s, "can't be empty") {
 			t.Errorf("got:\n%s", s)
 		}
-		if m = update(t, m, esc); m.form != nil {
-			t.Error("the form is still open")
+		if m = update(t, m, esc); m.focus != focusMain || m.form.input.Value() != "" {
+			t.Error("still in the editor")
 		}
 	}
 }
 
 func TestEditTask(t *testing.T) {
-	const before = "(A) First id:1\n(C) 2026-12-01 Second due:2026-12-24 id:2\n"
+	const before = "(A) First id:1\n(C) 2026-12-01 Second due:2099-12-24 id:2\n"
 	inDir(t, before, "")
 	m := run(t, update(t, idle(t), load(), down), press("e"))
-	checkLine(t, m, "(C) 2026-12-01 Second due:2026-12-24|")
-	if s := screen(m); !strings.Contains(s, "Edit task") || !strings.Contains(s, "ok · pri C · due 2026-12-24") {
+	checkLine(t, m, "(C) 2026-12-01 Second due:2099-12-24|")
+	if s := screen(m); !strings.Contains(s, "Edit task") || !strings.Contains(s, "ok · pri C · due 2099-12-24") {
 		t.Errorf("got:\n%s", s)
 	}
-	if closed := run(t, m, enter); closed.form != nil || closed.message.text != "" || readTasks(t) != before {
+	if closed := run(t, m, enter); closed.focus != focusMain || closed.message.text != "" || readTasks(t) != before {
 		t.Error("saved without a change")
 	}
 	m = typeText(t, m, " try")
@@ -93,44 +94,44 @@ func TestEditTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = run(t, update(t, m, load()), ctrlS)
-	if s := screen(m); !strings.Contains(s, "Other") || !strings.Contains(s, "2026-12-24 try") {
+	if s := screen(m); !strings.Contains(s, "Other") || !strings.Contains(s, "2099-12-24 try") {
 		t.Fatalf("doesn't show both versions:\n%s", s)
 	}
 	if got := readTasks(t); !strings.Contains(got, "Other") {
 		t.Errorf("replaced a change that the user hadn't seen: %q", got)
 	}
 	run(t, m, ctrlS)
-	if got, want := readTasks(t), "(A) First id:1\n(C) 2026-12-01 Second due:2026-12-24 try id:2\n"; got != want {
+	if got, want := readTasks(t), "(A) First id:1\n(C) 2026-12-01 Second due:2099-12-24 try id:2\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
 func TestAddEvent(t *testing.T) {
 	inDir(t, "", "")
-	m := inForm(t, paneEvents, "9:00 Standup")
+	m := inForm(t, modeCalendar, "9:00 Standup")
 	if s := screen(m); !strings.Contains(s, "want HH:MM") && !strings.Contains(s, "invalid time") {
 		t.Errorf("accepted an invalid time:\n%s", s)
 	}
-	m = run(t, inForm(t, paneEvents, `09:00-09:15 Standup every:2d`), enter)
-	if m.form == nil {
+	m = run(t, inForm(t, modeCalendar, `09:00-09:15 Standup every:2d`), enter)
+	if m.message.text != "" {
 		t.Fatal("saved an invalid rule")
 	}
 	m = run(t, typeText(t, m, "ays"), enter)
-	if m.form != nil {
+	if m.message.text != "Event added" {
 		t.Fatalf("didn't save:\n%s", screen(m))
 	}
 	if got, want := read(t, planner.EventsFile), day(0)+" 09:00-09:15 Standup every:2days\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if s := screen(update(t, m, load())); !strings.Contains(s, "› 09:00–09:15  Standup") {
-		t.Errorf("the new event isn't selected:\n%s", s)
+	if m = update(t, m, load()); selected(m) != "Standup" {
+		t.Errorf("the new event isn't selected:\n%s", screen(m))
 	}
 }
 
 func TestEditEvent(t *testing.T) {
 	rent := day(-7) + " 09:00 Rent every:month on:-1fri id:1\n"
 	inDir(t, "", day(-6)+" Gym every:day id:2\n"+rent)
-	m := run(t, update(t, idle(t), load(), press("tab"), down, down), press("e"))
+	m := run(t, update(t, idle(t), load(), down, down), press("e"))
 	if s := screen(m); !strings.Contains(s, "all its repeats") || !strings.Contains(s, "all day · every day") {
 		t.Fatalf("got:\n%s", s)
 	}
@@ -139,14 +140,14 @@ func TestEditEvent(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	// The same occurrence is still selected.
-	if got := m.events[m.selected[paneEvents]]; got.Description != "Gym !" || planner.DaysBetween(planner.Today(), got.Start) != 2 {
+	if got := m.items[m.selected].Event; got.Description != "Gym !" || planner.DaysBetween(planner.Today(), got.Start) != 2 {
 		t.Errorf("selected %s on %v", got.Description, got.Start)
 	}
 }
 
 func TestEventOutsideView(t *testing.T) {
 	inDir(t, "", "")
-	m := update(t, inForm(t, paneEvents, ""), tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	m := inForm(t, modeList, "")
 	m = update(t, run(t, update(t, m, tea.PasteMsg{Content: day(366) + " Dentist"}), ctrlS), load())
 	if s := screen(m); !strings.Contains(s, "isn't in the next 30 days: Dentist") {
 		t.Errorf("got:\n%s", s)
@@ -158,7 +159,7 @@ func TestEventOutsideView(t *testing.T) {
 
 func TestPickName(t *testing.T) {
 	inDir(t, "A +Family\nB +Family\nC +Fallback @phone\n", day(0)+" D +Offices\n")
-	m := inForm(t, paneTasks, "Call +")
+	m := inForm(t, modeList, "Call +")
 	if s := screen(m); !strings.Contains(s, "› Family") || !strings.Contains(s, "2 items") || !strings.Contains(s, "Offices") || strings.Contains(s, "phone  1") {
 		t.Fatalf("got:\n%s", s)
 	}
@@ -175,18 +176,18 @@ func TestPickName(t *testing.T) {
 	// A new name can be typed, also if it's the start of another.
 	checkLine(t, typeText(t, m, "un "), "Call +fun |")
 	m = update(t, m, esc)
-	if m.form == nil || m.form.picker != nil {
+	if !m.form.isDraft() || m.form.picker != nil {
 		t.Fatal("esc didn't only close the picker")
 	}
 	if m = typeText(t, m, "a"); m.form.picker != nil {
 		t.Error("opened again for the same word")
 	}
-	if m = run(t, m, enter); m.form != nil || !strings.Contains(readTasks(t), "Call +fa\n") {
+	if m = run(t, m, enter); m.form.isDraft() || !strings.Contains(readTasks(t), "Call +fa\n") {
 		t.Errorf("got %q", readTasks(t))
 	}
 
 	// Moving through the line doesn't open it.
-	m = update(t, inForm(t, paneTasks, "Call +Family now"), tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt}, tea.KeyPressMsg{Code: tea.KeyLeft})
+	m = update(t, inForm(t, modeList, "Call +Family now"), tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModAlt}, tea.KeyPressMsg{Code: tea.KeyLeft})
 	checkLine(t, m, "Call +Family| now")
 	if m.form.picker != nil {
 		t.Error("opened by moving")
@@ -198,7 +199,7 @@ func TestPickName(t *testing.T) {
 
 func TestPickDate(t *testing.T) {
 	inDir(t, "", "")
-	m := inForm(t, paneTasks, "Call due:")
+	m := inForm(t, modeList, "Call due:")
 	if s := screen(m); !strings.Contains(s, planner.Today().Format("January 2006")) || !strings.Contains(s, "± 1 week") {
 		t.Fatalf("got:\n%s", s)
 	}
@@ -206,7 +207,7 @@ func TestPickDate(t *testing.T) {
 	checkLine(t, run(t, m, press("T"), enter), "Call due:"+day(1)+" |")
 	checkLine(t, run(t, m, press("w"), right, down, enter), "Call due:"+day(15)+" |")
 	checkLine(t, run(t, m, press("x")), "Call |")
-	if closed := update(t, m, esc); closed.form == nil || closed.form.picker != nil {
+	if closed := update(t, m, esc); !closed.form.isDraft() || closed.form.picker != nil {
 		t.Error("esc didn't only close the calendar")
 	}
 
@@ -215,17 +216,17 @@ func TestPickDate(t *testing.T) {
 	if m = typeText(t, m, "3"); !strings.Contains(screen(m), "February 2027") {
 		t.Errorf("got:\n%s", screen(m))
 	}
-	if m = run(t, m, enter); m.form != nil || !strings.Contains(readTasks(t), "Call due:2027-02-03\n") {
+	if m = run(t, m, enter); m.form.isDraft() || !strings.Contains(readTasks(t), "Call due:2027-02-03\n") {
 		t.Errorf("enter didn't save a date that was typed: %q", readTasks(t))
 	}
 
 	// There's never a second one.
-	checkLine(t, run(t, inForm(t, paneTasks, "Call due:2027-02-03 Mom due:"), press("t"), enter), "Call Mom due:"+day(0)+" |")
+	checkLine(t, run(t, inForm(t, modeList, "Call due:2027-02-03 Mom due:"), press("t"), enter), "Call Mom due:"+day(0)+" |")
 }
 
 func TestMenu(t *testing.T) {
 	inDir(t, "A +Family\n", "")
-	m := inForm(t, paneTasks, "Call /")
+	m := inForm(t, modeList, "Call /")
 	for _, want := range []string{"Due date", "Priority", "Project", "Context"} {
 		if s := screen(m); !strings.Contains(s, want) {
 			t.Errorf("%q isn't shown:\n%s", want, s)
@@ -238,7 +239,7 @@ func TestMenu(t *testing.T) {
 	checkLine(t, run(t, m, enter, esc), "Call |")
 
 	// It changes a value that's there.
-	m = run(t, typeText(t, inForm(t, paneTasks, "(C) Call due:2027-02-03 "), "/due"), enter)
+	m = run(t, typeText(t, inForm(t, modeList, "(C) Call due:2027-02-03 "), "/due"), enter)
 	checkLine(t, m, "(C) Call due:2027-02-03| ")
 	checkLine(t, run(t, m, right, enter), "(C) Call due:2027-02-04 |")
 	checkLine(t, typeText(t, m, "2028"), "(C) Call due:2028| ")
@@ -250,7 +251,7 @@ func TestMenu(t *testing.T) {
 
 	// It's only for the start of a word.
 	for _, text := range []string{"See https://", "and/", "/nothing"} {
-		if m := inForm(t, paneTasks, text); m.form.picker != nil {
+		if m := inForm(t, modeList, text); m.form.picker != nil {
 			t.Errorf("%q opened it", text)
 		}
 	}
@@ -258,7 +259,7 @@ func TestMenu(t *testing.T) {
 
 func TestEventPickers(t *testing.T) {
 	inDir(t, "", day(3)+" 22:00.."+day(4)+" 02:00 Party every:month on:-1fri\n")
-	m := run(t, update(t, idle(t), load(), press("tab")), press("e"))
+	m := run(t, update(t, idle(t), load()), press("e"))
 	m = typeText(t, m, " /")
 	moved := run(t, typeText(t, m, "start"), enter, down, enter)
 	checkLine(t, moved, day(10)+" |22:00.."+day(11)+" 02:00 Party every:month on:-1fri ")
@@ -280,7 +281,7 @@ func TestEventPickers(t *testing.T) {
 func TestLineColors(t *testing.T) {
 	inDir(t, "", "")
 	for _, isDark := range []bool{true, false} {
-		m := update(t, inForm(t, paneTasks, "(B) Call +Family @phone due:2026-12-24 k:v "), tea.BackgroundColorMsg{Color: lipgloss.Color("#FFFFFF")})
+		m := update(t, inForm(t, modeList, "(B) Call +Family @phone due:2026-12-24 k:v "), tea.BackgroundColorMsg{Color: lipgloss.Color("#FFFFFF")})
 		if isDark {
 			m = update(t, m, tea.BackgroundColorMsg{Color: lipgloss.Color("#000000")})
 		}
@@ -305,44 +306,81 @@ func TestLineColors(t *testing.T) {
 
 func TestFormHelp(t *testing.T) {
 	inDir(t, "", "")
-	m := inForm(t, paneTasks, "")
-	if s := screen(m); !strings.Contains(s, "│ enter save • / add • esc cancel • ctrl+g help • ctrl+c quit") || strings.Contains(s, "ctrl+s") {
-		t.Errorf("the keys aren't only in the form:\n%s", s)
-	}
-	if s := screen(m); strings.Contains(s, "e.g.") {
-		t.Errorf("shows an example without all of the help:\n%s", s)
-	}
-	ctrlG := tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}
+	m := inForm(t, modeList, "")
+	shows(t, m, "LIST   tab focus list • shift+tab mode • enter save • esc back • / add • ctrl+g help")
+	shows(t, m, "e.g. (B) Call Mom")
+	ctrlG := press("ctrl+g")
 	full := update(t, m, ctrlG)
-	for _, want := range []string{"e.g. (B) Call Mom", "less help", "delete word", "@ context"} {
-		if s := screen(full); !strings.Contains(s, want) {
-			t.Errorf("%q isn't in all of the help:\n%s", want, s)
-		}
+	for _, want := range []string{"delete word", "@ context"} {
+		shows(t, full, want)
 	}
 	checkLine(t, typeText(t, full, "?"), "?|") // it's for typing here
-	if s := screen(update(t, full, ctrlG)); strings.Contains(s, "e.g.") || strings.Contains(s, "delete word") {
+	if s := screen(update(t, full, ctrlG)); strings.Contains(s, "delete word") {
 		t.Errorf("still shows all of the help:\n%s", s)
 	}
-	// It doesn't close a picker, whose own keys are shown.
-	if s := screen(update(t, typeText(t, m, "/"), ctrlG)); !strings.Contains(s, "› Due date") || !strings.Contains(s, "e.g.") || !strings.Contains(s, "enter pick") {
-		t.Errorf("menu with all of the help: got:\n%s", s)
-	}
-	if s := screen(typeText(t, m, "/")); !strings.Contains(s, "↑/↓ choose • enter pick • esc close") {
-		t.Errorf("menu: got:\n%s", s)
-	}
-	if s := screen(typeText(t, m, "due:")); !strings.Contains(s, "│ enter pick • esc close") {
-		t.Errorf("calendar: got:\n%s", s)
-	}
+	shows(t, typeText(t, m, "Call"), "esc discard")
+	shows(t, typeText(t, m, "/"), "enter pick • ↑/↓ choose • esc close")
+	shows(t, typeText(t, m, "due:"), "LIST   enter pick • esc close")
 }
 
 // The line stays where it is when a picker opens.
 func TestFormStays(t *testing.T) {
 	inDir(t, "", "")
-	m := update(t, inForm(t, paneTasks, "Call"), tea.WindowSizeMsg{Width: 100, Height: 40})
-	at := func(m model) int { return strings.Count(strings.Split(screen(m), "› Call")[0], "\n") }
+	m := update(t, inForm(t, modeList, "Call"), tea.WindowSizeMsg{Width: 100, Height: 40})
+	at := func(m model) int { return strings.Count(strings.Split(screen(m), "::: Call")[0], "\n") }
 	if a, b := at(m), at(typeText(t, m, " due:")); a != b {
 		t.Errorf("moved from line %d to %d", a, b)
 	}
+}
+
+// What a new line is for depends on how it starts.
+func TestTaskOrEvent(t *testing.T) {
+	inDir(t, "", "")
+	m := update(t, inForm(t, modeList, "Call"), tea.WindowSizeMsg{Width: 140, Height: 40})
+	shows(t, m, "New task ─")
+	shows(t, typeText(t, m, " /"), "Event date")
+	m = run(t, typeText(t, m, " /event"), enter, enter)
+	checkLine(t, m, day(0)+" |Call ")
+	shows(t, m, "New event ─")
+	run(t, m, enter)
+	if got, want := read(t, planner.EventsFile), day(0)+" Call\n"; got != want || readTasks(t) != "" {
+		t.Errorf("got events %q and tasks %q, want events %q", got, readTasks(t), want)
+	}
+}
+
+func TestDraft(t *testing.T) {
+	inDir(t, "One id:1\nTwo id:2\n", "")
+	m := inForm(t, modeList, "Buy milk")
+	kept := func(m model) {
+		t.Helper()
+		if got := m.form.input.Value(); got != "Buy milk" {
+			t.Errorf("the editor has %q:\n%s", got, screen(m))
+		}
+	}
+	kept(update(t, m, press("shift+tab"), load(), press("shift+tab")))
+	m = update(t, m, press("tab"))
+	shows(t, m, "::: Buy milk")
+	kept(m)
+	kept(update(t, m, down, load(), press("shift+tab")))
+	kept(update(t, m, tea.PasteMsg{Content: "pasted"}))
+	checkLine(t, update(t, m, press("n")), "Buy milk|")
+	back := update(t, m, press("e"))
+	checkLine(t, back, "Buy milk|")
+	shows(t, back, "Save or discard this first")
+
+	// The files can go missing, which has to wait.
+	missing := update(t, m, loadedMsg{today: today, missing: []string{planner.TasksFile}})
+	kept(missing)
+	if missing.asksToCreate() || !update(t, missing, press("tab"), esc).asksToCreate() {
+		t.Error("didn't ask to create the files after the draft")
+	}
+
+	if m = update(t, m, press("tab"), esc); m.focus != focusMain || m.form.isDraft() {
+		t.Error("didn't discard it")
+	}
+	// An item that isn't changed isn't a draft.
+	m = update(t, m, press("e"), press("tab"), down, press("e"))
+	checkLine(t, m, "Two|")
 }
 
 func TestFormAndCreateFit(t *testing.T) {
@@ -350,16 +388,16 @@ func TestFormAndCreateFit(t *testing.T) {
 	long := strings.Repeat("task ", 50)
 	failed := savedMsg{err: errors.New(strings.Repeat("long error ", 50))}
 	models := map[string]model{
-		"task":   inForm(t, paneTasks, long),
-		"failed": update(t, inForm(t, paneTasks, long), failed),
-		"event":  inForm(t, paneEvents, "Party"),
-		"date":   inForm(t, paneTasks, long+"due:"),
-		"menu":   inForm(t, paneEvents, "/"),
-		"name":   inForm(t, paneTasks, long+"+"),
+		"task":   inForm(t, modeList, long),
+		"failed": update(t, inForm(t, modeList, long), failed),
+		"event":  inForm(t, modeCalendar, "Party"),
+		"date":   inForm(t, modeList, long+"due:"),
+		"menu":   inForm(t, modeCalendar, "/"),
+		"name":   inForm(t, modeList, long+"+"),
 		"create": update(t, idle(t), loadedMsg{today: today, missing: []string{planner.TasksFile}, dir: "/" + strings.Repeat("long/", 40)}),
 	}
 	for name, m := range maps.Clone(models) {
-		if m.form != nil {
+		if name != "create" {
 			withHelp := fork(m)
 			withHelp.help.ShowAll = true
 			models[name+" with help"] = withHelp
@@ -377,7 +415,7 @@ func TestFormAndCreateFit(t *testing.T) {
 			}
 			// What's written and picked is always visible, and so are the keys.
 			s := screen(m)
-			if !strings.Contains(s, "╰") || !strings.Contains(s, "enter ") || strings.HasPrefix(name, "date") && !strings.Contains(s, "due:") ||
+			if !strings.Contains(s, ":::") || !strings.Contains(s, "enter ") && !strings.Contains(s, "ctrl+g help") || strings.HasPrefix(name, "date") && !strings.Contains(s, "due:") ||
 				strings.HasPrefix(name, "date") && !strings.Contains(s, planner.Today().Format("2006")) || strings.HasPrefix(name, "menu") && !strings.Contains(s, "Start date") {
 				t.Errorf("%s: something is missing in %dx%d:\n%s", name, size.Width, size.Height, s)
 			}

@@ -14,7 +14,7 @@ import (
 )
 
 // viewLanding welcomes the user and asks to create the missing files, in place of
-// the panes. What matters least is left out if it doesn't fit.
+// everything else. What matters least is left out if it doesn't fit.
 func (m model) viewLanding(width, height int) string {
 	if width < 1 || height < 1 {
 		return ""
@@ -45,7 +45,7 @@ func (m model) viewLanding(width, height int) string {
 	for _, k := range []key.Binding{m.createKeys.Create, m.createKeys.Examples} {
 		if k.Enabled() {
 			h := k.Help()
-			actions = append(actions, m.styles.barHelp.Bold(true).Render(h.Key)+" "+h.Desc)
+			actions = append(actions, m.styles.key.Render(h.Key)+" "+h.Desc)
 		}
 	}
 	buttons := strings.Join(actions, "   ")

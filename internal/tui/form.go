@@ -3,9 +3,7 @@ package tui
 import (
 	"errors"
 	"strings"
-	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -17,24 +15,20 @@ import (
 )
 
 const (
-	formWidth = 72 // at most, including the border
-	// formHeight is what a form usually has. Its place is based on that, so that it
-	// stays there when the height changes.
-	formHeight = 8
-	// formContentHeight is the least to leave for the line and its summary when
-	// showing all of the help.
-	formContentHeight = 3
-	// formHelpHeight is of the keys at the bottom and the empty line above them.
-	formHelpHeight = 2
-	prompt         = "› "
+	editorPrompt = "::: " // on each of its lines
+	// The editor has at least minEditorRows, so that the rest doesn't move while
+	// writing, and grows up to maxEditorRows. Short terminals only have one or two.
+	minEditorRows = 3
+	maxEditorRows = 6
+	shortHeight   = 20
 )
 
-// form edits an item as its line in the file, over the panes.
+// form edits an item as its line in the file. It's the editor below the main view.
 type form struct {
 	item     formItem
 	format   planner.LineFormat
 	input    lineInput
-	original string // what the item had when it was opened, or empty for a new one
+	original string // what it started with
 	conflict bool   // it was changed elsewhere since
 	saving   bool
 	err      error // from saving
@@ -44,8 +38,7 @@ type form struct {
 	// closedAt is where the word starts that the user closed the picker of, or -1.
 	closedAt int
 
-	width, height int // of the content between the title and help
-	styles        styles
+	styles styles
 }
 
 // formItem is what a form is for.
@@ -53,7 +46,8 @@ type formItem interface {
 	title() string
 	// savedText says what was done, once it's saved.
 	savedText() string
-	format() planner.LineFormat
+	// format returns how to write the item, for a line that may be unfinished.
+	format(line string) planner.LineFormat
 	// line returns what to start with, without an ID.
 	line() string
 	isNew() bool
@@ -73,21 +67,37 @@ type savedMsg struct {
 }
 
 func newForm(item formItem, names map[string][]planner.NameCount) *form {
-	f := &form{item: item, format: item.format(), names: names, closedAt: -1, input: newLineInput()}
+	f := &form{item: item, names: names, closedAt: -1, input: newLineInput()}
 	f.input.SetValue(item.line())
-	if !item.isNew() {
-		f.original = f.input.Value()
-	}
+	f.original = f.input.Value()
+	f.updateFormat()
 	return f
 }
 
-// resize fits the form in a terminal with the given size.
+// updateFormat is needed after the line changes, as that can make a new item an event
+// instead of a task.
+func (f *form) updateFormat() {
+	if n, ok := f.item.(*newItem); ok {
+		n.isEvent = planner.IsEventLine(f.input.Value())
+	}
+	f.format = f.item.format(f.input.Value())
+}
+
+// resize fits the form in a width, for a terminal with the given height.
 func (f *form) resize(width, height int, styles styles) {
 	f.styles = styles
-	f.width = max(1, min(width, formWidth)-styles.focusedPane.GetHorizontalFrameSize())
-	f.height = max(1, height-styles.focusedPane.GetVerticalFrameSize()-1-formHelpHeight)
-	f.input.SetWidth(f.width - ansi.StringWidth(prompt))
+	f.input.SetWidth(width - ansi.StringWidth(editorPrompt))
 	f.input.Highlight = f.highlight
+	f.input.SetMaxHeight(f.rows(height))
+}
+
+// rows returns how many lines the editor has for the text.
+func (f *form) rows(height int) int {
+	low, high := minEditorRows, maxEditorRows
+	if height < shortHeight {
+		low, high = 1, 2
+	}
+	return max(low, min(f.input.Height(), high))
 }
 
 // highlight returns the colors of a line.
@@ -112,11 +122,16 @@ func (f *form) update(msg tea.Msg) tea.Cmd {
 	line, cursor := f.input.Value(), f.input.Position()
 	var cmd tea.Cmd
 	f.input, cmd = f.input.Update(msg)
+	f.updateFormat()
 	if edited := f.input.Value() != line; edited || f.input.Position() != cursor {
 		f.showPicker(edited)
 	}
 	return cmd
 }
+
+// isDraft reports whether there's something in the form that would be lost by
+// starting over.
+func (f *form) isDraft() bool { return f.saving || f.conflict || f.input.Value() != f.original }
 
 // unchanged reports whether there's nothing to save.
 func (f *form) unchanged() bool {
@@ -132,91 +147,80 @@ func (f *form) save() tea.Cmd {
 	return f.item.save(f.input.Value())
 }
 
-// view returns the form with the keys that work in it. All of the help also has an
-// example of a line, and more keys unless there's a picker or no room for them.
-func (f *form) view(keys formKeyMap, showAll bool) string {
-	picking := f.picker != nil
-	keys.Choose.SetEnabled(picking && f.picker.dates == nil)
-	keys.Pick.SetEnabled(picking)
-	keys.Close.SetEnabled(picking)
-	for _, k := range []*key.Binding{&keys.Save, &keys.Add, &keys.Cancel, &keys.Help, &keys.Quit} {
-		k.SetEnabled(!picking)
+// view returns the lines of the editor, with a hint if it's empty.
+func (f *form) view(width, rows int) string {
+	dots := f.styles.muted
+	if f.input.focused {
+		dots = f.styles.label
 	}
-	h := help.New()
-	h.Styles = f.styles.help
-	h.SetWidth(f.width)
-	helpView, height := h.View(keys), f.height
-	if showAll && !picking {
-		keys.Help.SetHelp("ctrl+g", "less help")
-		full := h.FullHelpView(keys.FullHelp())
-		if left := height + lipgloss.Height(helpView) - lipgloss.Height(full); left >= formContentHeight {
-			helpView, height = full, left
-		}
+	prompt := strings.TrimSuffix(strings.Repeat(dots.Render(strings.TrimSpace(editorPrompt))+" \n", rows), "\n")
+	text := f.input.View()
+	if f.input.Value() == "" {
+		text += f.styles.muted.Render("Write a task, or start with a date for an event")
 	}
-	title := f.styles.title.Render(ansi.Truncate(f.item.title(), f.width, "…"))
-	return f.styles.focusedPane.Width(f.width + f.styles.focusedPane.GetHorizontalFrameSize()).
-		Render(title + "\n" + f.viewContent(height, showAll) + "\n\n" + helpView)
+	lines := strings.Split(lipgloss.JoinHorizontal(lipgloss.Top, prompt, text), "\n")
+	for i := range lines {
+		lines[i] = ansi.Truncate(lines[i], width, "…")
+	}
+	return strings.Join(lines, "\n")
 }
 
-// viewContent returns the line with what's below it, leaving out what doesn't fit in
-// the height.
-func (f *form) viewContent(height int, showExample bool) string {
-	summary := f.viewSummary()
-	room := height - lipgloss.Height(summary)
-
-	input := f.input // as its height depends on the rest
-	lines := input.Height()
-	if f.picker != nil {
-		lines = min(lines, room-3) // a border and something to choose
-	}
-	lines = max(1, min(lines, room))
-	input.SetMaxHeight(lines)
-	line := lipgloss.JoinHorizontal(lipgloss.Top, f.styles.label.Render(prompt), input.View())
-	rows := []string{line}
-	room -= lines
-
-	if f.picker != nil && room > 0 {
-		view := f.picker.view(f.width, room, f.styles)
-		rows = append(rows, view)
-		room -= lipgloss.Height(view)
-	}
-	if room > 0 {
-		rows = append(rows, "")
-		room--
-	}
-	rows = append(rows, summary)
-	if showExample && room > 1 {
-		rows = append(rows, "", f.viewExample())
-	}
-	all := strings.Split(strings.Join(rows, "\n"), "\n")
-	return strings.Join(all[:min(len(all), height)], "\n")
-}
-
-// viewSummary returns what the line says, or what's wrong with it.
-func (f *form) viewSummary() string {
-	style := f.styles.muted
-	var text string
+// summary returns what the line says, or what's wrong with it. It's empty if nothing
+// is written yet.
+func (f *form) summary() (text string, failed bool) {
 	switch {
 	case f.saving:
-		text = "Saving…"
+		return "Saving…", false
 	case f.err != nil:
-		style, text = f.styles.alert, errorText(f.err)
+		return clean(errorText(f.err)), true
+	}
+	text, err := f.format.Describe(f.input.Value())
+	switch {
+	case errors.Is(err, planner.ErrEmpty) && f.picker == nil && !f.isDraft():
+		return "", false
+	case err != nil:
+		// It isn't wrong yet if the user is still writing it.
+		return clean(errorText(err)), f.picker == nil && !errors.Is(err, planner.ErrEmpty)
+	}
+	return clean(text), false
+}
+
+// viewSummary returns the summary in a few lines, for when there's no sidebar to have
+// it. Without one, that's an example of a line.
+func (f *form) viewSummary(width, height int) string {
+	style := f.styles.muted
+	text, failed := f.summary()
+	switch {
+	case text == "" && !f.input.focused:
+		return ""
+	case text == "":
+		return ansi.Truncate(f.viewExample(), width, "…")
+	case failed:
+		style = f.styles.alert
 	default:
-		var err error
-		if text, err = f.format.Describe(f.input.Value()); err != nil {
-			if text = errorText(err); err == planner.ErrEmpty {
-				text = "Nothing written yet"
-			}
-			// It isn't wrong yet if the user is still writing it.
-			if f.picker == nil && !errors.Is(err, planner.ErrEmpty) {
-				style = f.styles.alert
-			}
-		}
+		text = f.item.title() + separated(text)
 	}
-	if text = clean(text); f.picker != nil { // which needs the room more
-		return style.Render(ansi.Truncate(text, f.width, "…"))
+	return style.Render(wrapLines(text, width, height))
+}
+
+// parse returns the item that the line describes, unless it's invalid.
+func (f *form) parse() (item savedMsg, ok bool) {
+	line := f.input.Value()
+	var isEvent bool
+	var e calendartxt.Event
+	switch item := f.item.(type) {
+	case *newItem:
+		isEvent = item.isEvent
+	case *eventEdit:
+		isEvent, e = true, item.event
 	}
-	return style.Width(f.width).Render(text)
+	if isEvent {
+		err := planner.SetEventText(&e, line)
+		return savedMsg{event: &e}, err == nil
+	}
+	var t todotxt.Task
+	err := planner.SetTaskText(&t, line)
+	return savedMsg{task: &t}, err == nil
 }
 
 func errorText(err error) string { return strings.ReplaceAll(err.Error(), "calendartxt: ", "") }
@@ -226,59 +230,90 @@ func (f *form) viewExample() string {
 	example.Highlight = f.highlight
 	example.SetWidth(len(f.format.Example) + 1) // on one line
 	example.SetValue(f.format.Example)
-	return ansi.Truncate(f.styles.muted.Render("e.g. ")+example.View(), f.width, "…")
+	return f.styles.muted.Render("e.g. ") + example.View()
 }
 
-// openForm shows a form for an item, over the pane that it's in.
-func (m *model) openForm(p pane, item formItem) tea.Cmd {
-	var projects, contexts [][]string
-	for _, t := range m.tasks {
-		projects, contexts = append(projects, t.Projects), append(contexts, t.Contexts)
-	}
-	for _, e := range m.calendar {
-		projects, contexts = append(projects, e.Projects), append(contexts, e.Contexts)
-	}
-	m.form = newForm(item, map[string][]planner.NameCount{
-		planner.KeyProject: planner.CountNames(projects),
-		planner.KeyContext: planner.CountNames(contexts),
-	})
-	m.focus = p
+// focusForm goes to the editor, with what's in it.
+func (m *model) focusForm() tea.Cmd {
+	m.focus = focusEditor
 	m.layout()
 	return m.form.input.Focus()
+}
+
+// leaveForm goes back to the main view. The editor keeps a draft.
+func (m *model) leaveForm() {
+	m.focus = focusMain
+	m.form.input.Blur()
+	if !m.form.isDraft() {
+		m.form = newForm(&newItem{}, m.itemNames())
+	}
+	m.layout()
+}
+
+// openForm puts an item in the editor, unless there's a draft that would be lost.
+func (m *model) openForm(item formItem) tea.Cmd {
+	if m.form.isDraft() {
+		if !item.isNew() || !m.form.item.isNew() {
+			m.notice = "Save or discard this first"
+		}
+		return m.focusForm()
+	}
+	m.form = newForm(item, m.itemNames())
+	return m.focusForm()
+}
+
+func (m *model) newTask() tea.Cmd { return m.openForm(&newItem{}) }
+
+// newEvent asks for an event, on the selected day if that's in the calendar or else
+// today. It lasts all day until the user adds a time.
+func (m *model) newEvent() tea.Cmd {
+	date := m.today
+	if m.mode == modeCalendar {
+		date = m.day
+	}
+	return m.openForm(&newItem{start: planner.FormatDate(date) + " "})
+}
+
+func (m *model) editSelected() tea.Cmd {
+	item, _ := m.selectedItem()
+	if item.Task != nil {
+		return m.openForm(&taskEdit{*item.Task})
+	}
+	return m.openForm(&eventEdit{m.calendar[item.Event.Index]})
 }
 
 func (m model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	f := m.form
 	switch {
-	case key.Matches(msg, m.formKeys.Quit):
-		return m, tea.Quit
 	case f.saving:
 		return m, nil
-	case key.Matches(msg, m.formKeys.Help):
-		m.help.ShowAll = !m.help.ShowAll
-		m.layout()
+	case key.Matches(msg, m.formKeys.Mode):
+		m.switchMode()
 		return m, nil
 	case f.picker != nil && key.Matches(msg, m.formKeys.Close):
 		f.closePicker()
+		m.layout()
 		return m, nil
 	case f.picker != nil && key.Matches(msg, m.formKeys.Pick) && f.pick(msg.Code == tea.KeyTab):
+		m.layout()
 		return m, nil
-	case key.Matches(msg, m.formKeys.Save):
-		if !f.unchanged() {
-			return m, f.save()
+	case key.Matches(msg, m.formKeys.Switch):
+		if f.picker == nil { // or else it's for that
+			m.leaveForm()
 		}
-		m.closeForm()
 		return m, nil
-	case key.Matches(msg, m.formKeys.Cancel):
-		m.closeForm()
+	case key.Matches(msg, m.formKeys.Save) && !f.unchanged():
+		cmd := f.save()
+		m.layout()
+		return m, cmd
+	case key.Matches(msg, m.formKeys.Save, m.formKeys.Cancel):
+		m.form = newForm(&newItem{}, m.itemNames())
+		m.leaveForm()
 		return m, nil
 	}
-	return m, f.update(msg)
-}
-
-func (m *model) closeForm() {
-	m.form = nil
-	m.layout()
+	cmd := f.update(msg)
+	m.layout() // as its height can change
+	return m, cmd
 }
 
 // updateForm sends the form a message that isn't a key.
@@ -286,70 +321,74 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.form.saving {
 		return m, nil
 	}
-	return m, m.form.update(msg)
+	cmd := m.form.update(msg)
+	if _, ok := msg.(tea.PasteMsg); ok {
+		m.layout()
+	}
+	return m, cmd
 }
 
-// handleSaved closes the form and syncs, or shows what went wrong.
+// handleSaved syncs and makes room for another new item, or shows what went wrong.
 func (m model) handleSaved(msg savedMsg) (tea.Model, tea.Cmd) {
 	f := m.form
-	if f == nil {
-		return m, nil
-	}
 	if msg.err != nil {
 		f.saving, f.err = false, msg.err
 		if errors.Is(msg.err, planner.ErrItemChanged) {
 			f.conflict = true
 			f.err = errors.New("This was changed while you were editing it. Save again to replace it with your version. It's now: " + f.item.replace(msg))
 		}
-		return m, f.input.Focus()
+		return m, m.focusForm()
 	}
 	m.saved = &msg
-	m.closeForm()
-	return m, tea.Batch(m.showMessage(f.item.savedText(), false), m.loadAndSync())
-}
-
-// taskForm is for adding a task, or for editing one.
-type taskForm struct {
-	editing *todotxt.Task // as the user saw it, or nil to add one
-}
-
-func newTaskForm(editing *todotxt.Task) *taskForm { return &taskForm{editing} }
-
-func (f *taskForm) isNew() bool { return f.editing == nil }
-
-func (f *taskForm) title() string {
-	if f.isNew() {
-		return "New task"
+	m.form = newForm(&newItem{}, m.itemNames())
+	var focus tea.Cmd
+	if f.item.isNew() {
+		focus = m.focusForm()
+	} else {
+		m.leaveForm()
 	}
-	return "Edit task"
+	return m, tea.Batch(focus, m.showMessage(f.item.savedText(), false), m.loadAndSync())
 }
 
-func (f *taskForm) savedText() string {
-	if f.isNew() {
-		return "Task added"
+// newItem is a task or an event to add, depending on what the user writes.
+type newItem struct {
+	start   string // of the line
+	isEvent bool
+}
+
+func (n *newItem) isNew() bool  { return true }
+func (n *newItem) line() string { return n.start }
+
+func (n *newItem) title() string {
+	if n.isEvent {
+		return "New event"
 	}
-	return "Task updated"
+	return "New task"
 }
 
-func (f *taskForm) format() planner.LineFormat { return planner.TaskLine() }
-
-func (f *taskForm) line() string {
-	if f.isNew() {
-		return ""
+func (n *newItem) savedText() string {
+	if n.isEvent {
+		return "Event added"
 	}
-	return planner.TaskText(*f.editing)
+	return "Task added"
 }
 
-func (f *taskForm) save(line string) tea.Cmd {
-	editing := f.editing // as f can change while it's being saved
-	return func() tea.Msg {
-		set := func(t *todotxt.Task) error { return planner.SetTaskText(t, line) }
-		if editing != nil {
-			t, err := planner.UpdateTask(*editing, set)
-			return savedMsg{task: &t, err: err}
+func (n *newItem) format(line string) planner.LineFormat { return planner.NewLine(line) }
+
+func (n *newItem) save(line string) tea.Cmd {
+	if n.isEvent {
+		return func() tea.Msg {
+			var e calendartxt.Event
+			err := planner.SetEventText(&e, line)
+			if err == nil {
+				err = planner.AddEvent(e)
+			}
+			return savedMsg{event: &e, err: err}
 		}
+	}
+	return func() tea.Msg {
 		var t todotxt.Task
-		err := set(&t)
+		err := planner.SetTaskText(&t, line)
 		if err == nil {
 			if t.CreatedOn.IsZero() {
 				t.CreatedOn = planner.Today()
@@ -360,74 +399,60 @@ func (f *taskForm) save(line string) tea.Cmd {
 	}
 }
 
-func (f *taskForm) replace(current savedMsg) string {
-	f.editing = current.task
-	return planner.TaskText(*current.task)
+// replace isn't needed, as nobody else can have changed it.
+func (n *newItem) replace(savedMsg) string { return "" }
+
+// taskEdit is for changing a task.
+type taskEdit struct {
+	task todotxt.Task // as the user saw it
 }
 
-// eventForm is for adding an event, or for editing one along with its repeats.
-type eventForm struct {
-	editing *calendartxt.Event // as the user saw it, or nil to add one
-	date    time.Time          // of a new one
+func (f *taskEdit) isNew() bool                      { return false }
+func (f *taskEdit) title() string                    { return "Edit task" }
+func (f *taskEdit) savedText() string                { return "Task updated" }
+func (f *taskEdit) format(string) planner.LineFormat { return planner.TaskLine() }
+func (f *taskEdit) line() string                     { return planner.TaskText(f.task) }
+
+func (f *taskEdit) save(line string) tea.Cmd {
+	seen := f.task // as f can change while it's being saved
+	return func() tea.Msg {
+		t, err := planner.UpdateTask(seen, func(t *todotxt.Task) error { return planner.SetTaskText(t, line) })
+		return savedMsg{task: &t, err: err}
+	}
 }
 
-func newEventForm(editing *calendartxt.Event) *eventForm { return &eventForm{editing: editing} }
+func (f *taskEdit) replace(current savedMsg) string {
+	f.task = *current.task
+	return f.line()
+}
 
-// newEventFormOn starts a new event on a date, which lasts all day until the user
-// adds a time.
-func newEventFormOn(date time.Time) *eventForm { return &eventForm{date: date} }
+// eventEdit is for changing an event along with its repeats.
+type eventEdit struct {
+	event calendartxt.Event // as the user saw it
+}
 
-func (f *eventForm) isNew() bool { return f.editing == nil }
+func (f *eventEdit) isNew() bool { return false }
 
-func (f *eventForm) title() string {
-	switch {
-	case f.isNew():
-		return "New event"
-	case f.editing.Repeat != nil:
+func (f *eventEdit) title() string {
+	if f.event.Repeat != nil {
 		return "Edit event and all its repeats"
 	}
 	return "Edit event"
 }
 
-func (f *eventForm) savedText() string {
-	if f.isNew() {
-		return "Event added"
-	}
-	return "Event updated"
-}
+func (f *eventEdit) savedText() string                { return "Event updated" }
+func (f *eventEdit) format(string) planner.LineFormat { return planner.EventLine(f.event) }
+func (f *eventEdit) line() string                     { return planner.EventText(f.event) }
 
-func (f *eventForm) format() planner.LineFormat {
-	if f.isNew() {
-		return planner.EventLine(calendartxt.Event{})
-	}
-	return planner.EventLine(*f.editing)
-}
-
-func (f *eventForm) line() string {
-	if f.isNew() {
-		return planner.FormatDate(f.date) + " "
-	}
-	return planner.EventText(*f.editing)
-}
-
-func (f *eventForm) save(line string) tea.Cmd {
-	editing := f.editing // as f can change while it's being saved
+func (f *eventEdit) save(line string) tea.Cmd {
+	seen := f.event // as f can change while it's being saved
 	return func() tea.Msg {
-		set := func(e *calendartxt.Event) error { return planner.SetEventText(e, line) }
-		if editing != nil {
-			e, err := planner.UpdateEvent(*editing, set)
-			return savedMsg{event: &e, err: err}
-		}
-		var e calendartxt.Event
-		err := set(&e)
-		if err == nil {
-			err = planner.AddEvent(e)
-		}
+		e, err := planner.UpdateEvent(seen, func(e *calendartxt.Event) error { return planner.SetEventText(e, line) })
 		return savedMsg{event: &e, err: err}
 	}
 }
 
-func (f *eventForm) replace(current savedMsg) string {
-	f.editing = current.event
-	return planner.EventText(*current.event)
+func (f *eventEdit) replace(current savedMsg) string {
+	f.event = *current.event
+	return f.line()
 }

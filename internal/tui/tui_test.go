@@ -39,18 +39,32 @@ func update(t *testing.T, m model, msgs ...tea.Msg) model {
 // fork returns a copy of m with a form of its own, so that a test can go on from the
 // same one in several ways.
 func fork(m model) model {
-	if m.form != nil {
-		f := *m.form
-		if f.picker != nil {
-			p := *f.picker
-			f.picker = &p
-		}
-		m.form = &f
+	f := *m.form
+	if n, ok := f.item.(*newItem); ok {
+		item := *n
+		f.item = &item
 	}
+	if f.picker != nil {
+		p := *f.picker
+		f.picker = &p
+	}
+	m.form = &f
 	return m
 }
 
-// idle returns a model that has loaded and synced, with the tasks focused.
+// selected returns the description of the selected item, or nothing if there's none.
+func selected(m model) string {
+	item, ok := m.selectedItem()
+	switch {
+	case !ok:
+		return ""
+	case item.Task != nil:
+		return item.Task.Description
+	}
+	return item.Event.Description
+}
+
+// idle returns a model that has loaded and synced, with the list focused.
 func idle(t *testing.T) model {
 	t.Helper()
 	return update(t, newModel(t.Context(), start),
@@ -58,15 +72,23 @@ func idle(t *testing.T) model {
 		loadedMsg{files: saved, today: today},
 		syncedMsg{},
 		loadedMsg{files: saved, today: today},
-		press("tab"),
 	)
 }
 
 func after(d time.Duration, files fileStamps) tickMsg { return tickMsg{start.Add(d), files} }
 
 func press(k string) tea.KeyPressMsg {
-	if k == "tab" {
+	switch k {
+	case "ctrl+g":
+		return tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}
+	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	case "shift+up":
+		return tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}
+	case "shift+down":
+		return tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}
 	}
 	return tea.KeyPressMsg{Code: rune(k[0]), Text: k}
 }
@@ -182,7 +204,7 @@ func TestInvalidFile(t *testing.T) {
 		withEvents(t, loadedMsg{files: saved, today: today, tasks: []todotxt.Task{todotxt.ParseTask("Old task")}}, "2026-12-25 Christmas\n"),
 		loadedMsg{files: edited, today: today, tasks: []todotxt.Task{todotxt.ParseTask("New task")}, eventsErr: errors.New("line 2 is invalid")},
 	)
-	s := screen(m) + screen(update(t, m, press("tab")))
+	s := screen(m)
 	for _, want := range []string{"New task", "Christmas", "line 2 is invalid"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q isn't shown:\n%s", want, s)
@@ -217,35 +239,35 @@ func TestView(t *testing.T) {
 2026-12-23 09:00 Dentist status:cancelled
 `)
 	m := update(t, idle(t), tea.WindowSizeMsg{Width: 100, Height: 30}, msg)
-	views := map[string][]string{
-		"tasks": {
-			"Calendar  Tasks  Events", "3 open · 1 overdue",
-			"Priority A · 1", "› ☐  Call Mom +Family", "Late · Dec 20",
-			"No priority · 2", "Clear", "end", "Wrap gifts", "Thu, Dec 24",
+	views := map[mode][]string{
+		modeList: {
+			"LIST ", "Overdue · 1", "› ☐  (A) Call Mom +Family", "Late · Dec 20",
+			"Today · Mon, Dec 21", "Until Dec 23        Conference", "Until Dec 21 13:00  Night shift",
+			"No date · 1", "Clear", "end",
+			"Tomorrow · Tue, Dec 22", "10:30–11:00  Team sync Room 1",
 		},
-		"events": {
-			"Next 30 days", "Today · Mon, Dec 21", "› Until Dec 23        Conference", "Until Dec 21 13:00  Night shift",
-			"Tomorrow · Tue, Dec 22", "10:30–11:00  Team sync Room 1", "09:00  Dentist", "Dentist cancelled",
-		},
-		"calendar": {
-			"December 2026", "Mon", "Sun", " 21 ", "☐ Call Mom", "22:00 Night", "until 13:00", "10:30 Team", "☐ Wrap gifts",
+		modeCalendar: {
+			"CALENDAR ", "December 2026", "Mon", "Sun", " 21 ", "☐ Call Mom", "22:00 Night", "until 13:00", "10:30 Team", "☐ Wrap gifts",
 		},
 	}
-	for _, view := range []string{"tasks", "events", "calendar"} {
+	for range 2 {
 		s := screen(m)
-		for _, want := range views[view] {
+		for _, want := range views[m.mode] {
 			if !strings.Contains(s, want) {
-				t.Errorf("%s: %q isn't shown:\n%s", view, want, s)
+				t.Errorf("%s: %q isn't shown:\n%s", m.mode, want, s)
 			}
 		}
 		if strings.Contains(m.View().Content, "\x1b[2J") || strings.Contains(s, "id:abc") || strings.Contains(s, "due:") {
-			t.Errorf("%s: shows what it shouldn't:\n%s", view, s)
+			t.Errorf("%s: shows what it shouldn't:\n%s", m.mode, s)
 		}
-		m = update(t, m, press("tab"))
+		m = update(t, m, press("shift+tab"))
 	}
+	m = update(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
+	shows(t, m, "09:00  Dentist cancelled")
+	shows(t, m, "☐  Wrap gifts")
 
 	// Narrow terminals have a list of the days in the month.
-	m = update(t, m, press("tab"), press("tab"), tea.WindowSizeMsg{Width: 40, Height: 30})
+	m = update(t, m, press("shift+tab"), tea.WindowSizeMsg{Width: 40, Height: 30})
 	s := screen(m)
 	for _, want := range []string{" Today · Mon, Dec 21 ", "Tue, Dec 22", "10:30–11:00  Team sync", "☐  Wrap gifts"} {
 		if !strings.Contains(s, want) {
@@ -258,7 +280,7 @@ func TestView(t *testing.T) {
 }
 
 func TestCalendarKeys(t *testing.T) {
-	m := update(t, idle(t), press("tab"), press("tab")) // to the calendar
+	m := update(t, idle(t), press("shift+tab"))
 	for _, step := range []struct {
 		keys []string
 		want string // the selected day
@@ -286,8 +308,39 @@ func TestCalendarKeys(t *testing.T) {
 
 	// New events start on the selected day.
 	m = update(t, m, press("n"))
-	if m.form == nil || m.focus != paneCalendar || m.form.input.Value() != "2027-02-21 " {
+	if m.focus != focusEditor || m.mode != modeCalendar || m.form.input.Value() != "2027-02-21 " {
 		t.Errorf("got form %+v", m.form)
+	}
+}
+
+// Items on the selected day can be selected too, for the same keys as in the list.
+func TestCalendarItems(t *testing.T) {
+	msg := withEvents(t, loaded("Wrap gifts due:2026-12-21", "Other due:2026-12-22"), "2026-12-21 10:30 Team sync every:day\n")
+	m := update(t, idle(t), msg, press("shift+tab"))
+	if selected(m) != "" || update(t, m, press("e")).focus != focusMain || update(t, m, press("d")).deleting != nil {
+		t.Errorf("selected %q before asking to", selected(m))
+	}
+	for _, step := range []struct{ key, want string }{
+		{"shift+down", "Wrap gifts"}, {"shift+down", "Team sync"}, {"shift+down", "Team sync"},
+		{"shift+up", "Wrap gifts"}, {"shift+up", ""}, {"shift+down", "Wrap gifts"},
+	} {
+		if m = update(t, m, press(step.key)); selected(m) != step.want {
+			t.Errorf("after %s, selected %q, want %q", step.key, selected(m), step.want)
+		}
+	}
+	checkLine(t, update(t, m, press("e")), "Wrap gifts due:2026-12-21|")
+	shows(t, update(t, m, press("d")), "Delete “Wrap gifts”?")
+	// It stays selected when it's done, and after loading.
+	done := update(t, m, press("x"))
+	if item, ok := done.selectedItem(); !ok || !isDone(item) {
+		t.Errorf("selected %q", selected(done))
+	}
+	msg.tasks = append(loaded("New due:2026-12-21").tasks, msg.tasks...)
+	if m = update(t, m, msg); selected(m) != "Wrap gifts" {
+		t.Errorf("selected %q after loading", selected(m))
+	}
+	if m = update(t, m, press("l")); selected(m) != "" {
+		t.Errorf("selected %q on the next day", selected(m))
 	}
 }
 
@@ -298,12 +351,12 @@ func TestFits(t *testing.T) {
 	}
 	for _, size := range []tea.WindowSizeMsg{{Width: 200, Height: 50}, {Width: 81, Height: 24}, {Width: 40, Height: 12}, {Width: 1, Height: 1}} {
 		m := update(t, idle(t), msg, size)
-		for range 2 {
+		for _, k := range []string{"ctrl+g", "shift+tab", "ctrl+g", "tab"} {
 			w, h := lipgloss.Size(m.View().Content)
 			if size.Height > 1 && (w > size.Width || h != size.Height) {
 				t.Errorf("terminal is %dx%d, but the view is %dx%d", size.Width, size.Height, w, h)
 			}
-			m = update(t, m, press("?"))
+			m = update(t, m, press(k))
 		}
 	}
 }

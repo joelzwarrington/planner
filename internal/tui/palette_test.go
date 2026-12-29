@@ -39,21 +39,21 @@ func TestPaletteCommands(t *testing.T) {
 		t.Errorf("%q has %q", m.palette.Value(), got)
 	}
 	shows(t, m, "enter run • esc cancel")
-	if closed := update(t, m, esc); closed.palette != nil || closed.form != nil {
+	if closed := update(t, m, esc); closed.palette != nil || closed.focus != focusMain {
 		t.Error("esc didn't close the palette")
 	}
 
-	if got := update(t, m, enter); got.palette != nil || got.form == nil || got.form.item.title() != "New task" {
+	if got := update(t, m, enter); got.palette != nil || got.focus != focusEditor || got.form.item.title() != "New task" {
 		t.Errorf("got form %+v", got.form)
 	}
-	if got := update(t, typeText(t, m, " nevent"), enter); got.form == nil || got.form.item.title() != "New event" || got.focus != paneEvents {
+	if got := update(t, typeText(t, m, " nevent"), enter); got.focus != focusEditor || got.form.item.title() != "New event" {
 		t.Errorf("got form %+v", got.form)
 	}
 
 	// From the calendar, the event is on the selected day.
-	m = update(t, idle(t), press("tab"), press("tab"), press("l"), press(">"))
+	m = update(t, idle(t), press("shift+tab"), press("l"), press(">"))
 	m = update(t, typeText(t, m, "event"), enter)
-	if m.form == nil || m.focus != paneCalendar || m.form.input.Value() != "2026-12-22 " {
+	if m.focus != focusEditor || m.mode != modeCalendar || m.form.input.Value() != "2026-12-22 " {
 		t.Errorf("got form %+v", m.form)
 	}
 }
@@ -96,15 +96,15 @@ func TestPaletteSearch(t *testing.T) {
 	if strings.Contains(found.View().Content, "\x1b[2J") {
 		t.Error("shows a control character")
 	}
-	if got := update(t, found, enter); got.palette != nil || got.focus != paneTasks || got.selected[paneTasks] != 1 {
-		t.Errorf("focused %v, selected %v", got.focus, got.selected)
+	if got := update(t, found, enter); got.palette != nil || selected(got) != "Water \x1b[2Jplants" {
+		t.Errorf("selected %q", selected(got))
 	}
 
 	found = search(t, m, "office")
 	shows(t, found, "Event · Wed, Dec 23 · 14:00")
 	got := update(t, found, enter)
-	if got.focus != paneEvents || got.calendar[got.events[got.selected[paneEvents]].Index].Description != "Roadmap review" {
-		t.Errorf("focused %v, selected %v", got.focus, got.selected)
+	if selected(got) != "Roadmap review" {
+		t.Errorf("selected %q", selected(got))
 	}
 
 	// An event that repeats is only there once.
@@ -119,11 +119,11 @@ func TestPaletteSearch(t *testing.T) {
 	// The files can change while it's open.
 	found = search(t, m, "plants")
 	moved := update(t, found, loadedMsg{files: edited, today: today, tasks: append(loaded("First").tasks, msg.tasks...)}, enter)
-	if moved.selected[paneTasks] != 2 {
-		t.Errorf("selected %d, want 2", moved.selected[paneTasks])
+	if !strings.Contains(selected(moved), "plants") {
+		t.Errorf("selected %q", selected(moved))
 	}
 	gone := update(t, found, loadedMsg{files: edited, today: today, tasks: []todotxt.Task{msg.tasks[0]}}, enter)
-	shows(t, gone, "that was changed or deleted")
+	shows(t, gone, "That was changed or deleted")
 }
 
 func TestPaletteSlash(t *testing.T) {
@@ -176,8 +176,8 @@ func TestPaletteLabels(t *testing.T) {
 	if found.palette == nil || found.palette.Value() != "project:Travel " {
 		t.Fatalf("got palette %+v", found.palette)
 	}
-	if got := update(t, found, enter); got.palette != nil || got.focus != paneTasks || got.selected[paneTasks] != 2 {
-		t.Errorf("focused %v, selected %v", got.focus, got.selected)
+	if got := update(t, found, enter); got.palette != nil || selected(got) != "Book flights" {
+		t.Errorf("selected %q", selected(got))
 	}
 
 	// Esc first stops completing, and then closes the palette.
