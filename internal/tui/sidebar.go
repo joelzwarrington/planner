@@ -56,7 +56,7 @@ func (m model) viewSidebar(width, height int) string {
 func (m model) renderStatus(width int) []string {
 	const brand, folder = "☑ planner", "📁 "
 	muted := m.styles.muted
-	version := ansi.Truncate(shortVersion(planner.Version()), max(0, width-ansi.StringWidth(brand)-1), "…")
+	version := ansi.Truncate(planner.Version(), max(0, width-ansi.StringWidth(brand)-1), "…")
 	gap := strings.Repeat(" ", max(1, width-ansi.StringWidth(brand)-ansi.StringWidth(version)))
 	rows := []string{m.styles.title.Render(brand) + gap + muted.Render(version), ""}
 	if dir := clean(m.dir); dir != "" {
@@ -84,14 +84,6 @@ func (m model) renderStatus(width int) []string {
 		upcoming[o.Index] = true
 	}
 	return append(rows, todo, muted.Render(count(len(upcoming), "event")), "", muted.Render("⟳  "+m.syncState()))
-}
-
-// shortVersion returns the version if it's a release, or else only that it's not.
-func shortVersion(version string) string {
-	if !strings.HasPrefix(version, "v") || strings.HasSuffix(version, "+dirty") {
-		return "dev"
-	}
-	return clean(version)
 }
 
 // syncState says whether the files are synced, but not what went wrong.

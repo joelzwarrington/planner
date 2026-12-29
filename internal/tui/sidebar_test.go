@@ -140,16 +140,6 @@ func TestRowStyle(t *testing.T) {
 	}
 }
 
-func TestShortVersion(t *testing.T) {
-	for version, want := range map[string]string{
-		"v1.2.0": "v1.2.0", "v1.2.0+dirty": "dev", "86accea": "dev", "86accea+dirty": "dev", "(devel)": "dev",
-	} {
-		if got := shortVersion(version); got != want {
-			t.Errorf("%s: got %q, want %q", version, got, want)
-		}
-	}
-}
-
 func TestAgo(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0: "just now", time.Minute: "1 minute ago", 59 * time.Minute: "59 minutes ago", 3 * time.Hour: "3 hours ago",
