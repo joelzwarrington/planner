@@ -1,6 +1,6 @@
-// Package datepicker is a Bubble Tea component to choose a date in a month's
+// datepicker.go is a Bubble Tea component to choose a date in a month's
 // calendar.
-package datepicker
+package tui
 
 import (
 	"strconv"
@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	// Width is how many columns the view has.
-	Width = 7*3 - 1
-	// Height is how many lines the view has, whichever month it shows.
-	Height = 2 + 6
+	// datePickerWidth is how many columns the view has.
+	datePickerWidth = 7*3 - 1
+	// datePickerHeight is how many lines the view has, whichever month it shows.
+	datePickerHeight = 2 + 6
 )
 
-// KeyMap has the keys that change the date.
-type KeyMap struct {
+// dateKeyMap has the keys that change the date.
+type dateKeyMap struct {
 	PreviousDay, NextDay     key.Binding
 	WeekUp, WeekDown         key.Binding // the week above or below
 	Today, Tomorrow          key.Binding
@@ -28,12 +28,12 @@ type KeyMap struct {
 	NextMonth, PreviousMonth key.Binding
 }
 
-// DefaultKeyMap returns the arrow keys, and letters that go back in uppercase.
-func DefaultKeyMap() KeyMap {
+// defaultDateKeyMap returns the arrow keys, and letters that go back in uppercase.
+func defaultDateKeyMap() dateKeyMap {
 	bind := func(k, help, desc string) key.Binding {
 		return key.NewBinding(key.WithKeys(k), key.WithHelp(help, desc))
 	}
-	return KeyMap{
+	return dateKeyMap{
 		PreviousDay:   bind("left", "←", "previous day"),
 		NextDay:       bind("right", "→", "next day"),
 		WeekUp:        bind("up", "↑", "previous week"),
@@ -47,8 +47,8 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Styles are for the parts of the view.
-type Styles struct {
+// dateStyles are for the parts of the view.
+type dateStyles struct {
 	Title    lipgloss.Style // the month
 	Weekday  lipgloss.Style
 	Day      lipgloss.Style
@@ -57,9 +57,9 @@ type Styles struct {
 	Selected lipgloss.Style
 }
 
-// DefaultStyles returns styles without colors.
-func DefaultStyles() Styles {
-	return Styles{
+// defaultDateStyles returns styles without colors.
+func defaultDateStyles() dateStyles {
+	return dateStyles{
 		Title:    lipgloss.NewStyle().Bold(true),
 		Weekday:  lipgloss.NewStyle().Faint(true),
 		Outside:  lipgloss.NewStyle().Faint(true),
@@ -68,31 +68,31 @@ func DefaultStyles() Styles {
 	}
 }
 
-// Model is the state of the calendar. Use [New] to create one.
-type Model struct {
-	KeyMap       KeyMap
-	Styles       Styles
+// datePicker is the state of the calendar. Use [newDatePicker] to create one.
+type datePicker struct {
+	KeyMap       dateKeyMap
+	Styles       dateStyles
 	FirstWeekday time.Weekday
 
 	date, today time.Time
 }
 
-// New returns a calendar with a selected date, given today's. Only the dates of
-// these are used.
-func New(date, today time.Time) Model {
-	m := Model{KeyMap: DefaultKeyMap(), Styles: DefaultStyles(), today: dateOf(today)}
+// newDatePicker returns a calendar with a selected date, given today's. Only the
+// dates of these are used.
+func newDatePicker(date, today time.Time) datePicker {
+	m := datePicker{KeyMap: defaultDateKeyMap(), Styles: defaultDateStyles(), today: dateOf(today)}
 	m.SetDate(date)
 	return m
 }
 
 // Date returns the selected date, as midnight UTC.
-func (m Model) Date() time.Time { return m.date }
+func (m datePicker) Date() time.Time { return m.date }
 
 // SetDate selects a date.
-func (m *Model) SetDate(date time.Time) { m.date = dateOf(date) }
+func (m *datePicker) SetDate(date time.Time) { m.date = dateOf(date) }
 
 // Update selects another date if msg is one of the keys for that.
-func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+func (m datePicker) Update(msg tea.Msg) (datePicker, tea.Cmd) {
 	if msg, ok := msg.(tea.KeyPressMsg); ok {
 		if date, ok := m.move(msg); ok {
 			m.date = date
@@ -101,14 +101,14 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// Handles reports whether [Model.Update] uses a key, so that others can be for
+// Handles reports whether [datePicker.Update] uses a key, so that others can be for
 // something else.
-func (m Model) Handles(msg tea.KeyPressMsg) bool {
+func (m datePicker) Handles(msg tea.KeyPressMsg) bool {
 	_, ok := m.move(msg)
 	return ok
 }
 
-func (m Model) move(msg tea.KeyPressMsg) (time.Time, bool) {
+func (m datePicker) move(msg tea.KeyPressMsg) (time.Time, bool) {
 	switch k := m.KeyMap; {
 	case key.Matches(msg, k.PreviousDay):
 		return m.date.AddDate(0, 0, -1), true
@@ -123,26 +123,26 @@ func (m Model) move(msg tea.KeyPressMsg) (time.Time, bool) {
 	case key.Matches(msg, k.Tomorrow):
 		return m.today.AddDate(0, 0, 1), true
 	case key.Matches(msg, k.NextMonth):
-		return AddMonths(m.date, 1), true
+		return addMonths(m.date, 1), true
 	case key.Matches(msg, k.PreviousMonth):
-		return AddMonths(m.date, -1), true
+		return addMonths(m.date, -1), true
 	}
 	return m.date, false
 }
 
 // View returns the month of the selected date.
-func (m Model) View() string {
+func (m datePicker) View() string {
 	first := m.date.AddDate(0, 0, 1-m.date.Day())
 	day := first.AddDate(0, 0, -((int(first.Weekday()) - int(m.FirstWeekday) + 7) % 7))
 
 	title := m.Styles.Title.Render(m.date.Format("January 2006"))
-	rows := []string{lipgloss.PlaceHorizontal(Width, lipgloss.Center, title)}
+	rows := []string{lipgloss.PlaceHorizontal(datePickerWidth, lipgloss.Center, title)}
 	weekdays := make([]string, 7)
 	for i := range weekdays {
 		weekdays[i] = m.Styles.Weekday.Render(day.AddDate(0, 0, i).Format("Mon")[:2])
 	}
 	rows = append(rows, strings.Join(weekdays, " "))
-	for len(rows) < Height {
+	for len(rows) < datePickerHeight {
 		cells := make([]string, 7)
 		for i := range cells {
 			style := m.Styles.Day
@@ -163,9 +163,9 @@ func (m Model) View() string {
 	return strings.Join(rows, "\n")
 }
 
-// AddMonths returns the same day of another month, or the last day of that month if
+// addMonths returns the same day of another month, or the last day of that month if
 // it's shorter.
-func AddMonths(date time.Time, n int) time.Time {
+func addMonths(date time.Time, n int) time.Time {
 	y, m, d := date.Date()
 	first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, date.Location())
 	last := first.AddDate(0, 1, -1).Day()

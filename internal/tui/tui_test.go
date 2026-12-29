@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/datepicker"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/syncer"
 	"joelw.dev/planner/todotxt"
@@ -281,7 +280,7 @@ func TestCalendarKeys(t *testing.T) {
 	if s := screen(m); !strings.Contains(s, "February 2027") {
 		t.Errorf("doesn't show the month of the selected day:\n%s", s)
 	}
-	if got := planner.FormatDate(datepicker.AddMonths(time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC), 1)); got != "2027-02-28" {
+	if got := planner.FormatDate(addMonths(time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC), 1)); got != "2027-02-28" {
 		t.Errorf("a month after Jan 31 is %s", got)
 	}
 

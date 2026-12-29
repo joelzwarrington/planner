@@ -1,4 +1,4 @@
-package datepicker
+package tui
 
 import (
 	"testing"
@@ -13,10 +13,10 @@ func date(year int, month time.Month, day int) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 
-func TestKeys(t *testing.T) {
+func TestDatePickerKeys(t *testing.T) {
 	// Only the date of what it's given is used.
 	today := time.Date(2026, 12, 23, 23, 30, 0, 0, time.FixedZone("", -5*60*60))
-	m := New(date(2027, 1, 31), today)
+	m := newDatePicker(date(2027, 1, 31), today)
 	for _, step := range []struct {
 		key  tea.KeyPressMsg
 		want string
@@ -45,8 +45,8 @@ func TestKeys(t *testing.T) {
 	}
 }
 
-func TestView(t *testing.T) {
-	m := New(date(2026, 12, 23), date(2026, 12, 24))
+func TestDatePickerView(t *testing.T) {
+	m := newDatePicker(date(2026, 12, 23), date(2026, 12, 24))
 	m.FirstWeekday = time.Monday
 	want := `   December 2026    
 Mo Tu We Th Fr Sa Su
@@ -63,7 +63,7 @@ Mo Tu We Th Fr Sa Su
 	// The size is always the same, so that nothing moves.
 	for month := range 24 {
 		m.SetDate(date(2026, time.Month(month+1), 1))
-		if w, h := lipgloss.Size(m.View()); w != Width || h != Height {
+		if w, h := lipgloss.Size(m.View()); w != datePickerWidth || h != datePickerHeight {
 			t.Errorf("%s: got %dx%d", m.Date().Format("2006-01"), w, h)
 		}
 	}

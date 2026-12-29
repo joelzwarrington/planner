@@ -12,7 +12,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"joelw.dev/planner/datepicker"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -34,7 +33,7 @@ type picker struct {
 	start, end int              // of the word
 	slot       planner.LineSlot // what's picked, unless it's the menu
 	value      string           // that the slot has
-	dates      *datepicker.Model
+	dates      *datePicker
 	choices    []pickerChoice
 	selected   int
 
@@ -90,7 +89,7 @@ func (f *form) newPicker(slot planner.LineSlot, fromMenu bool) *picker {
 		if err != nil {
 			date = planner.Today()
 		}
-		dates := datepicker.New(date, planner.Today())
+		dates := newDatePicker(date, planner.Today())
 		dates.FirstWeekday = planner.WeekStart(date).Weekday()
 		p.dates = &dates
 		return p
@@ -243,7 +242,7 @@ func (p *picker) view(width, height int, styles styles) string {
 	inner := max(1, width-box.GetHorizontalFrameSize())
 	rows := height - box.GetVerticalFrameSize()
 	if p.dates != nil {
-		if rows < datepicker.Height || inner < datepicker.Width {
+		if rows < datePickerHeight || inner < datePickerWidth {
 			return ansi.Truncate(styles.label.Render(p.dates.Date().Format("Mon 2006-01-02")), width, "…")
 		}
 		return box.Render(p.viewDates(inner, styles))
@@ -280,7 +279,7 @@ func (p *picker) viewChoice(i, nameWidth, width int, styles styles) string {
 // viewDates returns the calendar, with its keys next to it if they fit.
 func (p *picker) viewDates(width int, styles styles) string {
 	dates := *p.dates
-	dates.Styles = datepicker.Styles{
+	dates.Styles = dateStyles{
 		Title:    styles.title,
 		Weekday:  styles.muted,
 		Outside:  styles.muted,

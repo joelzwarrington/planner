@@ -19,7 +19,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/datepicker"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/theme"
 	"joelw.dev/planner/palette"
@@ -375,9 +374,9 @@ func (m *model) moveDay(msg tea.KeyPressMsg) {
 	case key.Matches(msg, m.keys.Down):
 		day = day.AddDate(0, 0, 7)
 	case key.Matches(msg, m.keys.PageUp):
-		day = datepicker.AddMonths(day, -1)
+		day = addMonths(day, -1)
 	case key.Matches(msg, m.keys.PageDown):
-		day = datepicker.AddMonths(day, 1)
+		day = addMonths(day, 1)
 	case key.Matches(msg, m.keys.Today):
 		day = m.today
 	default:
