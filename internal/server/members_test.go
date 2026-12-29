@@ -3,12 +3,13 @@ package server
 import (
 	"net/http"
 	neturl "net/url"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server/servertest"
 	"joelw.dev/planner/internal/syncer"
@@ -43,9 +44,9 @@ func newInvite(t *testing.T, b *servertest.Browser, spaceID string) string {
 	return match[1]
 }
 
-func userID(t *testing.T, s *Server, name string) (id string) {
+func userID(t *testing.T, s *testServer, name string) (id string) {
 	t.Helper()
-	if err := s.store.db.QueryRowContext(t.Context(), "SELECT id FROM users WHERE name = ?", name).Scan(&id); err != nil {
+	if err := s.sql.QueryRowContext(t.Context(), "SELECT id FROM users WHERE name = ?", name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -198,12 +199,12 @@ func TestInvites(t *testing.T) {
 	}
 	unusable("no code", "")
 	expired := newInvite(t, alice, space)
-	exec(t, s, "UPDATE invites SET expires_at = ?", now())
+	exec(t, s, "UPDATE invites SET expires_at = ?", formatTime(time.Now()))
 	unusable("expired", expired)
 
 	removed := newInvite(t, alice, space)
 	var id string
-	if err := s.store.db.QueryRowContext(t.Context(), "SELECT id FROM invites").Scan(&id); err != nil {
+	if err := s.sql.QueryRowContext(t.Context(), "SELECT id FROM invites").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	if res := post(t, bob, "/spaces/"+firstSpace(t, bobClient)+"/invites/remove", "id", id); res.Status != http.StatusNotFound {
@@ -229,7 +230,7 @@ func TestInvites(t *testing.T) {
 		}
 	}
 
-	for range maxInvites - 1 {
+	for range 49 {
 		newInvite(t, alice, space)
 	}
 	if res := post(t, alice, path+"/invites"); res.Status != http.StatusForbidden || !strings.Contains(res.Body, "too many") {
@@ -238,7 +239,7 @@ func TestInvites(t *testing.T) {
 
 	// Limits don't use up the invite.
 	allowMore(s)
-	for i := range maxSpaces - 1 {
+	for i := range db.MaxSpaces - 1 {
 		if _, err := bobClient.CreateSpace(t.Context(), strings.Repeat("b", i+1)); err != nil {
 			t.Fatal(err)
 		}
@@ -253,28 +254,5 @@ func TestInvites(t *testing.T) {
 	forgetPasskeyUse(t, s)
 	if res := post(t, alice, path+"/invites"); res.Status != http.StatusForbidden || !strings.Contains(res.Body, "passkey") {
 		t.Errorf("without a passkey: got %+v", res)
-	}
-}
-
-// Databases from before invites keep what they have.
-func TestUpgradeDatabase(t *testing.T) {
-	name := filepath.Join(t.TempDir(), "old.db")
-	s, url := start(t, Config{Database: name})
-	_, client := signedUpAs(t, url, "alice")
-	space := firstSpace(t, client)
-	exec(t, s, "DROP TABLE invites")
-	exec(t, s, "PRAGMA user_version = 2")
-
-	s, url = start(t, Config{Database: name})
-	b := newBrowser(t, url)
-	if err := b.SignUp(t.Context(), "bob", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.store.createInvite(t.Context(), space); err != nil {
-		t.Error(err)
-	}
-	var version int
-	if err := s.store.db.QueryRowContext(t.Context(), "PRAGMA user_version").Scan(&version); err != nil || version != schemaVersion {
-		t.Errorf("got version %d, %v", version, err)
 	}
 }

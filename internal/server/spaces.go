@@ -11,6 +11,7 @@ import (
 	_ "time/tzdata" // the server may not have time zones
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -22,26 +23,26 @@ const (
 
 // inSpace is for pages about a space of the user who's signed in.
 func (s *Server) inSpace(h memberHandler) handler {
-	return s.signedIn(func(w http.ResponseWriter, r *http.Request, sess *session) error {
-		return s.joined(h)(w, r, sess.userID)
+	return s.signedIn(func(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+		return s.joined(h)(w, r, sess.UserID)
 	})
 }
 
 // ownSpace is for pages about a space that only its owner can use.
 func (s *Server) ownSpace(h memberHandler) sessionHandler {
-	return func(w http.ResponseWriter, r *http.Request, sess *session) error {
-		return s.owned(h)(w, r, sess.userID)
+	return func(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+		return s.owned(h)(w, r, sess.UserID)
 	}
 }
 
-func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *session) error {
-	return s.renderSpaces(w, r, sess.userID, http.StatusOK, "", "")
+func (s *Server) spacesPage(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+	return s.renderSpaces(w, r, sess.UserID, http.StatusOK, "", "")
 }
 
 // renderSpaces lists the user's spaces. The name is for adding one, and message is
 // an error with it, if any.
 func (s *Server) renderSpaces(w http.ResponseWriter, r *http.Request, userID string, status int, name, message string) error {
-	spaces, err := s.store.spaces(r.Context(), userID)
+	spaces, err := s.db.Spaces(r.Context(), userID)
 	if err != nil {
 		return err
 	}
@@ -58,15 +59,15 @@ func (s *Server) renderSpaces(w http.ResponseWriter, r *http.Request, userID str
 	})
 }
 
-func (s *Server) addSpace(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) addSpace(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	fail := func(status int, message string) error {
-		return s.renderSpaces(w, r, sess.userID, status, r.PostFormValue("name"), message)
+		return s.renderSpaces(w, r, sess.UserID, status, r.PostFormValue("name"), message)
 	}
 	name, err := checkName(r.PostFormValue("name"))
 	if err != nil {
 		return fail(http.StatusBadRequest, fmt.Sprintf("The name must have 1 to %d characters.", maxName))
 	}
-	spaces, err := s.store.spaces(r.Context(), sess.userID)
+	spaces, err := s.db.Spaces(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
@@ -74,9 +75,9 @@ func (s *Server) addSpace(w http.ResponseWriter, r *http.Request, sess *session)
 	if slices.ContainsFunc(spaces, func(space api.Space) bool { return space.Name == name }) {
 		return fail(http.StatusConflict, "You already have a space with that name.")
 	}
-	space, err := s.store.createSpace(r.Context(), sess.userID, name, maxSpaces)
-	if errors.Is(err, errTooMany) {
-		return fail(http.StatusForbidden, fmt.Sprintf("You can't have more than %d spaces.", maxSpaces))
+	space, err := s.db.CreateSpace(r.Context(), sess.UserID, name)
+	if errors.Is(err, db.ErrTooMany) {
+		return fail(http.StatusForbidden, fmt.Sprintf("You can't have more than %d spaces.", db.MaxSpaces))
 	}
 	if err != nil {
 		return err
@@ -87,13 +88,13 @@ func (s *Server) addSpace(w http.ResponseWriter, r *http.Request, sess *session)
 
 // space returns a space of the user, and all of their spaces.
 func (s *Server) space(ctx context.Context, userID, spaceID string) (api.Space, []api.Space, error) {
-	spaces, err := s.store.spaces(ctx, userID)
+	spaces, err := s.db.Spaces(ctx, userID)
 	if err != nil {
 		return api.Space{}, nil, err
 	}
 	i := slices.IndexFunc(spaces, func(space api.Space) bool { return space.ID == spaceID })
 	if i < 0 {
-		return api.Space{}, nil, errNotFound
+		return api.Space{}, nil, db.ErrNotFound
 	}
 	return spaces[i], spaces, nil
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/chromedp/cdproto/webauthn"
 	"github.com/chromedp/chromedp"
 
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server"
 )
@@ -94,13 +95,18 @@ func serve(ctx context.Context, database string) (url string, stop func(), err e
 		return "", nil, err
 	}
 	url = fmt.Sprintf("http://localhost:%d", l.Addr().(*net.TCPAddr).Port)
-	s, err := server.New(ctx, server.Config{
-		Database: database,
+	store, err := db.Open(ctx, database)
+	if err != nil {
+		l.Close()
+		return "", nil, err
+	}
+	s, err := server.New(store, server.Config{
 		URL:      url,
 		MaxUsers: 1,
 		Logger:   slog.New(slog.DiscardHandler),
 	})
 	if err != nil {
+		store.Close()
 		l.Close()
 		return "", nil, err
 	}
@@ -108,7 +114,7 @@ func serve(ctx context.Context, database string) (url string, stop func(), err e
 	go hs.Serve(l)
 	return url, func() {
 		hs.Close()
-		s.Close()
+		store.Close()
 	}, nil
 }
 

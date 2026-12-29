@@ -17,6 +17,7 @@ import (
 
 	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server"
 	"joelw.dev/planner/internal/theme"
@@ -33,7 +34,7 @@ func main() {
 }
 
 func newCommand() *cobra.Command {
-	var addr, publicURL string
+	var addr, publicURL, database string
 	config := server.Config{SignupCode: os.Getenv("PLANNERD_SIGNUP_CODE")}
 	cmd := &cobra.Command{
 		Use:   "plannerd",
@@ -55,10 +56,10 @@ Environment variables:
 			if config.URL, err = api.ParseURL(publicURL); err != nil {
 				return fmt.Errorf("--url: %w", err)
 			}
-			return serve(cmd.Context(), addr, config)
+			return serve(cmd.Context(), addr, database, config)
 		},
 	}
-	cmd.PersistentFlags().StringVar(&config.Database, "db", "plannerd.db", "database file, created if it doesn't exist")
+	cmd.PersistentFlags().StringVar(&database, "db", "plannerd.db", "database file, created if it doesn't exist")
 	flags := cmd.Flags()
 	flags.StringVar(&addr, "addr", "localhost:8080", "address to listen on")
 	flags.StringVar(&publicURL, "url", "http://localhost:8080", "address that users connect to")
@@ -70,13 +71,13 @@ Environment variables:
 		Short: "Copy the database to a new file, even while the server is running",
 		Args:  command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return server.Backup(cmd.Context(), config.Database, args[0])
+			return db.Backup(cmd.Context(), database, args[0])
 		},
 	})
 	return cmd
 }
 
-func serve(ctx context.Context, addr string, config server.Config) (err error) {
+func serve(ctx context.Context, addr, database string, config server.Config) (err error) {
 	logger, shutdownTelemetry, err := server.SetupTelemetry(ctx, os.Stderr)
 	if err != nil {
 		return err
@@ -90,12 +91,17 @@ func serve(ctx context.Context, addr string, config server.Config) (err error) {
 		}
 	}()
 
-	config.Logger = logger
-	handler, err := server.New(ctx, config)
+	store, err := db.Open(ctx, database)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, handler.Close()) }()
+	defer func() { err = errors.Join(err, store.Close()) }()
+
+	config.Logger = logger
+	handler, err := server.New(store, config)
+	if err != nil {
+		return err
+	}
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {

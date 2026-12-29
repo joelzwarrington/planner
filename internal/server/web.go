@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -222,14 +223,14 @@ func (s *Server) cookie(r *http.Request, name string) string {
 	return c.Value
 }
 
-type sessionHandler func(w http.ResponseWriter, r *http.Request, sess *session) error
+type sessionHandler func(w http.ResponseWriter, r *http.Request, sess *db.Session) error
 
 // anySession is for requests from a browser that's signed in, even if that was
 // with a recovery code. Others go to the page to sign in.
 func (s *Server) anySession(h sessionHandler) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
-		if errors.Is(err, errNotFound) {
+		sess, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
+		if errors.Is(err, db.ErrNotFound) {
 			if r.Method == http.MethodGet {
 				redirect(w, r, "/login", r.URL.RequestURI())
 				return nil
@@ -239,15 +240,15 @@ func (s *Server) anySession(h sessionHandler) handler {
 		if err != nil {
 			return err
 		}
-		setUser(w, r, sess.userID)
+		setUser(w, r, sess.UserID)
 		return h(w, r, sess)
 	}
 }
 
 // signedIn is for requests from a browser that's signed in with a passkey.
 func (s *Server) signedIn(h sessionHandler) handler {
-	return s.anySession(func(w http.ResponseWriter, r *http.Request, sess *session) error {
-		if sess.restricted() {
+	return s.anySession(func(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+		if sess.Restricted() {
 			if r.Method == http.MethodGet {
 				redirect(w, r, "/recover", r.URL.RequestURI())
 				return nil
@@ -260,8 +261,8 @@ func (s *Server) signedIn(h sessionHandler) handler {
 
 // verified is for requests that need a passkey to have been used recently.
 func verified(h sessionHandler) sessionHandler {
-	return func(w http.ResponseWriter, r *http.Request, sess *session) error {
-		if !sess.verified() {
+	return func(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+		if !sess.Verified() {
 			return errUnverified
 		}
 		return h(w, r, sess)
@@ -284,7 +285,7 @@ func safeNext(next string) string {
 	}
 	switch {
 	case u.Path == "/device":
-		if code := normalizeCode(u.Query().Get("code")); code != "" {
+		if code := db.NormalizeCode(u.Query().Get("code")); code != "" {
 			return "/device?" + url.Values{"code": {code}}.Encode()
 		}
 		return "/device"
@@ -303,7 +304,7 @@ func (s *Server) nextPage(ctx context.Context, userID, next string) (string, err
 	if next != spacesPath {
 		return next, nil
 	}
-	spaces, err := s.store.spaces(ctx, userID)
+	spaces, err := s.db.Spaces(ctx, userID)
 	if err != nil {
 		return "", err
 	}
@@ -316,14 +317,14 @@ func (s *Server) nextPage(ctx context.Context, userID, next string) (string, err
 // skipSignIn goes to the next page if the browser is already signed in, for pages
 // that are only for signing in. It reports whether it did.
 func (s *Server) skipSignIn(w http.ResponseWriter, r *http.Request) (bool, error) {
-	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
-	if errors.Is(err, errNotFound) || err == nil && sess.restricted() {
+	sess, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
+	if errors.Is(err, db.ErrNotFound) || err == nil && sess.Restricted() {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	next, err := s.nextPage(r.Context(), sess.userID, r.FormValue("next"))
+	next, err := s.nextPage(r.Context(), sess.UserID, r.FormValue("next"))
 	if err != nil {
 		return false, err
 	}
@@ -333,12 +334,12 @@ func (s *Server) skipSignIn(w http.ResponseWriter, r *http.Request) (bool, error
 
 // homePage introduces planner to people who aren't signed in.
 func (s *Server) homePage(w http.ResponseWriter, r *http.Request) error {
-	_, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	_, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
 	if err == nil {
 		http.Redirect(w, r, "/spaces", http.StatusSeeOther)
 		return nil
 	}
-	if !errors.Is(err, errNotFound) {
+	if !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
 	return render(w, http.StatusOK, "home", page{Title: "Plain text tasks and events", Data: s.config.URL})
@@ -346,15 +347,15 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request) error {
 
 // notFoundPage is for addresses that don't have a page.
 func (s *Server) notFoundPage(w http.ResponseWriter, r *http.Request) error {
-	if err := s.unknown(w, r); !errors.Is(err, errNotFound) {
+	if err := s.unknown(w, r); !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
-	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
-	if err != nil && !errors.Is(err, errNotFound) {
+	sess, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
 	if err == nil {
-		setUser(w, r, sess.userID)
+		setUser(w, r, sess.UserID)
 	}
 	return render(w, http.StatusNotFound, "notfound", page{Title: "Page not found", SignedIn: err == nil})
 }
@@ -389,8 +390,8 @@ func (s *Server) invitedTo(ctx context.Context, next string) (*api.Space, error)
 	if err != nil || u.Path != "/join" {
 		return nil, nil
 	}
-	i, err := s.store.invitation(ctx, u.Query().Get("code"), "")
-	if errors.Is(err, errNotFound) {
+	i, err := s.db.Invitation(ctx, u.Query().Get("code"), "")
+	if errors.Is(err, db.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
@@ -410,15 +411,15 @@ func (s *Server) recoverPage(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) renderRecover(w http.ResponseWriter, r *http.Request, status int, message string) error {
 	next := safeNext(r.FormValue("next"))
-	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
-	if err != nil && !errors.Is(err, errNotFound) {
+	sess, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
 	return render(w, status, "recover", page{
 		Title: "Recover your account",
 		Next:  next,
 		Error: message,
-		Data:  struct{ AddPasskey bool }{err == nil && sess.restricted()},
+		Data:  struct{ AddPasskey bool }{err == nil && sess.Restricted()},
 	})
 }
 
@@ -427,8 +428,8 @@ func (s *Server) useRecoveryCode(w http.ResponseWriter, r *http.Request) error {
 	if skipped, err := s.skipSignIn(w, r); skipped || err != nil {
 		return err
 	}
-	token, userID, err := s.store.recover(r.Context(), r.PostFormValue("code"))
-	if errors.Is(err, errNotFound) {
+	token, userID, err := s.db.Recover(r.Context(), r.PostFormValue("code"))
+	if errors.Is(err, db.ErrNotFound) {
 		return s.renderRecover(w, r, http.StatusUnauthorized, "That code is wrong or was already used.")
 	}
 	if err != nil {
@@ -436,44 +437,44 @@ func (s *Server) useRecoveryCode(w http.ResponseWriter, r *http.Request) error {
 	}
 	setUser(w, r, userID)
 	s.countLogin(r.Context(), "recovery")
-	s.setCookie(w, sessionCookie, token, recoveryLifetime)
+	s.setCookie(w, sessionCookie, token, db.RecoveryLifetime)
 	redirect(w, r, "/recover", r.PostFormValue("next"))
 	return nil
 }
 
 // devicePage shows a computer that waits to be approved, or asks for its code.
-func (s *Server) devicePage(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) devicePage(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	return s.renderDevice(w, r, sess, http.StatusOK, r.FormValue("code"))
 }
 
 // maxShownSpaces is how many spaces the page to authorize a computer names.
 const maxShownSpaces = 5
 
-func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, sess *session, status int, code string) error {
+func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, sess *db.Session, status int, code string) error {
 	p := page{Title: "Authorize a computer", SignedIn: true}
 	if code != "" {
-		login, err := s.store.login(r.Context(), code)
-		if err != nil && !errors.Is(err, errNotFound) {
+		login, err := s.db.Login(r.Context(), code)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
 			return err
 		}
 		if err == nil {
-			u, err := s.store.user(r.Context(), sess.userID)
+			u, err := s.db.User(r.Context(), sess.UserID)
 			if err != nil {
 				return err
 			}
-			spaces, err := s.store.spaces(r.Context(), sess.userID)
+			spaces, err := s.db.Spaces(r.Context(), sess.UserID)
 			if err != nil {
 				return err
 			}
 			shown := spaces[:min(len(spaces), maxShownSpaces)]
 			p.Next = api.DeviceURL("", login.Code)
 			p.Data = struct {
-				pendingLogin
+				db.PendingLogin
 				Account    string
 				Spaces     []api.Space
 				MoreSpaces int
 				UnusedDays int // until the computer has to log in again
-			}{login, u.name, shown, len(spaces) - len(shown), int(tokenLifetime.Hours() / 24)}
+			}{login, u.Name, shown, len(spaces) - len(shown), int(db.TokenLifetime.Hours() / 24)}
 		} else {
 			status = http.StatusNotFound
 			p.Error = "That code is wrong or expired."
@@ -482,20 +483,20 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, sess *sess
 	return render(w, status, "device", p)
 }
 
-func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	approve := r.PostFormValue("decision") == "approve"
-	if approve && !sess.verified() {
+	if approve && !sess.Verified() {
 		return errUnverified
 	}
 	code := r.PostFormValue("code")
-	err := s.store.decideLogin(r.Context(), code, sess.userID, approve)
-	if errors.Is(err, errNotFound) {
+	err := s.db.DecideLogin(r.Context(), code, sess.UserID, approve)
+	if errors.Is(err, db.ErrNotFound) {
 		return s.renderDevice(w, r, sess, http.StatusNotFound, code)
 	}
 	if err != nil {
 		return err
 	}
-	next, err := s.nextPage(r.Context(), sess.userID, "")
+	next, err := s.nextPage(r.Context(), sess.UserID, "")
 	if err != nil {
 		return err
 	}
@@ -508,27 +509,27 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session) 
 	return nil
 }
 
-func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *session) error {
-	u, err := s.store.user(r.Context(), sess.userID)
+func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+	u, err := s.db.User(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
-	computers, err := s.store.computers(r.Context(), sess.userID)
+	computers, err := s.db.Computers(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
-	codes, err := s.store.countRecoveryCodes(r.Context(), sess.userID)
+	codes, err := s.db.CountRecoveryCodes(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
-	spaces, err := s.store.spaces(r.Context(), sess.userID)
+	spaces, err := s.db.Spaces(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
 	type row struct{ ID, Name, CreatedAt, UsedAt string }
 	var passkeys []row
-	for _, p := range u.passkeys {
-		passkeys = append(passkeys, row{encodeID(p.credential.ID), p.name, p.createdAt, p.usedAt})
+	for _, p := range u.Passkeys {
+		passkeys = append(passkeys, row{encodeID(p.Credential.ID), p.Name, p.CreatedAt, p.UsedAt})
 	}
 	return render(w, http.StatusOK, "settings", page{
 		Title:    "Settings",
@@ -538,40 +539,40 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *sess
 		Data: struct {
 			Account       string
 			Passkeys      []row
-			Computers     []computer
+			Computers     []db.Computer
 			RecoveryCodes int
-		}{u.name, passkeys, computers, codes},
+		}{u.Name, passkeys, computers, codes},
 	})
 }
 
 func encodeID(id []byte) string { return base64.RawURLEncoding.EncodeToString(id) }
 
-func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	id, err := base64.RawURLEncoding.DecodeString(r.PostFormValue("id"))
 	if err != nil {
-		return errNotFound
+		return db.ErrNotFound
 	}
-	if err := s.store.removePasskey(r.Context(), sess, id); err != nil {
+	if err := s.db.RemovePasskey(r.Context(), sess, id); err != nil {
 		return err
 	}
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 	return nil
 }
 
-func (s *Server) removeComputer(w http.ResponseWriter, r *http.Request, sess *session) error {
-	if err := s.store.removeComputer(r.Context(), sess.userID, r.PostFormValue("id")); err != nil {
+func (s *Server) removeComputer(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+	if err := s.db.RemoveComputer(r.Context(), sess.UserID, r.PostFormValue("id")); err != nil {
 		return err
 	}
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 	return nil
 }
 
-func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request, sess *session) error {
-	next, err := s.nextPage(r.Context(), sess.userID, r.PostFormValue("next"))
+func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+	next, err := s.nextPage(r.Context(), sess.UserID, r.PostFormValue("next"))
 	if err != nil {
 		return err
 	}
-	codes, err := s.store.newRecoveryCodes(r.Context(), sess.userID)
+	codes, err := s.db.NewRecoveryCodes(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
@@ -584,11 +585,11 @@ func (s *Server) newRecoveryCodes(w http.ResponseWriter, r *http.Request, sess *
 }
 
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) error {
-	sess, err := s.store.session(r.Context(), s.cookie(r, sessionCookie))
+	sess, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
 	if err == nil {
-		err = s.store.signOut(r.Context(), sess)
+		err = s.db.SignOut(r.Context(), sess)
 	}
-	if err != nil && !errors.Is(err, errNotFound) {
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		return err
 	}
 	s.setCookie(w, sessionCookie, "", 0)

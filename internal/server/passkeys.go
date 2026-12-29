@@ -15,6 +15,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -55,7 +56,7 @@ func newWebAuthn(serverURL, domain string) (*webauthn.WebAuthn, error) {
 type ceremony struct {
 	kind    string // the route that it's for
 	data    webauthn.SessionData
-	user    *user // nil when signing in, as they aren't known yet
+	user    *db.User // nil when signing in, as they aren't known yet
 	expires time.Time
 }
 
@@ -94,7 +95,7 @@ func (c *ceremonies) take(id, kind string) (ceremony, bool) {
 }
 
 // begin responds with the options for the browser to ask for a passkey.
-func (s *Server) begin(w http.ResponseWriter, kind string, u *user, data *webauthn.SessionData, options any) error {
+func (s *Server) begin(w http.ResponseWriter, kind string, u *db.User, data *webauthn.SessionData, options any) error {
 	id, err := s.ceremonies.add(ceremony{kind: kind, data: *data, user: u})
 	if err != nil {
 		return err
@@ -130,24 +131,24 @@ func rejected(err error) error {
 	return &statusError{status: http.StatusBadRequest, message: "the passkey wasn't accepted", reason: reason}
 }
 
-func (s *Server) beginRegistration(w http.ResponseWriter, kind string, u *user) error {
-	options, data, err := s.webauthn.BeginRegistration(u, webauthn.WithExclusions(u.descriptors()))
+func (s *Server) beginRegistration(w http.ResponseWriter, kind string, u *db.User) error {
+	options, data, err := s.webauthn.BeginRegistration(u, webauthn.WithExclusions(u.Descriptors()))
 	if err != nil {
 		return err
 	}
 	return s.begin(w, kind, u, data, options)
 }
 
-func (s *Server) finishRegistration(r *http.Request, c ceremony) (passkey, error) {
+func (s *Server) finishRegistration(r *http.Request, c ceremony) (db.Passkey, error) {
 	response, err := protocol.ParseCredentialCreationResponseBody(r.Body)
 	if err != nil {
-		return passkey{}, rejected(err)
+		return db.Passkey{}, rejected(err)
 	}
 	credential, err := s.webauthn.CreateCredential(c.user, c.data, response)
 	if err != nil {
-		return passkey{}, rejected(err)
+		return db.Passkey{}, rejected(err)
 	}
-	return passkey{name: browserName(r.UserAgent()), credential: *credential}, nil
+	return db.Passkey{Name: browserName(r.UserAgent()), Credential: *credential}, nil
 }
 
 func (s *Server) beginRegister(w http.ResponseWriter, r *http.Request) error {
@@ -163,10 +164,10 @@ func (s *Server) beginRegister(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// This is checked again later, but by then there's a passkey that doesn't work.
-	if err := checkUsers(r.Context(), s.store.db, s.config.MaxUsers); err != nil {
+	if err := s.db.CheckUsers(r.Context(), s.config.MaxUsers); err != nil {
 		return err
 	}
-	return s.beginRegistration(w, "register", &user{id: planner.NewID(), name: name})
+	return s.beginRegistration(w, "register", &db.User{ID: planner.NewID(), Name: name})
 }
 
 func (s *Server) finishRegister(w http.ResponseWriter, r *http.Request) error {
@@ -178,14 +179,14 @@ func (s *Server) finishRegister(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	token, err := s.store.createUser(r.Context(), c.user, p, s.config.MaxUsers)
+	token, err := s.db.CreateUser(r.Context(), c.user, p, s.config.MaxUsers)
 	if err != nil {
 		return err
 	}
-	setUser(w, r, c.user.id)
+	setUser(w, r, c.user.ID)
 	s.signups.Add(r.Context(), 1)
 	s.countLogin(r.Context(), "passkey")
-	s.setCookie(w, sessionCookie, token, sessionLifetime)
+	s.setCookie(w, sessionCookie, token, db.SessionLifetime)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -209,39 +210,39 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request) error {
 	}
 	var lookupErr error
 	u, credential, err := s.webauthn.ValidatePasskeyLogin(func(_, userID []byte) (webauthn.User, error) {
-		u, err := s.store.user(r.Context(), string(userID))
+		u, err := s.db.User(r.Context(), string(userID))
 		if err != nil {
 			lookupErr = err
 			return nil, err
 		}
 		return u, nil
 	}, c.data, response)
-	if lookupErr != nil && !errors.Is(lookupErr, errNotFound) {
+	if lookupErr != nil && !errors.Is(lookupErr, db.ErrNotFound) {
 		return lookupErr
 	}
 	if err != nil {
 		return rejected(err)
 	}
 	userID := string(u.WebAuthnID())
-	token, err := s.store.signIn(r.Context(), userID, credential)
+	token, err := s.db.SignIn(r.Context(), userID, credential)
 	if err != nil {
 		return err
 	}
 	setUser(w, r, userID)
 	s.countLogin(r.Context(), "passkey")
-	s.setCookie(w, sessionCookie, token, sessionLifetime)
+	s.setCookie(w, sessionCookie, token, db.SessionLifetime)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
 // beginVerify asks a user who's signed in for a passkey, unless they used one
 // recently.
-func (s *Server) beginVerify(w http.ResponseWriter, r *http.Request, sess *session) error {
-	if sess.verified() {
+func (s *Server) beginVerify(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
+	if sess.Verified() {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	u, err := s.store.user(r.Context(), sess.userID)
+	u, err := s.db.User(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
@@ -252,13 +253,13 @@ func (s *Server) beginVerify(w http.ResponseWriter, r *http.Request, sess *sessi
 	return s.begin(w, "verify", u, data, options)
 }
 
-func (s *Server) finishVerify(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) finishVerify(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	c, err := s.finish(w, r, "verify")
 	if err != nil {
 		return err
 	}
-	if c.user.id != sess.userID {
-		return errNotFound
+	if c.user.ID != sess.UserID {
+		return db.ErrNotFound
 	}
 	response, err := protocol.ParseCredentialRequestResponseBody(r.Body)
 	if err != nil {
@@ -268,7 +269,7 @@ func (s *Server) finishVerify(w http.ResponseWriter, r *http.Request, sess *sess
 	if err != nil {
 		return rejected(err)
 	}
-	if err := s.store.verify(r.Context(), sess, credential); err != nil {
+	if err := s.db.Verify(r.Context(), sess, credential); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -277,18 +278,18 @@ func (s *Server) finishVerify(w http.ResponseWriter, r *http.Request, sess *sess
 
 // Adding a passkey is what a restricted session is for. Others need a passkey
 // first.
-func canAddPasskey(sess *session) error {
-	if sess.restricted() || sess.verified() {
+func canAddPasskey(sess *db.Session) error {
+	if sess.Restricted() || sess.Verified() {
 		return nil
 	}
 	return errUnverified
 }
 
-func (s *Server) beginAddPasskey(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) beginAddPasskey(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	if err := canAddPasskey(sess); err != nil {
 		return err
 	}
-	u, err := s.store.user(r.Context(), sess.userID)
+	u, err := s.db.User(r.Context(), sess.UserID)
 	if err != nil {
 		return err
 	}
@@ -297,23 +298,23 @@ func (s *Server) beginAddPasskey(w http.ResponseWriter, r *http.Request, sess *s
 
 // The session was checked when this began, and the ceremony doesn't last longer
 // than a check does.
-func (s *Server) finishAddPasskey(w http.ResponseWriter, r *http.Request, sess *session) error {
+func (s *Server) finishAddPasskey(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	c, err := s.finish(w, r, "add")
 	if err != nil {
 		return err
 	}
-	if c.user.id != sess.userID {
-		return errNotFound
+	if c.user.ID != sess.UserID {
+		return db.ErrNotFound
 	}
 	p, err := s.finishRegistration(r, c)
 	if err != nil {
 		return err
 	}
-	token, err := s.store.addPasskey(r.Context(), sess, p)
+	token, err := s.db.AddPasskey(r.Context(), sess, p)
 	if err != nil {
 		return err
 	}
-	s.setCookie(w, sessionCookie, token, sessionLifetime)
+	s.setCookie(w, sessionCookie, token, db.SessionLifetime)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

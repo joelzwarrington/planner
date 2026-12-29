@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server/servertest"
 	"joelw.dev/planner/internal/syncer"
@@ -29,28 +31,46 @@ import (
 
 const serverURL = "https://planner.example.com"
 
-func start(t *testing.T, config Config) (*Server, string) {
+// testServer is a server with a connection to its database, to look at and change
+// what's in it.
+type testServer struct {
+	*Server
+	database *db.DB
+	sql      *sql.DB
+}
+
+func start(t *testing.T, config Config) (*testServer, string) {
+	t.Helper()
+	return startWith(t, filepath.Join(t.TempDir(), "test #1.db"), config)
+}
+
+// startWith is like start, with the name of the database file.
+func startWith(t *testing.T, name string, config Config) (*testServer, string) {
 	t.Helper()
 	config.URL = serverURL
-	if config.Database == "" {
-		config.Database = filepath.Join(t.TempDir(), "test #1.db")
-	}
 	if config.MaxUsers == 0 {
 		config.MaxUsers = 10
 	}
 	if config.Logger == nil {
 		config.Logger = slog.New(slog.DiscardHandler)
 	}
-	s, err := New(t.Context(), config)
+	database, err := db.Open(t.Context(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	conn, err := sql.Open("sqlite", "file:"+neturl.PathEscape(name)+"?_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	s, err := New(database, config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(s)
-	t.Cleanup(func() {
-		ts.Close()
-		s.Close()
-	})
-	return s, ts.URL
+	t.Cleanup(ts.Close)
+	return &testServer{s, database, conn}, ts.URL
 }
 
 func newBrowser(t *testing.T, url string) *servertest.Browser {
@@ -144,7 +164,7 @@ func TestItems(t *testing.T) {
 	}
 
 	var versions int
-	if err := s.store.db.QueryRow("SELECT count(*) FROM history WHERE item_id = 'a'").Scan(&versions); err != nil || versions != 4 {
+	if err := s.sql.QueryRow("SELECT count(*) FROM history WHERE item_id = 'a'").Scan(&versions); err != nil || versions != 4 {
 		t.Errorf("got %d versions, %v", versions, err)
 	}
 }
@@ -248,7 +268,7 @@ func TestSpaceAccess(t *testing.T) {
 			}
 		}
 	}
-	if got, err := s.store.item(t.Context(), space.ID, planner.KindTasks, "a"); err != nil || got != item {
+	if got, err := s.database.Item(t.Context(), space.ID, planner.KindTasks, "a"); err != nil || got != item {
 		t.Errorf("the item is now %+v, %v", got, err)
 	}
 }
@@ -256,18 +276,18 @@ func TestSpaceAccess(t *testing.T) {
 func TestBackup(t *testing.T) {
 	dir := t.TempDir()
 	database, backup := filepath.Join(dir, "a.db"), filepath.Join(dir, "b.db")
-	_, url := start(t, Config{Database: database})
+	_, url := startWith(t, database, Config{})
 	client, space, token := signup(t, url)
 	if _, err := client.Provider(space.ID, planner.KindTasks).Put(t.Context(), syncer.Item{ID: "a", Text: "Buy milk id:a"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Backup(t.Context(), database, backup); err != nil {
+	if err := db.Backup(t.Context(), database, backup); err != nil {
 		t.Fatal(err)
 	}
-	if err := Backup(t.Context(), database, backup); err == nil {
+	if err := db.Backup(t.Context(), database, backup); err == nil {
 		t.Error("overwrote a backup")
 	}
-	_, url = start(t, Config{Database: backup})
+	_, url = startWith(t, backup, Config{})
 	changes, err := api.NewClient(url, token).Provider(space.ID, planner.KindTasks).Changes(t.Context(), "")
 	if err != nil || len(changes.Items) != 1 {
 		t.Errorf("got %+v, %v", changes, err)
@@ -324,7 +344,7 @@ func TestTelemetry(t *testing.T) {
 	}
 	tasks.Put(t.Context(), syncer.Item{ID: "a", Text: "Order the cake id:a"}) // conflict
 	tasks.Put(t.Context(), syncer.Item{ID: "b", Text: "Order the candles"})   // invalid
-	s.store.db.Close()                                                        // makes the next request fail
+	s.database.Close()                                                        // makes the next request fail
 	if _, err := client.Spaces(t.Context()); err == nil || strings.Contains(err.Error(), "database") {
 		t.Errorf("got error %v, want one without details", err)
 	}

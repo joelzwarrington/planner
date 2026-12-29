@@ -256,7 +256,7 @@ func (i spaceItems) revision(ref itemRef) string { return i.revisions[[2]string{
 func (s *Server) spaceItems(ctx context.Context, spaceID string) (spaceItems, error) {
 	items := spaceItems{revisions: make(map[[2]string]string)}
 	for kind, text := range map[string]*string{planner.KindEvents: &items.events, planner.KindTasks: &items.tasks} {
-		all, err := s.store.changes(ctx, spaceID, kind, "")
+		all, err := s.db.Changes(ctx, spaceID, kind, "")
 		if err != nil {
 			return spaceItems{}, err
 		}
@@ -277,7 +277,7 @@ var errChanged = &statusError{status: http.StatusConflict, message: "it was chan
 func (s *Server) deleteFromPage(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 		id, revision := r.PostFormValue("id"), r.PostFormValue("revision")
-		item, err := s.store.item(r.Context(), spaceID, kind, id)
+		item, err := s.db.Item(r.Context(), spaceID, kind, id)
 		if err != nil {
 			return err
 		}

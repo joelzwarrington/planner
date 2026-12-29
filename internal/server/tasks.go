@@ -127,7 +127,7 @@ func (s *Server) editTaskPage(w http.ResponseWriter, r *http.Request, userID, sp
 		redirectToList(w, r, spaceID, "")
 		return nil
 	}
-	item, err := s.store.item(r.Context(), spaceID, planner.KindTasks, id)
+	item, err := s.db.Item(r.Context(), spaceID, planner.KindTasks, id)
 	if err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func (s *Server) renderTask(w http.ResponseWriter, r *http.Request, userID, spac
 
 func (s *Server) editTask(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 	form := readTaskForm(r)
-	item, err := s.store.item(r.Context(), spaceID, planner.KindTasks, form.ID)
+	item, err := s.db.Item(r.Context(), spaceID, planner.KindTasks, form.ID)
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func (s *Server) editTask(w http.ResponseWriter, r *http.Request, userID, spaceI
 	}
 	if errors.Is(err, syncer.ErrConflict) {
 		// Keep what the user wrote, and let them decide.
-		if item, err = s.store.item(r.Context(), spaceID, planner.KindTasks, form.ID); err != nil {
+		if item, err = s.db.Item(r.Context(), spaceID, planner.KindTasks, form.ID); err != nil {
 			return err
 		}
 		form.Revision, form.Current = item.Revision, planner.ItemText(planner.KindTasks, item.Text)
@@ -186,7 +186,7 @@ func (s *Server) editTask(w http.ResponseWriter, r *http.Request, userID, spaceI
 // setTaskDone changes the current revision of a task, as it doesn't matter if the
 // user saw an older one.
 func (s *Server) setTaskDone(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-	item, err := s.store.item(r.Context(), spaceID, planner.KindTasks, r.PostFormValue("id"))
+	item, err := s.db.Item(r.Context(), spaceID, planner.KindTasks, r.PostFormValue("id"))
 	if err != nil {
 		return err
 	}

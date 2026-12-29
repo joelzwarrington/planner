@@ -1,4 +1,5 @@
-package server
+// Package db stores the accounts, spaces and items of plannerd in SQLite.
+package db
 
 import (
 	"context"
@@ -21,15 +22,18 @@ import (
 	"joelw.dev/planner/internal/syncer"
 )
 
-// Tokens stop working when they haven't been used for this long.
-const tokenLifetime = 90 * 24 * time.Hour
+// TokenLifetime is how long tokens work for after they were last used.
+const TokenLifetime = 90 * 24 * time.Hour
 
 // Members can use a space, and only its owner can also manage it. Each space has one
 // owner.
 const (
-	roleOwner  = "owner"
-	roleMember = "member"
+	RoleOwner  = "owner"
+	RoleMember = "member"
 )
+
+// MaxSpaces is how many spaces a user can have access to.
+const MaxSpaces = 50
 
 // The version of the schema, held in the database's user_version.
 const schemaVersion = 3
@@ -142,20 +146,23 @@ CREATE TABLE invites (
 CREATE INDEX invites_space ON invites (space_id);
 `
 
+// Errors about a request, rather than the database.
 var (
-	errNotFound    = errors.New("not found")
-	errFull        = errors.New("the server isn't accepting new accounts")
-	errTooMany     = errors.New("too many")
-	errLastPasskey = errors.New("you can't remove your only passkey")
-	errDenied      = errors.New("the login was denied")
+	ErrNotFound    = errors.New("not found")
+	ErrFull        = errors.New("the server isn't accepting new accounts")
+	ErrTooMany     = errors.New("too many")
+	ErrLastPasskey = errors.New("you can't remove your only passkey")
+	ErrDenied      = errors.New("the login was denied")
 )
 
-type store struct {
-	db     *sql.DB
+// DB is a database. It's safe for concurrent use.
+type DB struct {
+	sql    *sql.DB
 	tracer trace.Tracer
 }
 
-func openStore(ctx context.Context, name string) (*store, error) {
+// Open opens a database file, creating it if needed.
+func Open(ctx context.Context, name string) (*DB, error) {
 	// SQLite would make the file readable by other users.
 	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
@@ -170,20 +177,26 @@ func openStore(ctx context.Context, name string) (*store, error) {
 		"_pragma": {"busy_timeout(10000)", "journal_mode(WAL)", "foreign_keys(1)"},
 		"_txlock": {"immediate"},
 	}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Opaque: url.PathEscape(name), RawQuery: params.Encode()}).String())
+	conn, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Opaque: url.PathEscape(name), RawQuery: params.Encode()}).String())
 	if err != nil {
 		return nil, err
 	}
-	s := &store{db: db, tracer: otel.Tracer(scope)}
-	if err := s.migrate(ctx); err != nil {
-		db.Close()
+	db := &DB{sql: conn, tracer: otel.Tracer("joelw.dev/planner/internal/db")}
+	if err := db.migrate(ctx); err != nil {
+		conn.Close()
 		return nil, fmt.Errorf("opening %s: %w", name, err)
 	}
-	return s, nil
+	return db, nil
 }
 
-func (s *store) migrate(ctx context.Context) error {
-	return s.tx(ctx, "migrate", func(ctx context.Context, tx *sql.Tx) error {
+// Close closes the database.
+func (db *DB) Close() error { return db.sql.Close() }
+
+// Ping returns an error if the database can't be used.
+func (db *DB) Ping(ctx context.Context) error { return db.sql.PingContext(ctx) }
+
+func (db *DB) migrate(ctx context.Context) error {
+	return db.tx(ctx, "migrate", func(ctx context.Context, tx *sql.Tx) error {
 		var version int
 		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 			return err
@@ -205,8 +218,8 @@ func (s *store) migrate(ctx context.Context) error {
 }
 
 // span runs f in a span for a database operation.
-func (s *store) span(ctx context.Context, name string, f func(context.Context) error) error {
-	ctx, span := s.tracer.Start(ctx, "db "+name, trace.WithSpanKind(trace.SpanKindClient))
+func (db *DB) span(ctx context.Context, name string, f func(context.Context) error) error {
+	ctx, span := db.tracer.Start(ctx, "db "+name, trace.WithSpanKind(trace.SpanKindClient))
 	defer span.End()
 	err := f(ctx)
 	if err != nil && !expected(err) {
@@ -219,7 +232,7 @@ func (s *store) span(ctx context.Context, name string, f func(context.Context) e
 // expected reports whether an error is about the request, not the database.
 func expected(err error) bool {
 	for _, target := range []error{
-		errNotFound, errFull, errTooMany, errLastPasskey, errDenied,
+		ErrNotFound, ErrFull, ErrTooMany, ErrLastPasskey, ErrDenied,
 		syncer.ErrConflict, syncer.ErrUnknownCursor, context.Canceled,
 	} {
 		if errors.Is(err, target) {
@@ -229,9 +242,9 @@ func expected(err error) bool {
 	return false
 }
 
-func (s *store) tx(ctx context.Context, name string, f func(context.Context, *sql.Tx) error) error {
-	return s.span(ctx, name, func(ctx context.Context) error {
-		tx, err := s.db.BeginTx(ctx, nil)
+func (db *DB) tx(ctx context.Context, name string, f func(context.Context, *sql.Tx) error) error {
+	return db.span(ctx, name, func(ctx context.Context) error {
+		tx, err := db.sql.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
@@ -252,20 +265,20 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
-// authenticate returns the user with a token, or errNotFound.
-func (s *store) authenticate(ctx context.Context, token string) (userID string, err error) {
-	err = s.span(ctx, "authenticate", func(ctx context.Context) error {
+// Authenticate returns the user with a token, or ErrNotFound.
+func (db *DB) Authenticate(ctx context.Context, token string) (userID string, err error) {
+	err = db.span(ctx, "authenticate", func(ctx context.Context) error {
 		var usedAt string
-		err := s.db.QueryRowContext(ctx, "SELECT user_id, used_at FROM tokens WHERE hash = ? AND used_at >= ?",
-			hashToken(token), formatTime(time.Now().Add(-tokenLifetime))).Scan(&userID, &usedAt)
+		err := db.sql.QueryRowContext(ctx, "SELECT user_id, used_at FROM tokens WHERE hash = ? AND used_at >= ?",
+			hashToken(token), formatTime(time.Now().Add(-TokenLifetime))).Scan(&userID, &usedAt)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errNotFound
+			return ErrNotFound
 		}
 		// Writing this on every request would be wasteful.
 		if err != nil || usedAt > formatTime(time.Now().Add(-time.Hour)) {
 			return err
 		}
-		_, err = s.db.ExecContext(ctx, "UPDATE tokens SET used_at = ? WHERE hash = ?", now(), hashToken(token))
+		_, err = db.sql.ExecContext(ctx, "UPDATE tokens SET used_at = ? WHERE hash = ?", now(), hashToken(token))
 		return err
 	})
 	return userID, err
@@ -276,19 +289,19 @@ func insertSpace(ctx context.Context, tx *sql.Tx, userID, name string) (api.Spac
 	if _, err := tx.ExecContext(ctx, "INSERT INTO spaces (id, name, created_at) VALUES (?, ?, ?)", space.ID, name, now()); err != nil {
 		return api.Space{}, err
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO members (space_id, user_id, role) VALUES (?, ?, ?)", space.ID, userID, roleOwner)
+	_, err := tx.ExecContext(ctx, "INSERT INTO members (space_id, user_id, role) VALUES (?, ?, ?)", space.ID, userID, RoleOwner)
 	return space, err
 }
 
-// spaces returns the spaces that a user has access to, starting with their own.
-func (s *store) spaces(ctx context.Context, userID string) ([]api.Space, error) {
+// Spaces returns the Spaces that a user has access to, starting with their own.
+func (db *DB) Spaces(ctx context.Context, userID string) ([]api.Space, error) {
 	spaces := []api.Space{}
-	err := s.span(ctx, "list spaces", func(ctx context.Context) error {
-		rows, err := s.db.QueryContext(ctx, `
+	err := db.span(ctx, "list spaces", func(ctx context.Context) error {
+		rows, err := db.sql.QueryContext(ctx, `
 			SELECT s.id, s.name, iif(m.role = ?, '', u.name)
 			FROM members m JOIN spaces s ON s.id = m.space_id
 			JOIN members o ON o.space_id = s.id AND o.role = ? JOIN users u ON u.id = o.user_id
-			WHERE m.user_id = ? ORDER BY m.role != ?, s.created_at, s.id`, roleOwner, roleOwner, userID, roleOwner)
+			WHERE m.user_id = ? ORDER BY m.role != ?, s.created_at, s.id`, RoleOwner, RoleOwner, userID, RoleOwner)
 		if err != nil {
 			return err
 		}
@@ -305,14 +318,15 @@ func (s *store) spaces(ctx context.Context, userID string) ([]api.Space, error) 
 	return spaces, err
 }
 
-func (s *store) createSpace(ctx context.Context, userID, name string, limit int) (space api.Space, err error) {
-	err = s.tx(ctx, "create space", func(ctx context.Context, tx *sql.Tx) error {
+// CreateSpace creates a space that a user owns.
+func (db *DB) CreateSpace(ctx context.Context, userID, name string) (space api.Space, err error) {
+	err = db.tx(ctx, "create space", func(ctx context.Context, tx *sql.Tx) error {
 		var count int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM members WHERE user_id = ?", userID).Scan(&count); err != nil {
 			return err
 		}
-		if count >= limit {
-			return fmt.Errorf("%w spaces", errTooMany)
+		if count >= MaxSpaces {
+			return fmt.Errorf("%w spaces", ErrTooMany)
 		}
 		space, err = insertSpace(ctx, tx, userID, name)
 		return err
@@ -320,38 +334,39 @@ func (s *store) createSpace(ctx context.Context, userID, name string, limit int)
 	return space, err
 }
 
-func (s *store) renameSpace(ctx context.Context, spaceID, name string) error {
-	return s.span(ctx, "rename space", func(ctx context.Context) error {
-		_, err := s.db.ExecContext(ctx, "UPDATE spaces SET name = ? WHERE id = ?", name, spaceID)
+// RenameSpace changes the name of a space.
+func (db *DB) RenameSpace(ctx context.Context, spaceID, name string) error {
+	return db.span(ctx, "rename space", func(ctx context.Context) error {
+		_, err := db.sql.ExecContext(ctx, "UPDATE spaces SET name = ? WHERE id = ?", name, spaceID)
 		return err
 	})
 }
 
-// role returns the role of a user in a space, or errNotFound if they aren't a
+// Role returns the Role of a user in a space, or ErrNotFound if they aren't a
 // member or it doesn't exist.
-func (s *store) role(ctx context.Context, spaceID, userID string) (role string, err error) {
-	err = s.span(ctx, "get role", func(ctx context.Context) error {
-		err := s.db.QueryRowContext(ctx, "SELECT role FROM members WHERE space_id = ? AND user_id = ?", spaceID, userID).Scan(&role)
+func (db *DB) Role(ctx context.Context, spaceID, userID string) (role string, err error) {
+	err = db.span(ctx, "get role", func(ctx context.Context) error {
+		err := db.sql.QueryRowContext(ctx, "SELECT role FROM members WHERE space_id = ? AND user_id = ?", spaceID, userID).Scan(&role)
 		if errors.Is(err, sql.ErrNoRows) {
-			return errNotFound
+			return ErrNotFound
 		}
 		return err
 	})
 	return role, err
 }
 
-// changes returns the items that changed after a cursor, or all items if it's
+// Changes returns the items that changed after a cursor, or all items if it's
 // empty. A cursor is the revision of the last change that was seen, or the ID of
 // the space if there were none.
-func (s *store) changes(ctx context.Context, spaceID, kind, cursor string) (syncer.Changes, error) {
+func (db *DB) Changes(ctx context.Context, spaceID, kind, cursor string) (syncer.Changes, error) {
 	changes := syncer.Changes{Items: []syncer.Item{}, Deleted: []string{}, Cursor: cursor}
 	if cursor == "" {
 		changes.Cursor = spaceID
 	}
-	err := s.span(ctx, "list changes", func(ctx context.Context) error {
+	err := db.span(ctx, "list changes", func(ctx context.Context) error {
 		var since int64
 		if cursor != "" && cursor != spaceID {
-			err := s.db.QueryRowContext(ctx, "SELECT seq FROM history WHERE revision = ? AND space_id = ? AND kind = ?",
+			err := db.sql.QueryRowContext(ctx, "SELECT seq FROM history WHERE revision = ? AND space_id = ? AND kind = ?",
 				cursor, spaceID, kind).Scan(&since)
 			if errors.Is(err, sql.ErrNoRows) {
 				return syncer.ErrUnknownCursor
@@ -360,7 +375,7 @@ func (s *store) changes(ctx context.Context, spaceID, kind, cursor string) (sync
 				return err
 			}
 		}
-		rows, err := s.db.QueryContext(ctx, `
+		rows, err := db.sql.QueryContext(ctx, `
 			SELECT i.id, h.revision, h.text FROM items i JOIN history h ON h.seq = i.seq
 			WHERE i.space_id = ? AND i.kind = ? AND i.seq > ? ORDER BY i.seq`, spaceID, kind, since)
 		if err != nil {
@@ -389,36 +404,37 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// current returns an item, or errNotFound if it doesn't exist or was deleted.
+// current returns an item, or ErrNotFound if it doesn't exist or was deleted.
 func current(ctx context.Context, q querier, spaceID, kind, id string) (syncer.Item, error) {
 	item := syncer.Item{ID: id}
 	err := q.QueryRowContext(ctx, `
 		SELECT h.revision, h.text FROM items i JOIN history h ON h.seq = i.seq
 		WHERE i.space_id = ? AND i.kind = ? AND i.id = ? AND h.text IS NOT NULL`, spaceID, kind, id).Scan(&item.Revision, &item.Text)
 	if errors.Is(err, sql.ErrNoRows) {
-		return syncer.Item{}, errNotFound
+		return syncer.Item{}, ErrNotFound
 	}
 	return item, err
 }
 
-func (s *store) item(ctx context.Context, spaceID, kind, id string) (item syncer.Item, err error) {
-	err = s.span(ctx, "get item", func(ctx context.Context) error {
-		item, err = current(ctx, s.db, spaceID, kind, id)
+// Item returns an item, or ErrNotFound.
+func (db *DB) Item(ctx context.Context, spaceID, kind, id string) (item syncer.Item, err error) {
+	err = db.span(ctx, "get item", func(ctx context.Context) error {
+		item, err = current(ctx, db.sql, spaceID, kind, id)
 		return err
 	})
 	return item, err
 }
 
-// write replaces the revision of an item, which is empty if it must not exist. A
+// Write replaces the revision of an item, which is empty if it must not exist. A
 // nil text deletes it. The limit is for the number of items of its kind.
-func (s *store) write(ctx context.Context, userID, spaceID, kind, id, revision string, text *string, limit int) (syncer.Item, error) {
+func (db *DB) Write(ctx context.Context, userID, spaceID, kind, id, revision string, text *string, limit int) (syncer.Item, error) {
 	item := syncer.Item{ID: id, Revision: rand.Text()}
 	if text != nil {
 		item.Text = *text
 	}
-	err := s.tx(ctx, "write item", func(ctx context.Context, tx *sql.Tx) error {
+	err := db.tx(ctx, "write item", func(ctx context.Context, tx *sql.Tx) error {
 		old, err := current(ctx, tx, spaceID, kind, id)
-		if err != nil && !errors.Is(err, errNotFound) {
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
 		if old.Revision != revision {
@@ -432,7 +448,7 @@ func (s *store) write(ctx context.Context, userID, spaceID, kind, id, revision s
 				return err
 			}
 			if count >= limit {
-				return fmt.Errorf("%w %s in the space", errTooMany, kind)
+				return fmt.Errorf("%w %s in the space", ErrTooMany, kind)
 			}
 		}
 		res, err := tx.ExecContext(ctx, `
@@ -472,11 +488,11 @@ func Backup(ctx context.Context, database, name string) (err error) {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	s, err := openStore(ctx, database)
+	db, err := Open(ctx, database)
 	if err != nil {
 		return err
 	}
-	defer s.db.Close()
-	_, err = s.db.ExecContext(ctx, "VACUUM INTO ?", name)
+	defer db.Close()
+	_, err = db.sql.ExecContext(ctx, "VACUUM INTO ?", name)
 	return err
 }

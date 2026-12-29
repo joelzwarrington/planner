@@ -9,6 +9,7 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/syncer"
 )
@@ -157,7 +158,7 @@ func findEvent(item syncer.Item, replaces string) (events []calendartxt.Event, i
 	}
 	i = slices.IndexFunc(events, func(e calendartxt.Event) bool { return planner.FormatDate(e.Replaces) == replaces })
 	if i < 0 {
-		return nil, 0, errNotFound
+		return nil, 0, db.ErrNotFound
 	}
 	return events, i, nil
 }
@@ -177,7 +178,7 @@ func (s *Server) editEventPage(w http.ResponseWriter, r *http.Request, userID, s
 		redirectToList(w, r, spaceID, "")
 		return nil
 	}
-	item, err := s.store.item(r.Context(), spaceID, planner.KindEvents, id)
+	item, err := s.db.Item(r.Context(), spaceID, planner.KindEvents, id)
 	if err != nil {
 		return err
 	}
@@ -208,7 +209,7 @@ func (s *Server) renderEvent(w http.ResponseWriter, r *http.Request, userID, spa
 // editEvent changes an event, including all of its repeats.
 func (s *Server) editEvent(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
 	form := readEventForm(r)
-	item, err := s.store.item(r.Context(), spaceID, planner.KindEvents, form.ID)
+	item, err := s.db.Item(r.Context(), spaceID, planner.KindEvents, form.ID)
 	if err != nil {
 		return err
 	}
@@ -231,7 +232,7 @@ func (s *Server) editEvent(w http.ResponseWriter, r *http.Request, userID, space
 	}
 	if errors.Is(err, syncer.ErrConflict) {
 		// Keep what the user wrote, and let them decide.
-		if item, err = s.store.item(r.Context(), spaceID, planner.KindEvents, form.ID); err != nil {
+		if item, err = s.db.Item(r.Context(), spaceID, planner.KindEvents, form.ID); err != nil {
 			return err
 		}
 		if events, i, err = findEvent(item, form.Replaces); err != nil {

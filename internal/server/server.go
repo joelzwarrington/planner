@@ -24,22 +24,21 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/syncer"
 )
 
 const (
-	maxBody   = 512 << 10
-	maxText   = 64 << 10 // of an item
-	maxID     = 512
-	maxName   = 100 // of a space, account or computer
-	maxItems  = 20_000
-	maxSpaces = 50
+	maxBody  = 512 << 10
+	maxText  = 64 << 10 // of an item
+	maxID    = 512
+	maxName  = 100 // of a space, account or computer
+	maxItems = 20_000
 )
 
 // Config is how to run a [Server].
 type Config struct {
-	Database string // file name
 	// URL is the address that users connect to, from [api.ParseURL].
 	URL string
 	// PasskeyDomain is what passkeys belong to, either the host of the URL or a
@@ -55,7 +54,7 @@ type Config struct {
 // Server is the plannerd service.
 type Server struct {
 	config     Config
-	store      *store
+	db         *db.DB
 	limiter    *limiter // for requests that could be used to guess something
 	polls      *limiter
 	mux        *http.ServeMux
@@ -69,11 +68,12 @@ type Server struct {
 	conflicts metric.Int64Counter
 }
 
-// New opens the database, creating it if needed. SetupTelemetry must be called
-// first, if at all.
-func New(ctx context.Context, config Config) (*Server, error) {
+// New returns a server that uses a database, which the caller has to close.
+// SetupTelemetry must be called first, if at all.
+func New(database *db.DB, config Config) (*Server, error) {
 	s := &Server{
 		config:     config,
+		db:         database,
 		limiter:    newLimiter(config.ClientIPHeader, 3*time.Second, limitBurst),
 		polls:      newLimiter(config.ClientIPHeader, time.Second, limitBurst),
 		mux:        http.NewServeMux(),
@@ -104,9 +104,6 @@ func New(ctx context.Context, config Config) (*Server, error) {
 	if s.webauthn, err = newWebAuthn(config.URL, config.PasskeyDomain); err != nil {
 		return nil, err
 	}
-	if s.store, err = openStore(ctx, config.Database); err != nil {
-		return nil, err
-	}
 
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.handleWeb()
@@ -129,13 +126,10 @@ func New(ctx context.Context, config Config) (*Server, error) {
 	return s, nil
 }
 
-// Close closes the database.
-func (s *Server) Close() error { return s.store.db.Close() }
-
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 
 // handler handles a request. An error that isn't a *statusError or one of the
-// store's is logged, and hidden from the client.
+// database's is logged, and hidden from the client.
 type handler func(w http.ResponseWriter, r *http.Request) error
 
 // statusError is an error to respond with.
@@ -247,7 +241,7 @@ func (s *Server) unknown(w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Allow", strings.Join(allowed, ", "))
 		return &statusError{status: http.StatusMethodNotAllowed, message: "the method isn't allowed"}
 	}
-	return errNotFound
+	return db.ErrNotFound
 }
 
 // describe returns how to respond to an error.
@@ -259,11 +253,11 @@ func describe(err error) (status int, message string) {
 		return http.StatusRequestEntityTooLarge, "the request is too large"
 	}
 	switch {
-	case errors.Is(err, errNotFound):
+	case errors.Is(err, db.ErrNotFound):
 		return http.StatusNotFound, err.Error()
-	case errors.Is(err, errLastPasskey):
+	case errors.Is(err, db.ErrLastPasskey):
 		return http.StatusConflict, err.Error()
-	case errors.Is(err, errDenied), errors.Is(err, errFull), errors.Is(err, errTooMany):
+	case errors.Is(err, db.ErrDenied), errors.Is(err, db.ErrFull), errors.Is(err, db.ErrTooMany):
 		return http.StatusForbidden, err.Error()
 	case errors.Is(err, syncer.ErrConflict):
 		return http.StatusPreconditionFailed, err.Error()
@@ -327,8 +321,8 @@ func (s *Server) user(h userHandler) handler {
 		if !ok {
 			return unauthorized
 		}
-		userID, err := s.store.authenticate(r.Context(), token)
-		if errors.Is(err, errNotFound) {
+		userID, err := s.db.Authenticate(r.Context(), token)
+		if errors.Is(err, db.ErrNotFound) {
 			return unauthorized
 		}
 		if err != nil {
@@ -345,17 +339,19 @@ type memberHandler func(w http.ResponseWriter, r *http.Request, userID, spaceID 
 func (s *Server) member(h memberHandler) handler { return s.user(s.joined(h)) }
 
 // joined is for requests about a space from any of its members.
-func (s *Server) joined(h memberHandler) userHandler { return s.withRole(h, roleOwner, roleMember) }
+func (s *Server) joined(h memberHandler) userHandler {
+	return s.withRole(h, db.RoleOwner, db.RoleMember)
+}
 
 // owned is for requests about a space that only its owner can make.
-func (s *Server) owned(h memberHandler) userHandler { return s.withRole(h, roleOwner) }
+func (s *Server) owned(h memberHandler) userHandler { return s.withRole(h, db.RoleOwner) }
 
 // withRole is for requests about a space from users with one of the roles in it. All
 // of them go through here, which is what keeps users out of each other's spaces.
 func (s *Server) withRole(h memberHandler, roles ...string) userHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID string) error {
 		spaceID := r.PathValue("space")
-		role, err := s.store.role(r.Context(), spaceID, userID)
+		role, err := s.db.Role(r.Context(), spaceID, userID)
 		if err != nil {
 			return err
 		}
@@ -368,7 +364,7 @@ func (s *Server) withRole(h memberHandler, roles ...string) userHandler {
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.db.PingContext(r.Context()); err != nil {
+	if err := s.db.Ping(r.Context()); err != nil {
 		s.config.Logger.ErrorContext(r.Context(), "health check failed", "error", err)
 		http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 		return
@@ -386,7 +382,7 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	secret, code, err := s.store.startLogin(r.Context(), computer, s.limiter.address(r))
+	secret, code, err := s.db.StartLogin(r.Context(), computer, s.limiter.address(r))
 	if err != nil {
 		return err
 	}
@@ -394,7 +390,7 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request) error {
 		Secret:    secret,
 		Code:      code,
 		URL:       s.config.URL,
-		ExpiresIn: int(loginLifetime.Seconds()),
+		ExpiresIn: int(db.LoginLifetime.Seconds()),
 	})
 	return nil
 }
@@ -404,8 +400,8 @@ func (s *Server) pollLogin(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(r, &req); err != nil {
 		return err
 	}
-	token, userID, account, err := s.store.finishLogin(r.Context(), req.Secret)
-	if errors.Is(err, errNotFound) {
+	token, userID, account, err := s.db.FinishLogin(r.Context(), req.Secret)
+	if errors.Is(err, db.ErrNotFound) {
 		return &statusError{status: http.StatusNotFound, message: "the login expired, try again"}
 	}
 	if err != nil {
@@ -422,7 +418,7 @@ func (s *Server) pollLogin(w http.ResponseWriter, r *http.Request) error {
 // deleteToken logs out the CLI that makes the request.
 func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request, _ string) error {
 	token, _ := bearerToken(r)
-	if err := s.store.removeToken(r.Context(), token); err != nil {
+	if err := s.db.RemoveToken(r.Context(), token); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -443,7 +439,7 @@ func checkName(name string) (string, error) {
 }
 
 func (s *Server) listSpaces(w http.ResponseWriter, r *http.Request, userID string) error {
-	spaces, err := s.store.spaces(r.Context(), userID)
+	spaces, err := s.db.Spaces(r.Context(), userID)
 	if err != nil {
 		return err
 	}
@@ -465,7 +461,7 @@ func (s *Server) createSpace(w http.ResponseWriter, r *http.Request, userID stri
 	if err != nil {
 		return err
 	}
-	space, err := s.store.createSpace(r.Context(), userID, name, maxSpaces)
+	space, err := s.db.CreateSpace(r.Context(), userID, name)
 	if err != nil {
 		return err
 	}
@@ -478,7 +474,7 @@ func (s *Server) renameSpace(w http.ResponseWriter, r *http.Request, _, spaceID 
 	if err != nil {
 		return err
 	}
-	if err := s.store.renameSpace(r.Context(), spaceID, name); err != nil {
+	if err := s.db.RenameSpace(r.Context(), spaceID, name); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, api.Space{ID: spaceID, Name: name})
@@ -487,7 +483,7 @@ func (s *Server) renameSpace(w http.ResponseWriter, r *http.Request, _, spaceID 
 
 func (s *Server) listItems(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, _, spaceID string) error {
-		changes, err := s.store.changes(r.Context(), spaceID, kind, r.URL.Query().Get("cursor"))
+		changes, err := s.db.Changes(r.Context(), spaceID, kind, r.URL.Query().Get("cursor"))
 		if err != nil {
 			return err
 		}
@@ -498,7 +494,7 @@ func (s *Server) listItems(kind string) memberHandler {
 
 func (s *Server) getItem(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, _, spaceID string) error {
-		item, err := s.store.item(r.Context(), spaceID, kind, r.PathValue("id"))
+		item, err := s.db.Item(r.Context(), spaceID, kind, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -577,7 +573,7 @@ func (s *Server) deleteItem(kind string) memberHandler {
 }
 
 func (s *Server) write(ctx context.Context, userID, spaceID, kind, id, rev string, text *string, op syncer.Op) (syncer.Item, error) {
-	item, err := s.store.write(ctx, userID, spaceID, kind, id, rev, text, maxItems)
+	item, err := s.db.Write(ctx, userID, spaceID, kind, id, rev, text, maxItems)
 	attrs := metric.WithAttributes(attribute.String("kind", kind), attribute.String("op", string(op)))
 	switch {
 	case err == nil:

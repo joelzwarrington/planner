@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/syncer"
 )
@@ -79,13 +80,13 @@ func TestAddSpace(t *testing.T) {
 	fails(" ", " ", http.StatusBadRequest, "1 to 100 characters")
 	fails(strings.Repeat("a", maxName+1), strings.Repeat("a", maxName+1), http.StatusBadRequest, "1 to 100 characters")
 	fails("<work>", "&lt;work&gt;", http.StatusConflict, "already have a space")
-	for i := len(spaces); i < maxSpaces; i++ {
+	for i := len(spaces); i < db.MaxSpaces; i++ {
 		if _, err := client.CreateSpace(t.Context(), strings.Repeat("b", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fails("more", "more", http.StatusForbidden, "more than 50 spaces")
-	if spaces, err = client.Spaces(t.Context()); err != nil || len(spaces) != maxSpaces {
+	if spaces, err = client.Spaces(t.Context()); err != nil || len(spaces) != db.MaxSpaces {
 		t.Errorf("got %d spaces, %v", len(spaces), err)
 	}
 

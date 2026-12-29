@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"joelw.dev/planner/internal/api"
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server"
 	"joelw.dev/planner/internal/server/servertest"
@@ -26,8 +27,12 @@ func newServer(t *testing.T) (string, *servertest.Browser) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	// Passkeys don't work with an IP address.
 	url := strings.Replace(ts.URL, "127.0.0.1", "localhost", 1)
-	s, err := server.New(t.Context(), server.Config{
-		Database: filepath.Join(t.TempDir(), "plannerd.db"),
+	store, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "plannerd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	s, err := server.New(store, server.Config{
 		URL:      url,
 		MaxUsers: 10,
 		Logger:   slog.New(slog.DiscardHandler),
@@ -36,10 +41,7 @@ func newServer(t *testing.T) (string, *servertest.Browser) {
 		t.Fatal(err)
 	}
 	handler = s
-	t.Cleanup(func() {
-		ts.Close()
-		s.Close()
-	})
+	t.Cleanup(ts.Close)
 	b := servertest.NewBrowser(t, url, url)
 	if err := b.SignUp(t.Context(), "joel", ""); err != nil {
 		t.Fatal(err)

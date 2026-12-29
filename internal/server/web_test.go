@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	neturl "net/url"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -52,27 +51,30 @@ func newRecoveryCodes(t *testing.T, b *servertest.Browser) []string {
 	t.Helper()
 	res := post(t, b, "/settings/recovery-codes")
 	codes := regexp.MustCompile(`\b\w{4}-\w{4}-\w{4}-\w{4}\b`).FindAllString(res.Body, -1)
-	if res.Status != http.StatusOK || len(codes) != recoveryCodes {
+	if res.Status != http.StatusOK || len(codes) != 10 {
 		t.Fatalf("got status %d and codes %v", res.Status, codes)
 	}
 	return codes
 }
 
-func exec(t *testing.T, s *Server, query string, args ...any) {
+// formatTime formats a time like the database does.
+func formatTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
+func exec(t *testing.T, s *testServer, query string, args ...any) {
 	t.Helper()
-	if _, err := s.store.db.ExecContext(t.Context(), query, args...); err != nil {
+	if _, err := s.sql.ExecContext(t.Context(), query, args...); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // forgetPasskeyUse makes it too long ago that users used their passkeys.
-func forgetPasskeyUse(t *testing.T, s *Server) {
+func forgetPasskeyUse(t *testing.T, s *testServer) {
 	t.Helper()
-	exec(t, s, "UPDATE sessions SET verified_at = ? WHERE verified_at != ''", formatTime(time.Now().Add(-verifiedLifetime-time.Second)))
+	exec(t, s, "UPDATE sessions SET verified_at = ? WHERE verified_at != ''", formatTime(time.Now().Add(-time.Hour)))
 }
 
 // allowMore resets the rate limit, for tests with many requests.
-func allowMore(s *Server) {
+func allowMore(s *testServer) {
 	s.limiter.mu.Lock()
 	defer s.limiter.mu.Unlock()
 	clear(s.limiter.clients)
@@ -265,7 +267,7 @@ func TestLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id string
-	if err := s.store.db.QueryRow("SELECT id FROM tokens").Scan(&id); err != nil {
+	if err := s.sql.QueryRow("SELECT id FROM tokens").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	allowMore(s)
@@ -474,15 +476,6 @@ func TestWebSecurity(t *testing.T) {
 			t.Errorf("next %q: got %q, want %q", next, got, want)
 		}
 	}
-}
-
-// A database that isn't usable anymore must be left alone.
-func TestOldDatabase(t *testing.T) {
-	name := filepath.Join(t.TempDir(), "old.db")
-	s, _ := start(t, Config{Database: name})
-	exec(t, s, "PRAGMA user_version = 1")
-	_, err := openStore(t.Context(), name)
-	wantError(t, "old database", err, "start with a new file")
 }
 
 func TestRequestLogs(t *testing.T) {

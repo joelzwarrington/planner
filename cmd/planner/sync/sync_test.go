@@ -17,6 +17,7 @@ import (
 	"charm.land/log/v2"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/server"
 	"joelw.dev/planner/internal/server/servertest"
 )
@@ -131,8 +132,12 @@ func startServer(t *testing.T) string {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	// Passkeys don't work with an IP address.
 	url := strings.Replace(ts.URL, "127.0.0.1", "localhost", 1)
-	s, err := server.New(t.Context(), server.Config{
-		Database: filepath.Join(t.TempDir(), "plannerd.db"),
+	store, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "plannerd.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	s, err := server.New(store, server.Config{
 		URL:      url,
 		MaxUsers: 10,
 		Logger:   slog.New(slog.DiscardHandler),
@@ -141,10 +146,7 @@ func startServer(t *testing.T) string {
 		t.Fatal(err)
 	}
 	handler = s
-	t.Cleanup(func() {
-		ts.Close()
-		s.Close()
-	})
+	t.Cleanup(ts.Close)
 	return url
 }
 
