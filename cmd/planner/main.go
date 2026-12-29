@@ -12,9 +12,9 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/events"
 	"joelw.dev/planner/cmd/planner/initialize"
-	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
 	"joelw.dev/planner/internal/planner"
@@ -27,8 +27,7 @@ func main() {
 	// for command output.
 	logger := log.New(os.Stderr)
 	ctx := log.WithContext(context.Background(), logger)
-	if err := newCommand().ExecuteContext(ctx); err != nil {
-		cli.Error(os.Stderr, err)
+	if err := command.Execute(ctx, newCommand()); err != nil {
 		os.Exit(1)
 	}
 }
@@ -42,9 +41,24 @@ func newCommand() *cobra.Command {
 	var showVersion bool
 	version := newVersionCommand()
 	cmd := &cobra.Command{
-		Use:          "planner",
-		Short:        "Manage tasks and calendar events",
-		Long:         "Manage tasks and calendar events.\n\nWithout a command, this shows them and keeps them synced.",
+		Use:   "planner",
+		Short: "Manage tasks and calendar events",
+		Long:  "Manage tasks and calendar events.\n\nRun planner without a command to open the terminal UI.",
+		Example: `  # Open the terminal UI
+  planner
+
+  # Create the files, with examples
+  planner init
+
+  # Add a task and an event
+  planner tasks add "Call Mom +Family @phone" --due tomorrow
+  planner events add "Team sync" --start "tomorrow 10:30" --every week
+
+  # List tasks in a project
+  planner tasks --project Family
+
+  # Sync with your other computers
+  planner sync`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		// main shows the error instead.
@@ -72,25 +86,26 @@ func newCommand() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVarP(&showVersion, "version", "v", false, "show the version of planner")
-	cmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "lowest `level` to log: "+strings.Join(logLevels, ", "))
+	cmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "lowest level to log: "+strings.Join(logLevels, ", "))
 	if err := cmd.RegisterFlagCompletionFunc("log-level", cobra.FixedCompletions(logLevels, cobra.ShellCompDirectiveNoFileComp)); err != nil {
 		panic(err) // only if the flag doesn't exist
 	}
 
-	// Grouping our commands lists them apart from Cobra's help and completion.
-	group := &cobra.Group{ID: "planner", Title: "Commands:"}
-	cmd.AddGroup(group)
-	for _, sub := range []*cobra.Command{
-		initialize.NewCommand(),
-		tasks.NewCommand(),
-		events.NewCommand(),
-		sync.NewCommand(),
-		version,
-	} {
-		sub.GroupID = group.ID
+	// Every command has a group, as help lists those without one first.
+	addGroup(cmd, "Tasks and events", tasks.NewCommand(), events.NewCommand())
+	addGroup(cmd, "This directory", initialize.NewCommand(), sync.NewCommand())
+	addGroup(cmd, "Other", version)
+	cmd.SetHelpCommandGroupID("Other")
+	return cmd
+}
+
+// addGroup adds commands that help lists under a title.
+func addGroup(cmd *cobra.Command, title string, subs ...*cobra.Command) {
+	cmd.AddGroup(&cobra.Group{ID: title, Title: title})
+	for _, sub := range subs {
+		sub.GroupID = title
 		cmd.AddCommand(sub)
 	}
-	return cmd
 }
 
 // newVersionCommand returns the "version" command, which --version runs too.

@@ -71,10 +71,10 @@ The text can include +projects, @contexts and key:value tags.`,
 		},
 	}
 	flags := cmd.Flags()
-	flags.StringVarP(&priority, "priority", "p", "", "priority `letter`, from A (highest) to Z")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "project `name` to add the task to (repeatable)")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "context `name` to add the task to (repeatable)")
-	flags.StringVarP(&due, "due", "d", "", "`date` the task is due")
+	flags.StringVarP(&priority, "priority", "p", "", "priority letter, from A (highest) to Z")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "project name to add the task to (repeatable)")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "context name to add the task to (repeatable)")
+	flags.StringVarP(&due, "due", "d", "", "date the task is due")
 	return cmd
 }
 
@@ -158,10 +158,10 @@ func newListCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.BoolVarP(&all, "all", "a", false, "include completed tasks")
 	flags.BoolVar(&done, "done", false, "list only completed tasks")
-	flags.StringVarP(&priority, "priority", "p", "", "only list tasks with this priority `letter`")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "only list tasks in the project with this `name` (repeatable, matches any)")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "only list tasks in the context with this `name` (repeatable, matches any)")
-	flags.StringVar(&due, "due", "", "only list tasks due on or before this `date`")
+	flags.StringVarP(&priority, "priority", "p", "", "only list tasks with this priority letter")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "only list tasks in the project with this name (repeatable, matches any)")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "only list tasks in the context with this name (repeatable, matches any)")
+	flags.StringVar(&due, "due", "", "only list tasks due on or before this date")
 	flags.BoolVar(&asJSON, "json", false, "print tasks as JSON")
 	cmd.MarkFlagsMutuallyExclusive("all", "done")
 	return cmd
@@ -215,11 +215,11 @@ func newEditCommand() *cobra.Command {
 		},
 	}
 	flags := cmd.Flags()
-	flags.StringVar(&description, "description", "", "new description `text`")
-	flags.StringVarP(&priority, "priority", "p", "", "new priority `letter`, from A (highest) to Z, or \"\" to remove it")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "project `name` to replace the projects with (repeatable), or \"\" to remove them")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "context `name` to replace the contexts with (repeatable), or \"\" to remove them")
-	flags.StringVarP(&due, "due", "d", "", "new due `date`, or \"\" to remove it")
+	flags.StringVar(&description, "description", "", "new description text")
+	flags.StringVarP(&priority, "priority", "p", "", "new priority letter, from A (highest) to Z, or \"\" to remove it")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "project name to replace the projects with (repeatable), or \"\" to remove them")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "context name to replace the contexts with (repeatable), or \"\" to remove them")
+	flags.StringVarP(&due, "due", "d", "", "new due date, or \"\" to remove it")
 	return cmd
 }
 

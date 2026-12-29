@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"errors"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -15,8 +14,8 @@ func TestMessages(t *testing.T) {
 	Success(cmd, "Added task %d: %s", 1, "Call\x1b[2J Mom 100%")
 	Info(cmd, "Nothing to do")
 	Warn(cmd, "Careful")
-	Error(&got, errors.New("line 1\nline 2\n"))
-	want := "✓ Added task 1: Call [2J Mom 100%\n𝑖 Nothing to do\n! Careful\n✗ line 1\n  line 2\n"
+	Info(cmd, "line 1\nline 2\n")
+	want := "✓ Added task 1: Call [2J Mom 100%\n𝑖 Nothing to do\n! Careful\n𝑖 line 1\n  line 2\n"
 	if got.String() != want {
 		t.Errorf("got\n%q\nwant\n%q", got.String(), want)
 	}

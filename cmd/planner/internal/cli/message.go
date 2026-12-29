@@ -7,13 +7,13 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/internal/theme"
 )
 
@@ -30,11 +30,6 @@ func Info(cmd *cobra.Command, format string, args ...any) {
 // Warn tells something that the user may need to act on.
 func Warn(cmd *cobra.Command, format string, args ...any) {
 	show(cmd.ErrOrStderr(), "!", func(t theme.Tokens) color.Color { return t.Warning }, fmt.Sprintf(format, args...))
-}
-
-// Error tells why a command failed.
-func Error(w io.Writer, err error) {
-	show(w, "✗", func(t theme.Tokens) color.Color { return t.Destructive }, err.Error())
 }
 
 // Count returns a number of things, such as "2 events".
@@ -54,16 +49,9 @@ func show(w io.Writer, symbol string, pick func(theme.Tokens) color.Color, messa
 	lipgloss.Fprintln(w, style.Render(symbol)+" "+clean(message))
 }
 
-// clean replaces control characters, such as those of an escape sequence, as items
-// may come from someone else. Lines after the first are indented to line up.
+// clean replaces control characters, and indents lines after the first to line up.
 func clean(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' {
-			return ' '
-		}
-		return r
-	}, strings.TrimSpace(s))
-	return strings.ReplaceAll(s, "\n", "\n  ")
+	return strings.ReplaceAll(command.Clean(s), "\n", "\n  ")
 }
 
 // tokens returns the colors for w. There are none if it doesn't have colors, or if
@@ -85,7 +73,7 @@ var (
 )
 
 func askTokens(out *os.File) (theme.Tokens, bool) {
-	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(out.Fd()) || !inForeground(os.Stdin) ||
+	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(out.Fd()) || !command.InForeground(os.Stdin) ||
 		colorprofile.Detect(out, os.Environ()) < colorprofile.ANSI {
 		return theme.Tokens{}, false
 	}

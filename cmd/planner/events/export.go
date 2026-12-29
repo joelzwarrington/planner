@@ -44,8 +44,8 @@ occurrence that was moved, all of it is exported.`,
 		},
 	}
 	flags := cmd.Flags()
-	flags.StringVarP(&output, "output", "o", "", "`file` to write to instead of stdout, replacing it if it exists")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "only export events in the project with this `name` (repeatable, matches any)")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "only export events in the context with this `name` (repeatable, matches any)")
+	flags.StringVarP(&output, "output", "o", "", "file to write to instead of stdout, replacing it if it exists")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "only export events in the project with this name (repeatable, matches any)")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "only export events in the context with this name (repeatable, matches any)")
 	return cmd
 }

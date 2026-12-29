@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/server"
@@ -25,8 +26,7 @@ const shutdownTimeout = 15 * time.Second
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := newCommand().ExecuteContext(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "plannerd:", err)
+	if err := command.Execute(ctx, newCommand()); err != nil {
 		os.Exit(1)
 	}
 }
@@ -57,13 +57,13 @@ Environment variables:
 			return serve(cmd.Context(), addr, config)
 		},
 	}
-	cmd.PersistentFlags().StringVar(&config.Database, "db", "plannerd.db", "database `file`, created if it doesn't exist")
+	cmd.PersistentFlags().StringVar(&config.Database, "db", "plannerd.db", "database file, created if it doesn't exist")
 	flags := cmd.Flags()
-	flags.StringVar(&addr, "addr", "localhost:8080", "`address` to listen on")
-	flags.StringVar(&publicURL, "url", "http://localhost:8080", "`address` that users connect to")
-	flags.StringVar(&config.PasskeyDomain, "passkey-domain", "", "`domain` that passkeys belong to, if not the host of --url but one that it's in")
-	flags.IntVar(&config.MaxUsers, "max-users", 100, "`number` of accounts that can be created")
-	flags.StringVar(&config.ClientIPHeader, "client-ip-header", "", "`header` that your proxy sets to the client's IP address, for rate limits")
+	flags.StringVar(&addr, "addr", "localhost:8080", "address to listen on")
+	flags.StringVar(&publicURL, "url", "http://localhost:8080", "address that users connect to")
+	flags.StringVar(&config.PasskeyDomain, "passkey-domain", "", "domain that passkeys belong to, if not the host of --url but one that it's in")
+	flags.IntVar(&config.MaxUsers, "max-users", 100, "number of accounts that can be created")
+	flags.StringVar(&config.ClientIPHeader, "client-ip-header", "", "header that your proxy sets to the client's IP address, for rate limits")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "backup <file>",
 		Short: "Copy the database to a new file, even while the server is running",

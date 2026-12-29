@@ -78,14 +78,14 @@ such as remind:1d or tz:America/Toronto.`,
 		},
 	}
 	flags := cmd.Flags()
-	flags.StringVarP(&start, "start", "s", "", "`when` it starts, as a date or \"date HH:MM\" (required)")
-	flags.StringVarP(&end, "end", "e", "", "`when` it ends, as a date, \"date HH:MM\", or HH:MM on the start date")
-	flags.StringVarP(&location, "location", "l", "", "where the event takes place, as `text`")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "project `name` to add the event to (repeatable)")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "context `name` to add the event to (repeatable)")
-	flags.StringVar(&every, "every", "", "`rule` for how often to repeat, such as day, 2weeks or mon,wed")
-	flags.StringVar(&until, "until", "", "last `date` the event can repeat on")
-	flags.StringVar(&notes, "notes", "", "notes about the event, as `text`")
+	flags.StringVarP(&start, "start", "s", "", "when it starts, as a date or \"date HH:MM\" (required)")
+	flags.StringVarP(&end, "end", "e", "", "when it ends, as a date, \"date HH:MM\", or HH:MM on the start date")
+	flags.StringVarP(&location, "location", "l", "", "where the event takes place, as text")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "project name to add the event to (repeatable)")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "context name to add the event to (repeatable)")
+	flags.StringVar(&every, "every", "", "rule for how often to repeat, such as day, 2weeks or mon,wed")
+	flags.StringVar(&until, "until", "", "last date the event can repeat on")
+	flags.StringVar(&notes, "notes", "", "notes about the event, as text")
 	if err := cmd.MarkFlagRequired("start"); err != nil {
 		panic(err)
 	}
@@ -160,10 +160,10 @@ func newListCommand() *cobra.Command {
 		},
 	}
 	flags := cmd.Flags()
-	flags.StringVar(&from, "from", "today", "first `date` to list")
-	flags.StringVar(&to, "to", "", "last `date` to list (default 6 days after --from)")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "only list events in the project with this `name` (repeatable, matches any)")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "only list events in the context with this `name` (repeatable, matches any)")
+	flags.StringVar(&from, "from", "today", "first date to list")
+	flags.StringVar(&to, "to", "", "last date to list (default 6 days after --from)")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "only list events in the project with this name (repeatable, matches any)")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "only list events in the context with this name (repeatable, matches any)")
 	flags.BoolVar(&asJSON, "json", false, "print events as JSON")
 	return cmd
 }
@@ -236,15 +236,15 @@ If only the start changes, the event keeps its duration.`,
 		},
 	}
 	flags := cmd.Flags()
-	flags.StringVar(&description, "description", "", "new description `text`")
-	flags.StringVarP(&start, "start", "s", "", "`when` it starts, as a date or \"date HH:MM\"")
-	flags.StringVarP(&end, "end", "e", "", "`when` it ends, as a date, \"date HH:MM\", or HH:MM on the start date, or \"\" to remove it")
-	flags.StringVarP(&location, "location", "l", "", "new location `text`, or \"\" to remove it")
-	flags.StringArrayVarP(&projects, "project", "P", nil, "project `name` to replace the projects with (repeatable), or \"\" to remove them")
-	flags.StringArrayVarP(&contexts, "context", "c", nil, "context `name` to replace the contexts with (repeatable), or \"\" to remove them")
-	flags.StringVar(&every, "every", "", "new `rule` for how often to repeat, such as day, 2weeks or mon,wed, or \"\" to stop repeating")
-	flags.StringVar(&until, "until", "", "last `date` the event can repeat on, or \"\" for no end")
-	flags.StringVar(&notes, "notes", "", "new notes `text`, or \"\" to remove them")
+	flags.StringVar(&description, "description", "", "new description text")
+	flags.StringVarP(&start, "start", "s", "", "when it starts, as a date or \"date HH:MM\"")
+	flags.StringVarP(&end, "end", "e", "", "when it ends, as a date, \"date HH:MM\", or HH:MM on the start date, or \"\" to remove it")
+	flags.StringVarP(&location, "location", "l", "", "new location text, or \"\" to remove it")
+	flags.StringArrayVarP(&projects, "project", "P", nil, "project name to replace the projects with (repeatable), or \"\" to remove them")
+	flags.StringArrayVarP(&contexts, "context", "c", nil, "context name to replace the contexts with (repeatable), or \"\" to remove them")
+	flags.StringVar(&every, "every", "", "new rule for how often to repeat, such as day, 2weeks or mon,wed, or \"\" to stop repeating")
+	flags.StringVar(&until, "until", "", "last date the event can repeat on, or \"\" for no end")
+	flags.StringVar(&notes, "notes", "", "new notes text, or \"\" to remove them")
 	return cmd
 }
 
@@ -289,7 +289,7 @@ events match, they're listed and none are removed.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&date, "date", "", "only skip the occurrence on this `date` (takes one event)")
+	cmd.Flags().StringVar(&date, "date", "", "only skip the occurrence on this date (takes one event)")
 	return cmd
 }
 
