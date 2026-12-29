@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"strings"
 	"testing"
@@ -64,5 +65,23 @@ func TestEditNeedsMoreThanLogLevel(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "nothing to change") {
 			t.Errorf("%s: got error %v, want nothing to change", items, err)
 		}
+	}
+}
+
+func TestVersion(t *testing.T) {
+	output := func(arg string) string {
+		t.Helper()
+		var out bytes.Buffer
+		cmd := newCommand()
+		cmd.SetArgs([]string{arg})
+		cmd.SetOut(&out)
+		if err := cmd.ExecuteContext(log.WithContext(t.Context(), log.New(io.Discard))); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	got, want := output("version"), output("--version")
+	if got != want || !strings.HasPrefix(got, "planner version ") {
+		t.Errorf("got %q, want the same as --version, %q", got, want)
 	}
 }

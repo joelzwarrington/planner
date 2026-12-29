@@ -39,11 +39,12 @@ var logLevels = []string{"debug", "info", "warn", "error"}
 
 func newCommand() *cobra.Command {
 	var logLevel string
+	var showVersion bool
+	version := newVersionCommand()
 	cmd := &cobra.Command{
 		Use:          "planner",
 		Short:        "Manage tasks and calendar events",
 		Long:         "Manage tasks and calendar events.\n\nWithout a command, this shows them and keeps them synced.",
-		Version:      planner.Version(),
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		// main shows the error instead.
@@ -60,6 +61,9 @@ func newCommand() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if showVersion {
+				return version.RunE(cmd, args)
+			}
 			if term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()) {
 				return tui.Run(cmd.Context())
 			}
@@ -67,6 +71,7 @@ func newCommand() *cobra.Command {
 		},
 	}
 
+	cmd.Flags().BoolVarP(&showVersion, "version", "v", false, "show the version of planner")
 	cmd.PersistentFlags().StringVar(&logLevel, "log-level", "info", "lowest `level` to log: "+strings.Join(logLevels, ", "))
 	if err := cmd.RegisterFlagCompletionFunc("log-level", cobra.FixedCompletions(logLevels, cobra.ShellCompDirectiveNoFileComp)); err != nil {
 		panic(err) // only if the flag doesn't exist
@@ -80,9 +85,23 @@ func newCommand() *cobra.Command {
 		tasks.NewCommand(),
 		events.NewCommand(),
 		sync.NewCommand(),
+		version,
 	} {
 		sub.GroupID = group.ID
 		cmd.AddCommand(sub)
 	}
 	return cmd
+}
+
+// newVersionCommand returns the "version" command, which --version runs too.
+func newVersionCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Show the version of planner",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), "planner version", planner.Version())
+			return err
+		},
+	}
 }
