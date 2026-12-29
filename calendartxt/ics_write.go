@@ -1,4 +1,4 @@
-package ics
+package calendartxt
 
 import (
 	"bytes"
@@ -14,23 +14,21 @@ import (
 	"unicode/utf8"
 
 	"github.com/emersion/go-ical"
-
-	"joelw.dev/planner/calendartxt"
 )
 
-// Write writes events to w as an iCalendar file. If any event can't be
+// WriteICS writes events to w as an iCalendar file. If any event can't be
 // represented, it returns an error without writing anything.
 //
 // An event's ID is used as its UID. One without an ID gets a UID made from its
 // contents, which stays the same until the event is changed. Projects are written
 // as categories, and along with contexts are also left in the title.
-func Write(w io.Writer, events []calendartxt.Event) error {
-	if err := calendartxt.Write(io.Discard, events); err != nil {
-		return fmt.Errorf("ics: %w", err)
+func WriteICS(w io.Writer, events []Event) error {
+	if err := Write(io.Discard, events); err != nil {
+		return err
 	}
-	wr := &writer{
+	wr := &icsWriter{
 		now:     time.Now().UTC(),
-		masters: make(map[string]calendartxt.Event),
+		masters: make(map[string]Event),
 		zones:   make(map[string][2]time.Time),
 	}
 	for i, e := range events {
@@ -38,7 +36,7 @@ func Write(w io.Writer, events []calendartxt.Event) error {
 			continue
 		}
 		if _, exists := wr.masters[e.ID]; exists {
-			return fmt.Errorf("ics: event %d: another event has the same id %q", i+1, e.ID)
+			return fmt.Errorf("calendartxt: event %d: another event has the same id %q", i+1, e.ID)
 		}
 		wr.masters[e.ID] = e
 	}
@@ -61,15 +59,15 @@ func Write(w io.Writer, events []calendartxt.Event) error {
 		// The encoder doesn't allow this.
 		buf.WriteString("BEGIN:VCALENDAR\r\nPRODID:-//joelw.dev//planner//EN\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n")
 	} else if err := ical.NewEncoder(&buf).Encode(cal); err != nil {
-		return fmt.Errorf("ics: %w", err)
+		return fmt.Errorf("calendartxt: %w", err)
 	}
 	_, err := w.Write(fold(buf.Bytes()))
 	return err
 }
 
-// UIDs returns the UID that [Write] gives each of the events. For one without an
+// UIDs returns the UID that [WriteICS] gives each of the events. For one without an
 // ID, that's how to recognize it in a file that was written earlier.
-func UIDs(events []calendartxt.Event) []string {
+func UIDs(events []Event) []string {
 	uids := make([]string, len(events))
 	made := make(map[string]bool)
 	for i, e := range events {
@@ -86,10 +84,10 @@ func UIDs(events []calendartxt.Event) []string {
 	return uids
 }
 
-type writer struct {
+type icsWriter struct {
 	now     time.Time
-	masters map[string]calendartxt.Event // by ID, without replaced occurrences
-	zones   map[string][2]time.Time      // first and last times used in each zone
+	masters map[string]Event        // by ID, without replaced occurrences
+	zones   map[string][2]time.Time // first and last times used in each zone
 }
 
 func set(comp *ical.Component, name, value string) *ical.Prop {
@@ -104,7 +102,7 @@ func setText(comp *ical.Component, name, value string) {
 	}
 }
 
-func (w *writer) event(e calendartxt.Event, uid string) *ical.Component {
+func (w *icsWriter) event(e Event, uid string) *ical.Component {
 	comp := ical.NewComponent(ical.CompEvent)
 	setText(comp, ical.PropUID, uid)
 	set(comp, ical.PropDateTimeStamp, w.now.Format(dateTimeLayout)+"Z")
@@ -155,15 +153,15 @@ func (w *writer) event(e calendartxt.Event, uid string) *ical.Component {
 	for _, value := range e.Attachments {
 		set(comp, ical.PropAttach, value)
 	}
-	if e.Organizer != (calendartxt.Person{}) {
+	if e.Organizer != (Person{}) {
 		setPerson(comp, ical.PropOrganizer, e.Organizer)
 	}
 	for _, a := range e.Attendees {
 		prop := setPerson(comp, ical.PropAttendee, a.Person)
-		if value := keyOf(responses, a.Response); value != "" {
+		if value := keyOf(icsResponses, a.Response); value != "" {
 			prop.Set(ical.ParamParticipationStatus, value)
 		}
-		if value := keyOf(roles, a.Role); value != "" {
+		if value := keyOf(icsRoles, a.Role); value != "" {
 			prop.Set(ical.ParamRole, value)
 		}
 	}
@@ -182,7 +180,7 @@ func (w *writer) event(e calendartxt.Event, uid string) *ical.Component {
 		alarm := ical.NewComponent(ical.CompAlarm)
 		set(alarm, ical.PropAction, "DISPLAY")
 		setText(alarm, ical.PropDescription, cmp.Or(e.Summary(), "Reminder"))
-		set(alarm, ical.PropTrigger, formatDuration(-before))
+		set(alarm, ical.PropTrigger, formatICSDuration(-before))
 		comp.Children = append(comp.Children, alarm)
 	}
 	return comp
@@ -190,11 +188,11 @@ func (w *writer) event(e calendartxt.Event, uid string) *ical.Component {
 
 // zone returns t in the zone that it should be written in and the zone's name.
 // The name is "UTC", or empty for a time that's local wherever it's read.
-func (w *writer) zone(e calendartxt.Event, t time.Time, name string) (time.Time, string) {
+func (w *icsWriter) zone(e Event, t time.Time, name string) (time.Time, string) {
 	if name == "" {
 		name = zoneName(t.Location())
 	}
-	if loc, ok := loadZone(name); ok {
+	if loc, ok := lookupZone(name); ok {
 		return t.In(loc), name
 	}
 	if e.Repeat == nil && len(e.Also) == 0 {
@@ -203,7 +201,7 @@ func (w *writer) zone(e calendartxt.Event, t time.Time, name string) (time.Time,
 	return t, ""
 }
 
-func (w *writer) setTime(comp *ical.Component, name, zone string, allDay bool, times ...time.Time) {
+func (w *icsWriter) setTime(comp *ical.Component, name, zone string, allDay bool, times ...time.Time) {
 	var values []string
 	for _, t := range times {
 		switch {
@@ -234,7 +232,7 @@ func (w *writer) setTime(comp *ical.Component, name, zone string, allDay bool, t
 }
 
 // setRepeat needs e.Start to be in the given zone.
-func (w *writer) setRepeat(comp *ical.Component, e calendartxt.Event, zone string) {
+func (w *icsWriter) setRepeat(comp *ical.Component, e Event, zone string) {
 	if e.Repeat != nil {
 		set(comp, ical.PropRecurrenceRule, formatRule(e, zone))
 	}
@@ -255,7 +253,7 @@ func (w *writer) setRepeat(comp *ical.Component, e calendartxt.Event, zone strin
 			continue
 		}
 		// Exceptions are for a time, so skip each one that's on the date.
-		at := onDate(date, e.Start)
+		at := onDate(date, e.Start, e.Start.Location())
 		except = append(except, at)
 		for _, t := range also {
 			if sameDate(t, date) && !t.Equal(at) {
@@ -268,7 +266,7 @@ func (w *writer) setRepeat(comp *ical.Component, e calendartxt.Event, zone strin
 	}
 }
 
-func (w *writer) setReplaces(comp *ical.Component, e calendartxt.Event) {
+func (w *icsWriter) setReplaces(comp *ical.Component, e Event) {
 	if e.Replaces.IsZero() {
 		return
 	}
@@ -281,7 +279,7 @@ func (w *writer) setReplaces(comp *ical.Component, e calendartxt.Event) {
 		return
 	}
 	start, zone := w.zone(original, original.Start, original.TimeZone)
-	at := onDate(e.Replaces, start)
+	at := onDate(e.Replaces, start, start.Location())
 	for _, t := range original.Also {
 		// An extra occurrence can be at another time of day, but the rule's own
 		// one comes first if both are on the date.
@@ -292,7 +290,7 @@ func (w *writer) setReplaces(comp *ical.Component, e calendartxt.Event) {
 	w.setTime(comp, ical.PropRecurrenceID, zone, false, at)
 }
 
-func occursAt(e calendartxt.Event, t time.Time) bool {
+func occursAt(e Event, t time.Time) bool {
 	e.Except = nil
 	for o := range e.Occurrences(t, t.Add(time.Second)) {
 		if o.Start.Equal(t) {
@@ -302,9 +300,9 @@ func occursAt(e calendartxt.Event, t time.Time) bool {
 	return false
 }
 
-func formatRule(e calendartxt.Event, zone string) string {
+func formatRule(e Event, zone string) string {
 	r := e.Repeat
-	parts := []string{"FREQ=" + keyOf(units, r.Unit)}
+	parts := []string{"FREQ=" + keyOf(icsUnits, r.Unit)}
 	add := func(key, value string) {
 		if value != "" {
 			parts = append(parts, key+"="+value)
@@ -332,30 +330,20 @@ func formatRule(e calendartxt.Event, zone string) string {
 	add("BYMONTH", joinFunc(r.Months, func(m time.Month) string { return strconv.Itoa(int(m)) }))
 	add("BYYEARDAY", joinFunc(r.YearDays, strconv.Itoa))
 	add("BYMONTHDAY", joinFunc(r.MonthDays, strconv.Itoa))
-	add("BYDAY", joinFunc(r.Weekdays, func(d calendartxt.Weekday) string {
+	add("BYDAY", joinFunc(r.Weekdays, func(d Weekday) string {
 		if d.N != 0 {
-			return strconv.Itoa(d.N) + weekdays[d.Day]
+			return strconv.Itoa(d.N) + icsWeekdays[d.Day]
 		}
-		return weekdays[d.Day]
+		return icsWeekdays[d.Day]
 	}))
 	add("BYSETPOS", joinFunc(r.Positions, strconv.Itoa))
 	if r.WeekStart != nil {
-		add("WKST", weekdays[*r.WeekStart])
+		add("WKST", icsWeekdays[*r.WeekStart])
 	}
 	return strings.Join(parts, ";")
 }
 
-func joinFunc[T any](items []T, format func(T) string) string {
-	var words []string
-	for _, item := range items {
-		words = append(words, format(item))
-	}
-	return strings.Join(words, ",")
-}
-
-func formatFloat(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
-
-func formatDuration(d time.Duration) string {
+func formatICSDuration(d time.Duration) string {
 	sign := ""
 	if d < 0 {
 		sign, d = "-", -d
@@ -382,7 +370,7 @@ func formatDuration(d time.Duration) string {
 	return s
 }
 
-func setPerson(comp *ical.Component, name string, p calendartxt.Person) ical.Params {
+func setPerson(comp *ical.Component, name string, p Person) ical.Params {
 	address := noAddress
 	if p.Email != "" {
 		address = p.Email
@@ -399,10 +387,10 @@ func setPerson(comp *ical.Component, name string, p calendartxt.Person) ical.Par
 
 // timezone describes a zone for programs that don't know its name. It lists each
 // change to the clocks, up to ten years from now or the last time it's used.
-func (w *writer) timezone(name string) *ical.Component {
+func (w *icsWriter) timezone(name string) *ical.Component {
 	comp := ical.NewComponent(ical.CompTimezone)
 	set(comp, ical.PropTimezoneID, name)
-	loc, _ := loadZone(name)
+	loc, _ := lookupZone(name)
 	used := w.zones[name]
 	last := w.now.AddDate(10, 0, 0)
 	if used[1].After(last) {

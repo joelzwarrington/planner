@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
-	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -35,9 +35,9 @@ occurrence that was moved, all of it is exported.`,
 			}
 			events = planner.FilterEvents(events, wantProjects, wantContexts)
 			if output == "" || output == "-" {
-				return ics.Write(cmd.OutOrStdout(), events)
+				return calendartxt.WriteICS(cmd.OutOrStdout(), events)
 			}
-			if err := planner.WriteFile(output, func(w io.Writer) error { return ics.Write(w, events) }); err != nil {
+			if err := planner.WriteFile(output, func(w io.Writer) error { return calendartxt.WriteICS(w, events) }); err != nil {
 				return err
 			}
 			cli.Success(cmd, "Exported %s to %s", cli.Count(len(events), "event"), output)

@@ -1,15 +1,8 @@
-// Package ics converts calendar events to and from the iCalendar (.ics) format
-// defined by RFC 5545.
-package ics
+package calendartxt
 
-import (
-	"strings"
-	"time"
+import "strings"
 
-	"joelw.dev/planner/calendartxt"
-)
-
-// Warning describes part of a calendar that was left out or changed by Parse.
+// Warning describes part of a calendar that was left out or changed by ParseICS.
 type Warning struct {
 	UID     string // the event's UID in the file, if it has one
 	Summary string // the event's title
@@ -37,25 +30,25 @@ const (
 	noAddress = "invalid:nomail"
 )
 
-// The names used by the format for values of an event's fields.
+// The names used by iCalendar for values of an event's fields.
 var (
-	units = map[string]calendartxt.Unit{
-		"DAILY":   calendartxt.Day,
-		"WEEKLY":  calendartxt.Week,
-		"MONTHLY": calendartxt.Month,
-		"YEARLY":  calendartxt.Year,
+	icsUnits = map[string]Unit{
+		"DAILY":   Day,
+		"WEEKLY":  Week,
+		"MONTHLY": Month,
+		"YEARLY":  Year,
 	}
-	weekdays  = []string{"SU", "MO", "TU", "WE", "TH", "FR", "SA"}
-	responses = map[string]calendartxt.Response{
-		"ACCEPTED":  calendartxt.Accepted,
-		"DECLINED":  calendartxt.Declined,
-		"TENTATIVE": calendartxt.Maybe,
-		"DELEGATED": calendartxt.Delegated,
+	icsWeekdays  = []string{"SU", "MO", "TU", "WE", "TH", "FR", "SA"}
+	icsResponses = map[string]Response{
+		"ACCEPTED":  Accepted,
+		"DECLINED":  Declined,
+		"TENTATIVE": Maybe,
+		"DELEGATED": Delegated,
 	}
-	roles = map[string]calendartxt.Role{
-		"CHAIR":           calendartxt.Chair,
-		"OPT-PARTICIPANT": calendartxt.Optional,
-		"NON-PARTICIPANT": calendartxt.Informed,
+	icsRoles = map[string]Role{
+		"CHAIR":           Chair,
+		"OPT-PARTICIPANT": Optional,
+		"NON-PARTICIPANT": Informed,
 	}
 )
 
@@ -103,20 +96,4 @@ func splitList(s string) []string {
 		}
 	}
 	return append(items, s[start:])
-}
-
-// onDate combines the calendar date of date with the clock reading of clock.
-func onDate(date, clock time.Time) time.Time {
-	y, m, d := date.Date()
-	return time.Date(y, m, d, clock.Hour(), clock.Minute(), clock.Second(), 0, clock.Location())
-}
-
-func sameDate(a, b time.Time) bool {
-	return a.Format(dateLayout) == b.Format(dateLayout)
-}
-
-// utcDate returns the calendar date of t as midnight UTC.
-func utcDate(t time.Time) time.Time {
-	y, m, d := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }

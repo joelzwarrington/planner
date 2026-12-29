@@ -11,7 +11,6 @@ import (
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/internal/cli"
-	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -44,7 +43,7 @@ file.`,
 				defer f.Close()
 				in, name = f, args[0]
 			}
-			imported, warnings, err := ics.Parse(in, time.Local)
+			imported, warnings, err := calendartxt.ParseICS(in, time.Local)
 			if err != nil {
 				return fmt.Errorf("can't read %s as iCalendar: %w", name, planner.WithoutPackage(err))
 			}

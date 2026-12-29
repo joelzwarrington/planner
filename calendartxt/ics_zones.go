@@ -1,4 +1,4 @@
-package ics
+package calendartxt
 
 import (
 	"os"
@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// loadZone loads the zone with an IANA name.
-func loadZone(name string) (*time.Location, bool) {
+// lookupZone loads the zone with an IANA name.
+func lookupZone(name string) (*time.Location, bool) {
 	if name == "" || name == "Local" {
 		return nil, false
 	}
@@ -21,7 +21,7 @@ func zoneName(loc *time.Location) string {
 	if loc == time.Local && name == "Local" {
 		name = systemZone()
 	}
-	if _, ok := loadZone(name); !ok {
+	if _, ok := lookupZone(name); !ok {
 		return ""
 	}
 	return name
@@ -58,7 +58,7 @@ func findZone(tzid string) (string, bool) {
 		return name, true
 	}
 	for name := strings.TrimPrefix(tzid, "/"); name != ""; {
-		if _, ok := loadZone(name); ok {
+		if _, ok := lookupZone(name); ok {
 			return name, true
 		}
 		_, name, _ = strings.Cut(name, "/")

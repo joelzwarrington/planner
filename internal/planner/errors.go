@@ -9,7 +9,7 @@ func WithoutPackage(err error) error {
 		return nil
 	}
 	message := err.Error()
-	for _, name := range []string{"calendartxt: ", "todotxt: ", "ics: ", "ical: "} {
+	for _, name := range []string{"calendartxt: ", "todotxt: ", "ical: "} {
 		message = strings.TrimPrefix(message, name)
 	}
 	if message == err.Error() {

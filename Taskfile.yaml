@@ -16,7 +16,7 @@ tasks:
     cmd: go install ./cmd/...
 
   test:
-    desc: Run tests, e.g. task test -- -run TestName ./ics
+    desc: Run tests, e.g. task test -- -run TestName ./calendartxt
     cmd: go test -race {{.CLI_ARGS | default "./..."}}
 
   demo:

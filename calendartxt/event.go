@@ -1,6 +1,6 @@
 // Package calendartxt reads and writes calendar events as plain text, one event
 // per line. It is a companion to the todo.txt format, and can represent most of
-// what an iCalendar (.ics) event can.
+// what an iCalendar (.ics) event can, which it also converts to and from.
 //
 // See README.md for a description of the format.
 package calendartxt

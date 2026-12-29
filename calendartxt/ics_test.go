@@ -1,4 +1,4 @@
-package ics
+package calendartxt
 
 import (
 	"bytes"
@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"joelw.dev/planner/calendartxt"
 )
 
 func zone(t testing.TB, name string) *time.Location {
@@ -21,7 +19,7 @@ func zone(t testing.TB, name string) *time.Location {
 	return loc
 }
 
-func lines(events []calendartxt.Event) string {
+func lines(events []Event) string {
 	var b strings.Builder
 	for _, e := range events {
 		b.WriteString(e.Raw() + "\n")
@@ -33,7 +31,7 @@ func wrap(event string) string {
 	return "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\n" + event + "\nEND:VEVENT\nEND:VCALENDAR\n"
 }
 
-func TestParse(t *testing.T) {
+func TestParseICS(t *testing.T) {
 	data, err := os.ReadFile("testdata/mixed.ics")
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +55,7 @@ func TestParse(t *testing.T) {
 		string(data),
 		"\ufeff" + strings.ReplaceAll(string(data), "\n", "\r\n"),
 	} {
-		events, warnings, err := Parse(strings.NewReader(input), zone(t, "America/Chicago"))
+		events, warnings, err := ParseICS(strings.NewReader(input), zone(t, "America/Chicago"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +73,7 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestParseEvent(t *testing.T) {
+func TestParseICSEvent(t *testing.T) {
 	tests := []struct {
 		name, event string
 		want        string // empty if it's left out
@@ -95,7 +93,7 @@ func TestParseEvent(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			events, warnings, err := Parse(strings.NewReader(wrap(tt.event)), time.UTC)
+			events, warnings, err := ParseICS(strings.NewReader(wrap(tt.event)), time.UTC)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -110,17 +108,17 @@ func TestParseEvent(t *testing.T) {
 	}
 }
 
-func TestParseInvalid(t *testing.T) {
+func TestParseICSInvalid(t *testing.T) {
 	for _, input := range []string{"", "hello", "BEGIN:VEVENT\nEND:VEVENT\n", "BEGIN:VCALENDAR\nBEGIN:VEVENT\n"} {
-		if _, _, err := Parse(strings.NewReader(input), time.UTC); err == nil {
-			t.Errorf("Parse(%q) got no error", input)
+		if _, _, err := ParseICS(strings.NewReader(input), time.UTC); err == nil {
+			t.Errorf("ParseICS(%q) got no error", input)
 		}
 	}
 }
 
-func parseLines(t testing.TB, text string, loc *time.Location) []calendartxt.Event {
+func parseLines(t testing.TB, text string, loc *time.Location) []Event {
 	t.Helper()
-	events, err := calendartxt.Parse(strings.NewReader(text), loc)
+	events, err := Parse(strings.NewReader(text), loc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +143,7 @@ func TestRoundTrip(t *testing.T) {
 `
 	loc := zone(t, "America/Chicago")
 	var buf bytes.Buffer
-	if err := Write(&buf, parseLines(t, text, loc)); err != nil {
+	if err := WriteICS(&buf, parseLines(t, text, loc)); err != nil {
 		t.Fatal(err)
 	}
 	for line := range strings.SplitSeq(buf.String(), "\r\n") {
@@ -153,7 +151,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Errorf("line is longer than 75 bytes: %s", line)
 		}
 	}
-	events, warnings, err := Parse(&buf, loc)
+	events, warnings, err := ParseICS(&buf, loc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,13 +163,13 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWrite(t *testing.T) {
+func TestWriteICS(t *testing.T) {
 	const text = `2027-01-05 10:30-11:00 Team sync +Launch every:tue until:2027-06-30 except:2027-02-02 remind:1h30m id:sync
 2027-01-13 09:00 Moved id:sync replaces:2027-01-12
 2027-01-01..2027-01-02 Trip id:trip
 `
 	var buf bytes.Buffer
-	if err := Write(&buf, parseLines(t, text, zone(t, "America/Phoenix"))); err != nil {
+	if err := WriteICS(&buf, parseLines(t, text, zone(t, "America/Phoenix"))); err != nil {
 		t.Fatal(err)
 	}
 	got := regexp.MustCompile(`DTSTAMP:\d{8}T\d{6}Z`).ReplaceAllString(buf.String(), "DTSTAMP:NOW")
@@ -228,9 +226,9 @@ END:VCALENDAR
 	}
 }
 
-func TestWriteTimezoneChanges(t *testing.T) {
+func TestWriteICSTimezoneChanges(t *testing.T) {
 	var buf bytes.Buffer
-	if err := Write(&buf, parseLines(t, "2027-01-05 10:30 A tz:America/Toronto\n", time.UTC)); err != nil {
+	if err := WriteICS(&buf, parseLines(t, "2027-01-05 10:30 A tz:America/Toronto\n", time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	const want = "BEGIN:DAYLIGHT\r\nDTSTART:20270314T020000\r\nTZNAME:EDT\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\nEND:DAYLIGHT\r\n" +
@@ -240,10 +238,10 @@ func TestWriteTimezoneChanges(t *testing.T) {
 	}
 }
 
-func TestWriteUIDs(t *testing.T) {
+func TestWriteICSUIDs(t *testing.T) {
 	uids := func(text string) []string {
 		var buf bytes.Buffer
-		if err := Write(&buf, parseLines(t, text, time.UTC)); err != nil {
+		if err := WriteICS(&buf, parseLines(t, text, time.UTC)); err != nil {
 			t.Fatal(err)
 		}
 		return regexp.MustCompile(`UID:\S+`).FindAllString(buf.String(), -1)
@@ -257,24 +255,24 @@ func TestWriteUIDs(t *testing.T) {
 	}
 }
 
-func TestWriteInvalid(t *testing.T) {
-	for name, events := range map[string][]calendartxt.Event{
+func TestWriteICSInvalid(t *testing.T) {
+	for name, events := range map[string][]Event{
 		"no start":     {{Description: "A"}},
 		"duplicate id": parseLines(t, "2027-01-01 A id:x\n2027-01-02 B id:x\n", time.UTC),
 	} {
 		var buf bytes.Buffer
-		if err := Write(&buf, events); err == nil || buf.Len() > 0 {
+		if err := WriteICS(&buf, events); err == nil || buf.Len() > 0 {
 			t.Errorf("%s: got error %v and wrote %q", name, err, buf.String())
 		}
 	}
 }
 
-func TestWriteEmpty(t *testing.T) {
+func TestWriteICSEmpty(t *testing.T) {
 	var buf bytes.Buffer
-	if err := Write(&buf, nil); err != nil {
+	if err := WriteICS(&buf, nil); err != nil {
 		t.Fatal(err)
 	}
-	events, warnings, err := Parse(&buf, time.UTC)
+	events, warnings, err := ParseICS(&buf, time.UTC)
 	if len(events) > 0 || len(warnings) > 0 || err != nil {
 		t.Errorf("got %v, %v, %v", events, warnings, err)
 	}
@@ -289,14 +287,14 @@ func TestLocalZone(t *testing.T) {
 
 func TestWindowsZones(t *testing.T) {
 	for windows, name := range windowsZones {
-		if _, ok := loadZone(name); !ok {
+		if _, ok := lookupZone(name); !ok {
 			t.Errorf("%s: unknown zone %q", windows, name)
 		}
 	}
 }
 
-// FuzzParse checks that events from any file can be saved and written again.
-func FuzzParse(f *testing.F) {
+// FuzzParseICS checks that events from any file can be saved and written again.
+func FuzzParseICS(f *testing.F) {
 	data, err := os.ReadFile("testdata/mixed.ics")
 	if err != nil {
 		f.Fatal(err)
@@ -306,25 +304,25 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, input string) {
 		// A hang would otherwise go unnoticed until the fuzzer's time is up.
 		defer time.AfterFunc(5*time.Second, func() { panic("too slow") }).Stop()
-		events, _, err := Parse(strings.NewReader(input), time.UTC)
+		events, _, err := ParseICS(strings.NewReader(input), time.UTC)
 		if err != nil {
 			return
 		}
 		var buf bytes.Buffer
-		if err := calendartxt.Write(&buf, events); err != nil {
-			t.Fatalf("calendartxt.Write: %v", err)
+		if err := Write(&buf, events); err != nil {
+			t.Fatalf("Write: %v", err)
 		}
-		if _, err := calendartxt.Parse(&buf, time.UTC); err != nil {
-			t.Fatalf("calendartxt.Parse: %v", err)
+		if _, err := Parse(&buf, time.UTC); err != nil {
+			t.Fatalf("Parse: %v", err)
 		}
 		buf.Reset()
-		if err := Write(&buf, events); err != nil {
+		if err := WriteICS(&buf, events); err != nil {
 			if strings.Contains(err.Error(), "same id") {
 				return
 			}
-			t.Fatalf("Write: %v", err)
+			t.Fatalf("WriteICS: %v", err)
 		}
-		again, _, err := Parse(&buf, time.UTC)
+		again, _, err := ParseICS(&buf, time.UTC)
 		if err != nil || len(again) != len(events) {
 			t.Fatalf("read back %d events of %d: %v", len(again), len(events), err)
 		}

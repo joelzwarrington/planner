@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/ics"
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -22,7 +21,7 @@ func writeICS(t *testing.T, text string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := ics.Write(&b, events); err != nil {
+		if err := calendartxt.WriteICS(&b, events); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -175,7 +174,7 @@ func TestImportReplacementOfEventWithoutID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := ics.UIDs(events)[0]
+	id := calendartxt.UIDs(events)[0]
 	writeICS(t, "2027-01-05 10:30 Sync every:tue id:"+id+"\n2027-01-13 10:30 Sync id:"+id+" replaces:2027-01-12\n")
 	if _, err := run(t, "import", "in.ics"); err != nil {
 		t.Fatal(err)

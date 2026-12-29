@@ -1,6 +1,6 @@
 # calendartxt
 
-Parses calendar.txt format
+Parses calendar.txt format, and converts it to and from iCalendar (`.ics`)
 
 ```text
 2026-12-25 Christmas
@@ -78,3 +78,22 @@ original := events[upcoming[0].Index]
 events[0].Location = "Mount Royal"
 err = calendartxt.Write(out, events)
 ```
+
+## iCalendar
+
+```go
+events, warnings, err := calendartxt.ParseICS(file, time.Local)
+for _, w := range warnings {
+	fmt.Println(w) // Drink water: hourly repeats aren't supported, left out the event
+}
+
+err = calendartxt.WriteICS(out, events)
+```
+
+| calendar.txt        | iCalendar                                            |
+| ------------------- | ---------------------------------------------------- |
+| `id:`               | `UID`, made from the event's contents if there's none |
+| `+project`          | `CATEGORIES`, and in the title                       |
+| `@context`          | In the title                                         |
+| Other `key:value`   | `X-CALENDARTXT-TAG`                                  |
+| `replaces:`         | `RECURRENCE-ID`                                      |

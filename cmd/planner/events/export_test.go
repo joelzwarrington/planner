@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/ics"
 )
 
 func TestExport(t *testing.T) {
@@ -34,7 +33,7 @@ func TestExport(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			events, warnings, err := ics.Parse(strings.NewReader(out), time.Local)
+			events, warnings, err := calendartxt.ParseICS(strings.NewReader(out), time.Local)
 			if err != nil || len(warnings) > 0 {
 				t.Fatal(err, warnings)
 			}

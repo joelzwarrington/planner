@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/ics"
 	"joelw.dev/planner/syncer"
 	"joelw.dev/planner/todotxt"
 )
@@ -68,7 +67,7 @@ var eventKind = kind[calendartxt.Event]{
 	replaces:   func(e calendartxt.Event) bool { return !e.Replaces.IsZero() },
 	occurrence: func(e calendartxt.Event) string { return FormatDate(e.Replaces) },
 	// Events keep the UID they already have in exported calendars.
-	ids: ics.UIDs,
+	ids: calendartxt.UIDs,
 }
 
 // CheckItem returns an error if text isn't valid for an item with the given kind

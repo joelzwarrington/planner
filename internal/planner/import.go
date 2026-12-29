@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"joelw.dev/planner/calendartxt"
-	"joelw.dev/planner/ics"
 )
 
 // ImportResult is what [ImportEvents] changed.
@@ -16,7 +15,7 @@ type ImportResult struct {
 	Removed []int               // indexes in the existing events
 	Skipped int                 // number of imported events that changed nothing
 
-	Warnings []ics.Warning
+	Warnings []calendartxt.Warning
 }
 
 // Changed reports whether Events is different from the existing events.
@@ -53,7 +52,7 @@ func ImportEvents(existing, imported []calendartxt.Event, update bool) ImportRes
 			index[keyOf(e)] = i
 		}
 	}
-	for i, uid := range ics.UIDs(existing) {
+	for i, uid := range calendartxt.UIDs(existing) {
 		if _, exists := index[eventKey{id: uid}]; existing[i].ID == "" && !exists {
 			index[eventKey{id: uid}] = i
 		}
@@ -64,7 +63,7 @@ func ImportEvents(existing, imported []calendartxt.Event, update bool) ImportRes
 	series := make(map[string]bool) // IDs of existing events that were imported
 	for _, e := range imported {
 		warn := func(problem string) {
-			result.Warnings = append(result.Warnings, ics.Warning{UID: e.ID, Summary: e.Summary(), Problem: problem})
+			result.Warnings = append(result.Warnings, calendartxt.Warning{UID: e.ID, Summary: e.Summary(), Problem: problem})
 		}
 		if e.ID == "" {
 			warn("it has no ID, importing it again will add a copy")

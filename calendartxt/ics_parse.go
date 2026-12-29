@@ -1,4 +1,4 @@
-package ics
+package calendartxt
 
 import (
 	"bufio"
@@ -13,23 +13,22 @@ import (
 	"time"
 
 	"github.com/emersion/go-ical"
-
-	"joelw.dev/planner/calendartxt"
 )
 
-// Parse reads the events in an iCalendar file. Events without a time zone are in
-// loc, and so are those in UTC unless they repeat.
+// ParseICS reads the events in an iCalendar (.ics) file, as defined by RFC 5545.
+// Events without a time zone are in loc, and so are those in UTC unless they
+// repeat.
 //
-// Anything that a calendartxt.Event can't represent is left out and reported as
-// a warning, except for bookkeeping such as when an event was last changed, and
-// properties that aren't part of the standard. The error is for input that isn't
-// valid iCalendar.
-func Parse(r io.Reader, loc *time.Location) ([]calendartxt.Event, []Warning, error) {
+// Anything that an Event can't represent is left out and reported as a warning,
+// except for bookkeeping such as when an event was last changed, and properties
+// that aren't part of the standard. The error is for input that isn't valid
+// iCalendar.
+func ParseICS(r io.Reader, loc *time.Location) ([]Event, []Warning, error) {
 	br := bufio.NewReader(r)
 	if bom, _ := br.Peek(3); string(bom) == "\ufeff" {
 		br.Discard(3)
 	}
-	p := &parser{
+	p := &icsParser{
 		loc:     loc,
 		locName: zoneName(loc),
 		masters: make(map[string]*time.Location),
@@ -45,7 +44,7 @@ func Parse(r io.Reader, loc *time.Location) ([]calendartxt.Event, []Warning, err
 			err = errors.New("missing or unfinished calendar")
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("ics: %w", err)
+			return nil, nil, fmt.Errorf("calendartxt: %w", err)
 		}
 		comps = append(comps, cal.Children...)
 	}
@@ -63,7 +62,7 @@ func Parse(r io.Reader, loc *time.Location) ([]calendartxt.Event, []Warning, err
 		}
 	}
 
-	var events []calendartxt.Event
+	var events []Event
 	for _, comp := range comps {
 		p.uid, p.summary = text(comp, ical.PropUID), oneLine(text(comp, ical.PropSummary))
 		switch comp.Name {
@@ -83,7 +82,7 @@ func Parse(r io.Reader, loc *time.Location) ([]calendartxt.Event, []Warning, err
 	return events, p.warnings, nil
 }
 
-type parser struct {
+type icsParser struct {
 	loc      *time.Location
 	locName  string                    // IANA name of loc, if known
 	masters  map[string]*time.Location // zones of events by UID
@@ -94,7 +93,7 @@ type parser struct {
 	quiet        bool
 }
 
-func (p *parser) warn(format string, args ...any) {
+func (p *icsParser) warn(format string, args ...any) {
 	if !p.quiet {
 		p.warnings = append(p.warnings, Warning{p.uid, p.summary, fmt.Sprintf(format, args...)})
 	}
@@ -111,8 +110,8 @@ func text(comp *ical.Component, name string) string {
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // event converts a component. The error says why the event can't be represented.
-func (p *parser) event(comp *ical.Component) (calendartxt.Event, error) {
-	var e calendartxt.Event
+func (p *icsParser) event(comp *ical.Component) (Event, error) {
+	var e Event
 	if err := p.setTimes(&e, comp); err != nil {
 		return e, err
 	}
@@ -130,9 +129,9 @@ func (p *parser) event(comp *ical.Component) (calendartxt.Event, error) {
 	// Reading the event back gives it the same fields as it will have once it's
 	// saved, such as contexts that are written in the title.
 	var buf bytes.Buffer
-	err := calendartxt.Write(&buf, []calendartxt.Event{e})
+	err := Write(&buf, []Event{e})
 	if err == nil {
-		e, err = calendartxt.ParseEvent(strings.TrimSuffix(buf.String(), "\n"), p.loc)
+		e, err = ParseEvent(strings.TrimSuffix(buf.String(), "\n"), p.loc)
 	}
 	if err != nil {
 		message := strings.TrimPrefix(err.Error(), "calendartxt: ")
@@ -148,7 +147,7 @@ type stamp struct {
 	zone   string // IANA name, or empty if the time is in loc
 }
 
-func (p *parser) parseStamp(prop *ical.Prop, value string) (stamp, error) {
+func (p *icsParser) parseStamp(prop *ical.Prop, value string) (stamp, error) {
 	value = strings.TrimSpace(value)
 	invalid := fmt.Errorf("invalid date or time %q in %s", value, prop.Name)
 	if len(value) == len(dateLayout) {
@@ -163,7 +162,7 @@ func (p *parser) parseStamp(prop *ical.Prop, value string) (stamp, error) {
 		value, s.zone, loc = clock, "UTC", time.UTC
 	} else if tzid := prop.Params.Get(ical.ParamTimezoneID); tzid != "" {
 		if s.zone, ok = findZone(tzid); ok {
-			loc, _ = loadZone(s.zone)
+			loc, _ = lookupZone(s.zone)
 		} else {
 			p.warn("unknown time zone %q, used local time for %s", tzid, prop.Name)
 		}
@@ -178,7 +177,7 @@ func (p *parser) parseStamp(prop *ical.Prop, value string) (stamp, error) {
 
 // start returns when an event starts, with the time zone to write it in. That's
 // empty for local time.
-func (p *parser) start(comp *ical.Component, prop *ical.Prop) (start stamp, zone string, err error) {
+func (p *icsParser) start(comp *ical.Component, prop *ical.Prop) (start stamp, zone string, err error) {
 	start, err = p.parseStamp(prop, prop.Value)
 	if err != nil || start.allDay {
 		return start, "", err
@@ -193,7 +192,7 @@ func (p *parser) start(comp *ical.Component, prop *ical.Prop) (start stamp, zone
 	return start, start.zone, nil
 }
 
-func (p *parser) setTimes(e *calendartxt.Event, comp *ical.Component) error {
+func (p *icsParser) setTimes(e *Event, comp *ical.Component) error {
 	prop := comp.Props.Get(ical.PropDateTimeStart)
 	if prop == nil {
 		return errors.New("it has no start")
@@ -215,7 +214,7 @@ func (p *parser) setTimes(e *calendartxt.Event, comp *ical.Component) error {
 			return nil
 		}
 	} else if prop := comp.Props.Get(ical.PropDuration); prop != nil {
-		d, err := parseDuration(prop.Value)
+		d, err := parseICSDuration(prop.Value)
 		if err != nil {
 			p.warn("%v, left out the end", err)
 			return nil
@@ -247,7 +246,7 @@ func (p *parser) setTimes(e *calendartxt.Event, comp *ical.Component) error {
 	return nil
 }
 
-func (p *parser) setReplaces(e *calendartxt.Event, prop *ical.Prop) error {
+func (p *icsParser) setReplaces(e *Event, prop *ical.Prop) error {
 	if e.ID == "" {
 		return errors.New("it changes an occurrence of an event without a UID")
 	}
@@ -262,14 +261,14 @@ func (p *parser) setReplaces(e *calendartxt.Event, prop *ical.Prop) error {
 		}
 		at.Time = at.In(loc)
 	}
-	e.Replaces = utcDate(at.Time)
+	e.Replaces = civil(at.Time)
 	if prop.Params.Get(ical.ParamRange) != "" {
 		p.warn("it changes all later occurrences, only changed the one on %s", at.Format(time.DateOnly))
 	}
 	return nil
 }
 
-func (p *parser) setRepeat(e *calendartxt.Event, comp *ical.Component) error {
+func (p *icsParser) setRepeat(e *Event, comp *ical.Component) error {
 	rules := comp.Props[ical.PropRecurrenceRule]
 	if len(rules) > 1 || comp.Props.Get("EXRULE") != nil {
 		return errors.New("repeating by several rules isn't supported")
@@ -293,9 +292,9 @@ func (p *parser) setRepeat(e *calendartxt.Event, comp *ical.Component) error {
 			}
 			switch {
 			case e.AllDay:
-				e.Also = append(e.Also, utcDate(at.Time))
+				e.Also = append(e.Also, civil(at.Time))
 			case at.allDay:
-				e.Also = append(e.Also, onDate(at.Time, e.Start))
+				e.Also = append(e.Also, onDate(at.Time, e.Start, e.Start.Location()))
 			default:
 				e.Also = append(e.Also, at.In(e.Start.Location()))
 			}
@@ -310,7 +309,7 @@ func (p *parser) setRepeat(e *calendartxt.Event, comp *ical.Component) error {
 			if !at.allDay && !e.AllDay {
 				at.Time = at.In(e.Start.Location())
 			}
-			if date := utcDate(at.Time); !slices.Contains(e.Except, date) {
+			if date := civil(at.Time); !slices.Contains(e.Except, date) {
 				e.Except = append(e.Except, date)
 			}
 		}
@@ -318,8 +317,8 @@ func (p *parser) setRepeat(e *calendartxt.Event, comp *ical.Component) error {
 	return nil
 }
 
-func (p *parser) parseRule(rule string, e *calendartxt.Event) (*calendartxt.Repeat, error) {
-	r := &calendartxt.Repeat{}
+func (p *icsParser) parseRule(rule string, e *Event) (*Repeat, error) {
+	r := &Repeat{}
 	for part := range strings.SplitSeq(strings.ToUpper(strings.TrimSpace(rule)), ";") {
 		if part == "" {
 			continue
@@ -329,7 +328,7 @@ func (p *parser) parseRule(rule string, e *calendartxt.Event) (*calendartxt.Repe
 		switch key {
 		case "FREQ":
 			var ok bool
-			if r.Unit, ok = units[value]; !ok {
+			if r.Unit, ok = icsUnits[value]; !ok {
 				return nil, fmt.Errorf("%s repeats aren't supported", strings.ToLower(value))
 			}
 		case "INTERVAL":
@@ -339,7 +338,7 @@ func (p *parser) parseRule(rule string, e *calendartxt.Event) (*calendartxt.Repe
 		case "UNTIL":
 			r.Until, err = p.parseUntil(value, e)
 		case "BYDAY":
-			r.Weekdays, err = parseList(value, parseWeekday)
+			r.Weekdays, err = parseList(value, parseICSWeekday)
 		case "BYMONTHDAY":
 			r.MonthDays, err = parseList(value, strconv.Atoi)
 		case "BYYEARDAY":
@@ -355,8 +354,8 @@ func (p *parser) parseRule(rule string, e *calendartxt.Event) (*calendartxt.Repe
 		case "BYSETPOS":
 			r.Positions, err = parseList(value, strconv.Atoi)
 		case "WKST":
-			var day calendartxt.Weekday
-			day, err = parseWeekday(value)
+			var day Weekday
+			day, err = parseICSWeekday(value)
 			r.WeekStart = &day.Day
 		default:
 			return nil, fmt.Errorf("repeating with %s isn't supported", key)
@@ -372,10 +371,10 @@ func (p *parser) parseRule(rule string, e *calendartxt.Event) (*calendartxt.Repe
 }
 
 // parseUntil returns the last date that the event can occur on.
-func (p *parser) parseUntil(value string, e *calendartxt.Event) (time.Time, error) {
+func (p *icsParser) parseUntil(value string, e *Event) (time.Time, error) {
 	until, err := p.parseStamp(&ical.Prop{Name: "UNTIL"}, value)
 	if err != nil || until.allDay || e.AllDay {
-		return utcDate(until.Time), err
+		return civil(until.Time), err
 	}
 	if until.zone == "" {
 		// Without a zone it's in the same one as the start.
@@ -383,36 +382,24 @@ func (p *parser) parseUntil(value string, e *calendartxt.Event) (time.Time, erro
 			until.Hour(), until.Minute(), until.Second(), 0, e.Start.Location())
 	}
 	until.Time = until.In(e.Start.Location())
-	date := utcDate(until.Time)
-	if onDate(until.Time, e.Start).After(until.Time) {
+	date := civil(until.Time)
+	if onDate(until.Time, e.Start, e.Start.Location()).After(until.Time) {
 		date = date.AddDate(0, 0, -1)
 	}
 	return date, nil
 }
 
-func parseList[T any](s string, parse func(string) (T, error)) ([]T, error) {
-	var items []T
-	for word := range strings.SplitSeq(s, ",") {
-		item, err := parse(word)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
-}
-
-// parseWeekday parses a day such as MO or -1FR.
-func parseWeekday(s string) (calendartxt.Weekday, error) {
+// parseICSWeekday parses a day such as MO or -1FR.
+func parseICSWeekday(s string) (Weekday, error) {
 	if len(s) < 2 {
-		return calendartxt.Weekday{}, strconv.ErrSyntax
+		return Weekday{}, strconv.ErrSyntax
 	}
 	number, name := s[:len(s)-2], s[len(s)-2:]
-	i := slices.Index(weekdays, name)
+	i := slices.Index(icsWeekdays, name)
 	if i < 0 {
-		return calendartxt.Weekday{}, strconv.ErrSyntax
+		return Weekday{}, strconv.ErrSyntax
 	}
-	day := calendartxt.Weekday{Day: time.Weekday(i)}
+	day := Weekday{Day: time.Weekday(i)}
 	if number != "" {
 		n, err := strconv.Atoi(number)
 		if err != nil {
@@ -423,8 +410,8 @@ func parseWeekday(s string) (calendartxt.Weekday, error) {
 	return day, nil
 }
 
-// parseDuration parses a duration such as -PT15M or P1W.
-func parseDuration(s string) (time.Duration, error) {
+// parseICSDuration parses a duration such as -PT15M or P1W.
+func parseICSDuration(s string) (time.Duration, error) {
 	invalid := fmt.Errorf("invalid duration %q", s)
 	rest := strings.ToUpper(strings.TrimSpace(s))
 	rest, negative := strings.CutPrefix(rest, "-")
@@ -460,7 +447,7 @@ func parseDuration(s string) (time.Duration, error) {
 	return total, nil
 }
 
-func (p *parser) setDetails(e *calendartxt.Event, comp *ical.Component) {
+func (p *icsParser) setDetails(e *Event, comp *ical.Component) {
 	e.Description = plainText(p.summary, e.AllDay)
 	if e.Description == "" {
 		e.Description = "Untitled"
@@ -478,7 +465,7 @@ func (p *parser) setDetails(e *calendartxt.Event, comp *ical.Component) {
 		if err1 != nil || err2 != nil || !(math.Abs(latitude) <= 90) || !(math.Abs(longitude) <= 180) {
 			p.warn("invalid coordinates %q, left them out", prop.Value)
 		} else {
-			e.Geo = &calendartxt.Geo{Latitude: latitude, Longitude: longitude}
+			e.Geo = &Geo{Latitude: latitude, Longitude: longitude}
 		}
 	}
 	for _, prop := range comp.Props[ical.PropAttach] {
@@ -494,29 +481,29 @@ func (p *parser) setDetails(e *calendartxt.Event, comp *ical.Component) {
 		e.Organizer = person(prop)
 	}
 	for _, prop := range comp.Props[ical.PropAttendee] {
-		a := calendartxt.Attendee{
+		a := Attendee{
 			Person:   person(&prop),
-			Response: responses[strings.ToUpper(prop.Params.Get(ical.ParamParticipationStatus))],
-			Role:     roles[strings.ToUpper(prop.Params.Get(ical.ParamRole))],
+			Response: icsResponses[strings.ToUpper(prop.Params.Get(ical.ParamParticipationStatus))],
+			Role:     icsRoles[strings.ToUpper(prop.Params.Get(ical.ParamRole))],
 		}
-		if a.Person == (calendartxt.Person{}) {
+		if a.Person == (Person{}) {
 			p.warn("an attendee has no name or email, left them out")
 			continue
 		}
 		e.Attendees = append(e.Attendees, a)
 	}
 
-	switch status := calendartxt.Status(strings.ToLower(text(comp, ical.PropStatus))); status {
-	case calendartxt.Tentative, calendartxt.Confirmed, calendartxt.Cancelled:
+	switch status := Status(strings.ToLower(text(comp, ical.PropStatus))); status {
+	case Tentative, Confirmed, Cancelled:
 		e.Status = status
 	}
-	switch visibility := calendartxt.Visibility(strings.ToLower(text(comp, ical.PropClass))); visibility {
-	case calendartxt.Public, calendartxt.Private, calendartxt.Confidential:
+	switch visibility := Visibility(strings.ToLower(text(comp, ical.PropClass))); visibility {
+	case Public, Private, Confidential:
 		e.Visibility = visibility
 	case "":
 	default:
 		// The standard says to treat values that aren't known as private.
-		e.Visibility = calendartxt.Private
+		e.Visibility = Private
 	}
 	e.Free = strings.EqualFold(text(comp, ical.PropTransparency), "TRANSPARENT")
 	if n, err := strconv.Atoi(text(comp, ical.PropPriority)); err == nil && n >= 1 && n <= 9 {
@@ -547,7 +534,7 @@ func plainText(s string, allDay bool) string {
 		}
 		var plain strings.Builder
 		for {
-			e, err := calendartxt.ParseEvent("2000-01-01 text "+word, time.UTC)
+			e, err := ParseEvent("2000-01-01 text "+word, time.UTC)
 			if err == nil && e.Description == "text "+word {
 				break
 			}
@@ -570,7 +557,7 @@ func plainText(s string, allDay bool) string {
 }
 
 // projects returns the event's categories, except for those already in its title.
-func (p *parser) projects(comp *ical.Component, title []string) []string {
+func (p *icsParser) projects(comp *ical.Component, title []string) []string {
 	var projects []string
 	for _, prop := range comp.Props[ical.PropCategories] {
 		for _, item := range splitList(prop.Value) {
@@ -584,7 +571,7 @@ func (p *parser) projects(comp *ical.Component, title []string) []string {
 }
 
 // person converts an address such as mailto:jane@example.com with a name.
-func person(prop *ical.Prop) calendartxt.Person {
+func person(prop *ical.Prop) Person {
 	clean := strings.NewReplacer("<", "", ">", "", ";", ",", `"`, "")
 	name := oneLine(clean.Replace(prop.Params.Get(ical.ParamCommonName)))
 	address := strings.TrimSpace(prop.Value)
@@ -598,17 +585,17 @@ func person(prop *ical.Prop) calendartxt.Person {
 	if strings.EqualFold(name, address) {
 		name = ""
 	}
-	return calendartxt.Person{Name: name, Email: address}
+	return Person{Name: name, Email: address}
 }
 
-func (p *parser) setReminders(e *calendartxt.Event, comp *ical.Component) {
+func (p *icsParser) setReminders(e *Event, comp *ical.Component) {
 	for _, alarm := range comp.Children {
 		trigger := alarm.Props.Get(ical.PropTrigger)
 		if alarm.Name != ical.CompAlarm || trigger == nil || strings.EqualFold(text(alarm, ical.PropAction), "NONE") {
 			continue
 		}
 		var before time.Duration
-		if d, err := parseDuration(trigger.Value); err == nil {
+		if d, err := parseICSDuration(trigger.Value); err == nil {
 			before = -d
 			if strings.EqualFold(trigger.Params.Get(ical.ParamRelated), "END") {
 				before -= p.duration(e)
@@ -625,7 +612,7 @@ func (p *parser) setReminders(e *calendartxt.Event, comp *ical.Component) {
 	}
 }
 
-func (p *parser) duration(e *calendartxt.Event) time.Duration {
+func (p *icsParser) duration(e *Event) time.Duration {
 	switch {
 	case e.AllDay && e.End.IsZero():
 		return 24 * time.Hour
