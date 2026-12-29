@@ -1,4 +1,4 @@
-package lineinput
+package tui
 
 import (
 	"strings"
@@ -9,15 +9,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func focused(value string, width int) Model {
-	m := New()
+func focused(value string, width int) lineInput {
+	m := newLineInput()
 	m.SetWidth(width)
 	m.SetValue(value)
 	m.Focus()
 	return m
 }
 
-func send(m Model, msgs ...tea.Msg) Model {
+func send(m lineInput, msgs ...tea.Msg) lineInput {
 	for _, msg := range msgs {
 		m, _ = m.Update(msg)
 	}
@@ -114,11 +114,11 @@ func TestMaxHeight(t *testing.T) {
 
 func TestHighlight(t *testing.T) {
 	bold, faint := lipgloss.NewStyle().Bold(true), lipgloss.NewStyle().Faint(true)
-	m := New()
+	m := newLineInput()
 	m.SetWidth(6)
 	m.SetValue("a bcd efg")
-	m.Highlight = func(value string) []Span {
-		return []Span{{2, 5, bold}, {6, len(value), faint}}
+	m.Highlight = func(value string) []lineSpan {
+		return []lineSpan{{2, 5, bold}, {6, len(value), faint}}
 	}
 	// A span can go on after a line.
 	if got, want := m.View(), "a "+bold.Render("bcd")+" \n"+faint.Render("efg"); got != want {

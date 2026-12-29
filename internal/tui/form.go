@@ -13,7 +13,6 @@ import (
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/lineinput"
 	"joelw.dev/planner/todotxt"
 )
 
@@ -34,7 +33,7 @@ const (
 type form struct {
 	item     formItem
 	format   planner.LineFormat
-	input    lineinput.Model
+	input    lineInput
 	original string // what the item had when it was opened, or empty for a new one
 	conflict bool   // it was changed elsewhere since
 	saving   bool
@@ -74,7 +73,7 @@ type savedMsg struct {
 }
 
 func newForm(item formItem, names map[string][]planner.NameCount) *form {
-	f := &form{item: item, format: item.format(), names: names, closedAt: -1, input: lineinput.New()}
+	f := &form{item: item, format: item.format(), names: names, closedAt: -1, input: newLineInput()}
 	f.input.SetValue(item.line())
 	if !item.isNew() {
 		f.original = f.input.Value()
@@ -92,11 +91,11 @@ func (f *form) resize(width, height int, styles styles) {
 }
 
 // highlight returns the colors of a line.
-func (f *form) highlight(line string) []lineinput.Span {
-	var spans []lineinput.Span
+func (f *form) highlight(line string) []lineSpan {
+	var spans []lineSpan
 	for _, p := range f.format.Parts(line) {
 		if style, ok := f.styles.line[p.Kind]; ok {
-			spans = append(spans, lineinput.Span{Start: p.Start, End: p.End, Style: style})
+			spans = append(spans, lineSpan{Start: p.Start, End: p.End, Style: style})
 		}
 	}
 	return spans
@@ -223,7 +222,7 @@ func (f *form) viewSummary() string {
 func errorText(err error) string { return strings.ReplaceAll(err.Error(), "calendartxt: ", "") }
 
 func (f *form) viewExample() string {
-	example := lineinput.New()
+	example := newLineInput()
 	example.Highlight = f.highlight
 	example.SetWidth(len(f.format.Example) + 1) // on one line
 	example.SetValue(f.format.Example)

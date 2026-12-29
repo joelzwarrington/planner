@@ -1,6 +1,6 @@
-// Package lineinput is a Bubble Tea component to edit a single line of text, which
+// lineinput.go is a Bubble Tea component to edit a single line of text, which
 // wraps when it's long and can have parts in different styles.
-package lineinput
+package tui
 
 import (
 	"strings"
@@ -13,14 +13,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Span is the style of the text from byte Start up to End.
-type Span struct {
+// lineSpan is the style of the text from byte Start up to End.
+type lineSpan struct {
 	Start, End int
 	Style      lipgloss.Style
 }
 
-// KeyMap has the keys that move the cursor and delete text.
-type KeyMap struct {
+// lineKeyMap has the keys that move the cursor and delete text.
+type lineKeyMap struct {
 	Left, Right         key.Binding
 	WordLeft, WordRight key.Binding
 	Up, Down            key.Binding // between the lines that the text is wrapped to
@@ -33,10 +33,10 @@ type KeyMap struct {
 	DeleteToEnd         key.Binding
 }
 
-// DefaultKeyMap returns the same keys as those of the Bubbles inputs.
-func DefaultKeyMap() KeyMap {
+// defaultLineKeyMap returns the same keys as those of the Bubbles inputs.
+func defaultLineKeyMap() lineKeyMap {
 	keys := func(keys ...string) key.Binding { return key.NewBinding(key.WithKeys(keys...)) }
-	return KeyMap{
+	return lineKeyMap{
 		Left:             keys("left", "ctrl+b"),
 		Right:            keys("right", "ctrl+f"),
 		WordLeft:         keys("alt+left", "ctrl+left", "alt+b"),
@@ -54,12 +54,12 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Model is the state of the input. Use [New] to create one.
-type Model struct {
-	KeyMap KeyMap
+// lineInput is the state of the input. Use [newLineInput] to create one.
+type lineInput struct {
+	KeyMap lineKeyMap
 	// Highlight returns the styles for a value, in order and without overlap. Text
 	// that isn't in a span has no style. It may be nil.
-	Highlight func(value string) []Span
+	Highlight func(value string) []lineSpan
 
 	value     string
 	position  int // of the cursor in value, in bytes
@@ -70,27 +70,27 @@ type Model struct {
 	focused   bool
 }
 
-// New returns an empty input that isn't focused.
-func New() Model {
-	return Model{KeyMap: DefaultKeyMap(), width: 80, cursor: cursor.New()}
+// newLineInput returns an empty input that isn't focused.
+func newLineInput() lineInput {
+	return lineInput{KeyMap: defaultLineKeyMap(), width: 80, cursor: cursor.New()}
 }
 
 // Value returns the text.
-func (m Model) Value() string { return m.value }
+func (m lineInput) Value() string { return m.value }
 
 // SetValue replaces the text and moves the cursor to the end. Line breaks and other
 // control characters become spaces.
-func (m *Model) SetValue(value string) {
+func (m *lineInput) SetValue(value string) {
 	m.value = sanitize(value)
 	m.SetPosition(len(m.value))
 }
 
 // Position returns where the cursor is in the value, in bytes.
-func (m Model) Position() int { return m.position }
+func (m lineInput) Position() int { return m.position }
 
 // SetPosition moves the cursor to a byte of the value, or to the start of the
 // character that has it.
-func (m *Model) SetPosition(position int) {
+func (m *lineInput) SetPosition(position int) {
 	m.position = len(m.value)
 	for _, c := range characters(m.value) {
 		if position < c.end {
@@ -102,34 +102,34 @@ func (m *Model) SetPosition(position int) {
 }
 
 // SetWidth sets how many columns there are, including one for the cursor.
-func (m *Model) SetWidth(width int) {
+func (m *lineInput) SetWidth(width int) {
 	m.width = max(1, width)
 	m.scroll()
 }
 
 // SetMaxHeight sets how many lines are shown at once, or 0 for all of them.
-func (m *Model) SetMaxHeight(height int) {
+func (m *lineInput) SetMaxHeight(height int) {
 	m.maxHeight = max(0, height)
 	m.scroll()
 }
 
 // Height returns how many lines the text needs, which can be more than are shown.
-func (m Model) Height() int { return len(m.wrap()) }
+func (m lineInput) Height() int { return len(m.wrap()) }
 
 // Focus makes the input take keys and shows the cursor.
-func (m *Model) Focus() tea.Cmd {
+func (m *lineInput) Focus() tea.Cmd {
 	m.focused = true
 	return m.cursor.Focus()
 }
 
-// Blur undoes [Model.Focus].
-func (m *Model) Blur() {
+// Blur undoes [lineInput.Focus].
+func (m *lineInput) Blur() {
 	m.focused = false
 	m.cursor.Blur()
 }
 
 // Update handles keys and pasted text if the input is focused.
-func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+func (m lineInput) Update(msg tea.Msg) (lineInput, tea.Cmd) {
 	if !m.focused {
 		return m, nil
 	}
@@ -151,7 +151,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	return m, m.cursor.Focus() // which shows it while typing
 }
 
-func (m *Model) handleKey(msg tea.KeyPressMsg) {
+func (m *lineInput) handleKey(msg tea.KeyPressMsg) {
 	k := m.KeyMap
 	switch {
 	case key.Matches(msg, k.Left):
@@ -187,7 +187,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) {
 	}
 }
 
-func (m *Model) insert(text string) {
+func (m *lineInput) insert(text string) {
 	text = sanitize(text)
 	after := m.value[m.position:]
 	m.value = m.value[:m.position] + text + after
@@ -195,13 +195,13 @@ func (m *Model) insert(text string) {
 	m.SetPosition(len(m.value) - len(after))
 }
 
-func (m *Model) delete(start, end int) {
+func (m *lineInput) delete(start, end int) {
 	m.value = m.value[:start] + m.value[end:]
 	m.SetPosition(start)
 }
 
 // before returns where the character before the cursor starts.
-func (m Model) before() int {
+func (m lineInput) before() int {
 	start := 0
 	for _, c := range characters(m.value) {
 		if c.end > m.position {
@@ -213,7 +213,7 @@ func (m Model) before() int {
 }
 
 // after returns where the character at the cursor ends.
-func (m Model) after() int {
+func (m lineInput) after() int {
 	for _, c := range characters(m.value) {
 		if c.end > m.position {
 			return c.end
@@ -222,12 +222,12 @@ func (m Model) after() int {
 	return len(m.value)
 }
 
-func (m Model) wordBefore() int {
+func (m lineInput) wordBefore() int {
 	text := strings.TrimRightFunc(m.value[:m.position], unicode.IsSpace)
 	return len(strings.TrimRightFunc(text, isWord))
 }
 
-func (m Model) wordAfter() int {
+func (m lineInput) wordAfter() int {
 	text := strings.TrimLeftFunc(m.value[m.position:], unicode.IsSpace)
 	return len(m.value) - len(strings.TrimLeftFunc(text, isWord))
 }
@@ -236,7 +236,7 @@ func isWord(r rune) bool { return !unicode.IsSpace(r) }
 
 // moveLine moves the cursor up or down, or to the start or end of the text if there
 // is no such line.
-func (m *Model) moveLine(delta int) {
+func (m *lineInput) moveLine(delta int) {
 	lines := m.wrap()
 	i := m.lineAt(lines)
 	column := 0
@@ -283,7 +283,7 @@ func characters(value string) []character {
 
 // wrap splits the value into lines, of which there's at least one. Words leave the
 // last column empty, so that there's room for a space or the cursor after them.
-func (m Model) wrap() [][]character {
+func (m lineInput) wrap() [][]character {
 	lines := [][]character{nil}
 	width := 0 // of the last line
 	add := func(limit int, chars ...character) {
@@ -325,10 +325,10 @@ func (m Model) wrap() [][]character {
 	return lines
 }
 
-func (m Model) isSpace(c character) bool { return strings.TrimSpace(m.value[c.start:c.end]) == "" }
+func (m lineInput) isSpace(c character) bool { return strings.TrimSpace(m.value[c.start:c.end]) == "" }
 
 // lineAt returns the index of the line that the cursor is on.
-func (m Model) lineAt(lines [][]character) int {
+func (m lineInput) lineAt(lines [][]character) int {
 	for i, line := range lines {
 		if len(line) > 0 && m.position < line[len(line)-1].end {
 			return i
@@ -338,7 +338,7 @@ func (m Model) lineAt(lines [][]character) int {
 }
 
 // scroll shows the line that the cursor is on.
-func (m *Model) scroll() {
+func (m *lineInput) scroll() {
 	m.offset = 0
 	lines := m.wrap()
 	if m.maxHeight == 0 || len(lines) <= m.maxHeight {
@@ -348,8 +348,8 @@ func (m *Model) scroll() {
 }
 
 // View returns the lines that are shown.
-func (m Model) View() string {
-	var spans []Span
+func (m lineInput) View() string {
+	var spans []lineSpan
 	if m.Highlight != nil {
 		spans = m.Highlight(m.value)
 	}
@@ -400,7 +400,7 @@ func (m Model) View() string {
 	return strings.Join(rows, "\n")
 }
 
-func (m Model) viewCursor(char string, style lipgloss.Style) string {
+func (m lineInput) viewCursor(char string, style lipgloss.Style) string {
 	c := m.cursor
 	c.TextStyle = style
 	c.SetChar(char)
