@@ -85,7 +85,7 @@ func (m model) selectedItem() (planner.DayItem, bool) {
 func (m *model) setItems(tasks []todotxt.Task, calendar []calendartxt.Event, events []calendartxt.Occurrence) {
 	inList, onDay := m.refAt(m.items, m.selected), m.refAt(m.dayItems(), m.dayItem)
 	m.tasks, m.calendar, m.events = tasks, calendar, events
-	m.agenda = planner.Agenda(tasks, events, m.today)
+	m.agenda = planner.Agenda(tasks, events, m.today, time.Local)
 	m.items = nil
 	for _, g := range m.agenda {
 		m.items = append(m.items, g.Items...)

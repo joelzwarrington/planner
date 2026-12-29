@@ -28,7 +28,7 @@ func TestAgenda(t *testing.T) {
 	}
 
 	var got []string
-	for _, g := range Agenda(tasks, Occurrences(events, today, today.AddDate(0, 0, 29)), today) {
+	for _, g := range Agenda(tasks, Occurrences(events, today, today.AddDate(0, 0, 29)), today, time.Local) {
 		var names []string
 		for _, item := range g.Items {
 			if item.Task != nil {
@@ -52,7 +52,7 @@ func TestAgenda(t *testing.T) {
 	if got := strings.Join(got, "\n"); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if groups := Agenda(nil, nil, today); len(groups) != 0 {
+	if groups := Agenda(nil, nil, today, time.Local); len(groups) != 0 {
 		t.Errorf("got groups %v of nothing", groups)
 	}
 }

@@ -27,18 +27,19 @@ type AgendaGroup struct {
 	Items []DayItem // without their Time
 }
 
-// Agenda groups tasks and events by when they matter: overdue tasks, today, tasks
+// Agenda groups tasks and events by when they matter in the time zone loc, given
+// the date there: overdue tasks, today, tasks
 // without a date, each of the next days and completed tasks. Events that began
 // earlier are on today. Within a group, tasks keep their order and are between the
 // all-day events and those with a time, as in [Days].
-func Agenda(tasks []todotxt.Task, events []calendartxt.Occurrence, today time.Time) []AgendaGroup {
+func Agenda(tasks []todotxt.Task, events []calendartxt.Occurrence, today time.Time, loc *time.Location) []AgendaGroup {
 	var overdue, noDate, completed []DayItem
 	days := make(map[int][]DayItem) // by how far they are from today
 	for i := range events {
 		o := &events[i]
 		start := o.Start
 		if !o.AllDay {
-			start = start.Local()
+			start = start.In(loc)
 		}
 		day, item := DaysBetween(today, start), DayItem{Event: o}
 		if !o.AllDay && day >= 0 {

@@ -44,22 +44,27 @@ func DeleteTask(seen todotxt.Task) error {
 	return err
 }
 
-// DeleteEvent is like [DeleteTask], for EventsFile. It removes all repeats of an
-// event. If the event replaces an occurrence of another, that one skips it.
+// DeleteEvent is like [DeleteTask], for EventsFile. See [RemoveEvent].
 func DeleteEvent(seen calendartxt.Event) error {
 	_, err := eventKind.change(seen, func(events []calendartxt.Event, i int) ([]calendartxt.Event, error) {
-		// Otherwise the occurrence would be back on its original date.
-		if e := events[i]; e.ID != "" && !e.Replaces.IsZero() {
-			for j := range events {
-				series := &events[j]
-				if series.ID == e.ID && series.Replaces.IsZero() && !slices.ContainsFunc(series.Except, func(d time.Time) bool { return d.Equal(e.Replaces) }) {
-					series.Except = append(series.Except, e.Replaces)
-				}
-			}
-		}
-		return Remove(events, WithReplacements(events, []int{i})), nil
+		return RemoveEvent(events, i), nil
 	})
 	return err
+}
+
+// RemoveEvent returns the events without the one at index i and all of its repeats.
+// If it replaces an occurrence of another event, that one skips it.
+func RemoveEvent(events []calendartxt.Event, i int) []calendartxt.Event {
+	// Otherwise the occurrence would be back on its original date.
+	if e := events[i]; e.ID != "" && !e.Replaces.IsZero() {
+		for j := range events {
+			series := &events[j]
+			if series.ID == e.ID && series.Replaces.IsZero() && !slices.ContainsFunc(series.Except, func(d time.Time) bool { return d.Equal(e.Replaces) }) {
+				series.Except = append(series.Except, e.Replaces)
+			}
+		}
+	}
+	return Remove(events, WithReplacements(events, []int{i}))
 }
 
 // FindTask returns the index of a task that was loaded earlier, or -1. It may have
