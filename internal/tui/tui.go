@@ -7,6 +7,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -35,8 +36,17 @@ func Run(ctx context.Context) error {
 	// Quitting cancels a sync that's in progress.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	slog.Info("Opened the terminal UI", "version", planner.Version())
 	_, err := tea.NewProgram(newModel(ctx, time.Now()), tea.WithContext(ctx)).Run()
 	return err
+}
+
+// logNew logs an error unless it's the same as the previous one, as loading and
+// syncing are repeated.
+func logNew(message string, err, previous error) {
+	if err != nil && (previous == nil || err.Error() != previous.Error()) {
+		slog.Error(message + ": " + err.Error())
+	}
 }
 
 // mode is how the main view shows the tasks and events.
@@ -211,7 +221,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			calendar, events = msg.calendar, msg.events
 		}
 		m.setItems(tasks, calendar, events)
-		m.loadErr = errors.Join(msg.tasksErr, msg.eventsErr)
+		loadErr := errors.Join(msg.tasksErr, msg.eventsErr)
+		logNew("Couldn't load", loadErr, m.loadErr)
+		m.loadErr = loadErr
 		m.layout()
 		if !couldSync {
 			return m, m.startSync()
@@ -220,6 +232,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case createdMsg:
 		m.createErr = msg.err
 		if msg.err != nil {
+			slog.Error("Couldn't create the files: " + msg.err.Error())
 			return m, m.startLoad()
 		}
 		return m, tea.Batch(m.showMessage("Created "+strings.Join(msg.names, " and "), false), m.startLoad())
@@ -246,11 +259,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case syncedMsg:
 		m.syncing = false
+		logNew("Couldn't sync", msg.err, m.syncErr)
 		m.syncErr = msg.err
 		before := m.conflicts
 		for _, c := range msg.changes {
 			if c.Op == syncer.Copy {
 				m.conflicts++
+				slog.Warn(c.String())
 			}
 		}
 		var cmd tea.Cmd
@@ -381,17 +396,17 @@ func (m *model) switchMode() {
 func (m model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		// It may have been removed from the list.
-		return m, tea.Batch(m.showMessage("Couldn't mark the task: "+msg.err.Error(), true), m.startLoad())
+		return m, tea.Batch(m.showMessageAs(planner.TaskLog("Couldn't mark", msg.task)+": "+msg.err.Error(), "Couldn't mark the task: "+msg.err.Error(), true), m.startLoad())
 	}
-	text := "Task reopened"
+	verb, text := "Reopened", "Task reopened"
 	if msg.done {
-		text = "Task completed"
+		verb, text = "Completed", "Task completed"
 		m.done = append(m.done, msg.task)
 	} else {
 		m.saved = &savedMsg{task: &msg.task}
 	}
 	m.layout()
-	return m, tea.Batch(m.showMessage(text, false), m.loadAndSync())
+	return m, tea.Batch(m.showMessageAs(planner.TaskLog(verb, msg.task), text, false), m.loadAndSync())
 }
 
 // loadAndSync returns a command to do both after a task was saved here.

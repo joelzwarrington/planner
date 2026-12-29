@@ -323,7 +323,7 @@ func skipOccurrence(cmd *cobra.Command, events []calendartxt.Event, i int, date 
 
 // showEvent tells what was done to an event.
 func showEvent(cmd *cobra.Command, verb string, events []calendartxt.Event, i int) {
-	cli.Success(cmd, "%s event %d: %s", verb, i+1, planner.EventText(events[i]))
+	cli.SuccessAs(cmd, planner.EventLog(verb, events[i]), "%s event %d: %s", verb, i+1, planner.EventText(events[i]))
 }
 
 // flagError is [cli.FlagError] with advice on which flags to use.

@@ -62,7 +62,7 @@ file.`,
 			if dryRun {
 				would := func(verb string, events []calendartxt.Event, indexes []int) {
 					for _, i := range indexes {
-						cli.Info(cmd, "Would %s event %d: %s", verb, i+1, planner.EventText(events[i]))
+						cli.InfoAs(cmd, planner.EventLog("Would "+verb, events[i]), "Would %s event %d: %s", verb, i+1, planner.EventText(events[i]))
 					}
 				}
 				would("add", result.Events, result.Added)

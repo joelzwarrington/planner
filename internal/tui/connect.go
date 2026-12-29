@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -248,6 +249,7 @@ func (m model) updateConnection(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case errors.Is(msg.err, planner.ErrNotLoggedIn):
 			cmd = c.askServer(nil)
 		default:
+			slog.Error("Couldn't connect: " + msg.err.Error())
 			c.step, c.err = stepConfirm, msg.err
 		}
 	case linkedMsg:
@@ -257,6 +259,7 @@ func (m model) updateConnection(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.err == nil:
 			cmd = m.firstSync()
 		default:
+			slog.Error("Couldn't link this directory: " + msg.err.Error())
 			c.step, c.err = msg.back, msg.err
 		}
 	case loginMsg:
@@ -273,8 +276,10 @@ func (m model) updateConnection(msg tea.Msg) (tea.Model, tea.Cmd) {
 			c.step = stepConnect
 			cmd = c.connect
 		case c.asked:
+			slog.Error("Couldn't log in: " + msg.err.Error())
 			cmd = c.askServer(msg.err)
 		default:
+			slog.Error("Couldn't log in: " + msg.err.Error())
 			c.step, c.err = stepConfirm, msg.err
 		}
 	case spinner.TickMsg:

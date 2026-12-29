@@ -36,6 +36,14 @@ func (d deletion) question() string {
 	return fmt.Sprintf("Delete “%s”?", title)
 }
 
+// log returns what to log about it, given what was done.
+func (d deletion) log(verb string) string {
+	if d.task != nil {
+		return planner.TaskLog(verb, *d.task)
+	}
+	return planner.EventLog(verb, *d.event)
+}
+
 // run is a command that deletes it.
 func (d deletion) run() tea.Msg {
 	if d.task != nil {
@@ -72,7 +80,7 @@ func (m model) handleDeleteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m model) handleDeleted(msg deletedMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
-		return m, tea.Batch(m.showMessage("Couldn't delete it: "+msg.err.Error(), true), m.startLoad())
+		return m, tea.Batch(m.showMessageAs(msg.log("Couldn't remove")+": "+msg.err.Error(), "Couldn't delete it: "+msg.err.Error(), true), m.startLoad())
 	}
 	text := "Event deleted"
 	if msg.task != nil {
@@ -82,5 +90,5 @@ func (m model) handleDeleted(msg deletedMsg) (tea.Model, tea.Cmd) {
 			m.layout()
 		}
 	}
-	return m, tea.Batch(m.showMessage(text, false), m.loadAndSync())
+	return m, tea.Batch(m.showMessageAs(msg.log("Removed"), text, false), m.loadAndSync())
 }

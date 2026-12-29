@@ -41,7 +41,7 @@ func Execute(ctx context.Context, cmd *cobra.Command) error {
 			}
 			// Fang would capitalize the first word, which may be a flag or file.
 			styles.ErrorText = styles.ErrorText.UnsetTransform()
-			fang.DefaultErrorHandler(w, styles, errors.New(sentence(message(err))))
+			fang.DefaultErrorHandler(w, styles, errors.New(Sentence(err)))
 		}),
 		fang.WithoutManpage(),
 		fang.WithoutVersion(), // as commands have their own
@@ -52,6 +52,9 @@ func Execute(ctx context.Context, cmd *cobra.Command) error {
 func showPlain(cmd *cobra.Command, err error) {
 	fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s\n", cmd.Name(), message(err))
 }
+
+// Sentence returns the text of an error to show on its own.
+func Sentence(err error) string { return sentence(message(err)) }
 
 // message returns the text of an error.
 func message(err error) string {

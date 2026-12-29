@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"log/slog"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -332,6 +333,7 @@ func (m model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m model) handleSaved(msg savedMsg) (tea.Model, tea.Cmd) {
 	f := m.form
 	if msg.err != nil {
+		slog.Error("Couldn't save: " + msg.err.Error())
 		f.saving, f.err = false, msg.err
 		if errors.Is(msg.err, planner.ErrItemChanged) {
 			f.conflict = true
@@ -340,6 +342,16 @@ func (m model) handleSaved(msg savedMsg) (tea.Model, tea.Cmd) {
 		return m, m.focusForm()
 	}
 	m.saved = &msg
+	verb := "Edited"
+	if f.item.isNew() {
+		verb = "Added"
+	}
+	logged := f.item.savedText()
+	if msg.task != nil {
+		logged = planner.TaskLog(verb, *msg.task)
+	} else if msg.event != nil {
+		logged = planner.EventLog(verb, *msg.event)
+	}
 	m.form = newForm(&newItem{}, m.itemNames())
 	var focus tea.Cmd
 	if f.item.isNew() {
@@ -347,7 +359,7 @@ func (m model) handleSaved(msg savedMsg) (tea.Model, tea.Cmd) {
 	} else {
 		m.leaveForm()
 	}
-	return m, tea.Batch(focus, m.showMessage(f.item.savedText(), false), m.loadAndSync())
+	return m, tea.Batch(focus, m.showMessageAs(logged, f.item.savedText(), false), m.loadAndSync())
 }
 
 // newItem is a task or an event to add, depending on what the user writes.

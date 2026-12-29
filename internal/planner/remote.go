@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/exec"
@@ -17,8 +18,10 @@ import (
 	"sync"
 	"time"
 
+	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/syncer"
+	"joelw.dev/planner/todotxt"
 )
 
 var (
@@ -220,7 +223,7 @@ func openBrowser(link string) {
 
 // linkFile holds the [Link] of the current directory. Each remote service would
 // have a file of its own.
-var linkFile = filepath.Join(".planner", "plannerd.json")
+var linkFile = filepath.Join(stateDir, "plannerd.json")
 
 // linkMu is held while using linkFile, as a sync saves it at the end.
 var linkMu sync.Mutex
@@ -355,21 +358,47 @@ func DirectorySpaces(ctx context.Context) (server string, spaces []api.Space, er
 }
 
 func (l *Link) save() error {
-	if err := saveJSON(linkFile, l); err != nil {
+	if err := createStateDir(); err != nil {
 		return err
 	}
-	// Keep the directory out of the user's repository, if there is one.
-	ignore := filepath.Join(filepath.Dir(linkFile), ".gitignore")
-	if _, err := os.Stat(ignore); errors.Is(err, fs.ErrNotExist) {
-		return os.WriteFile(ignore, []byte("*\n"), 0o600)
-	}
-	return nil
+	return saveJSON(linkFile, l)
 }
 
 // SyncedChange is a change to an item of a kind.
 type SyncedChange struct {
 	Kind string
 	syncer.Change
+}
+
+// Noun returns what the item is, such as "task".
+func (c SyncedChange) Noun() string { return strings.TrimSuffix(c.Kind, "s") }
+
+// String says what was done, such as "Sent new task 'Call Mom'".
+func (c SyncedChange) String() string {
+	verb := "Received"
+	if c.Sent {
+		verb = "Sent"
+	}
+	switch c.Op {
+	case syncer.Create:
+		verb += " new"
+	case syncer.Update:
+		verb += " changed"
+	case syncer.Delete:
+		verb += " removed"
+	case syncer.Copy:
+		verb = "Changed here and elsewhere, keeping both versions of"
+	}
+	first, _, _ := strings.Cut(c.Item.Text, "\n")
+	switch c.Kind {
+	case KindTasks:
+		return TaskLog(verb, todotxt.ParseTask(first))
+	case KindEvents:
+		if e, err := calendartxt.ParseEvent(first, time.Local); err == nil {
+			return EventLog(verb, e)
+		}
+	}
+	return verb + " " + c.Noun() + " '" + first + "'"
 }
 
 // Sync syncs the tasks and events in the current directory with the space that
@@ -387,6 +416,11 @@ func Sync(ctx context.Context, dryRun bool) (*Link, []SyncedChange, error) {
 		return link, nil, err
 	}
 	changes, err := link.Sync(ctx, client, dryRun)
+	if !dryRun {
+		for _, c := range changes {
+			slog.DebugContext(ctx, c.String())
+		}
+	}
 	if errors.Is(err, api.ErrUnauthorized) {
 		err = ErrNotLoggedIn
 	}

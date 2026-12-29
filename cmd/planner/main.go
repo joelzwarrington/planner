@@ -4,9 +4,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/log/v2"
 	"github.com/charmbracelet/x/term"
@@ -15,6 +17,7 @@ import (
 	"joelw.dev/planner/cmd/internal/command"
 	"joelw.dev/planner/cmd/planner/events"
 	"joelw.dev/planner/cmd/planner/initialize"
+	"joelw.dev/planner/cmd/planner/logs"
 	"joelw.dev/planner/cmd/planner/sync"
 	"joelw.dev/planner/cmd/planner/tasks"
 	"joelw.dev/planner/internal/planner"
@@ -27,9 +30,38 @@ func main() {
 	// for command output.
 	logger := log.New(os.Stderr)
 	ctx := log.WithContext(context.Background(), logger)
-	if err := command.Execute(ctx, newCommand()); err != nil {
+	cmd := newCommand()
+	name := setUpLogFile(cmd, os.Args[1:])
+	start := time.Now()
+	if err := command.Execute(ctx, cmd); err != nil {
+		var attrs []any
+		if name != "" {
+			attrs = []any{"command", name} // as the error may not make it clear
+		}
+		slog.Error(command.Sentence(err), attrs...)
 		os.Exit(1)
 	}
+	if name == "" {
+		name = "planner"
+	}
+	slog.Debug(fmt.Sprintf("Finished `%s` in %s", name, time.Since(start).Round(time.Millisecond)))
+}
+
+// setUpLogFile makes package slog write to a file, for "planner logs". Unlike the
+// logger for stderr, it also has what users are told, and is safe to use while the
+// terminal UI is open.
+//
+// It returns the name of the command that args run, such as "tasks add", or nothing
+// for planner itself. That leaves out the arguments, as an invite is secret.
+func setUpLogFile(cmd *cobra.Command, args []string) (name string) {
+	run, _, _ := cmd.Find(args) // the command itself if there's an error
+	handler := planner.NewLogHandler()
+	if run.Name() == "logs" { // it would show itself
+		handler = slog.DiscardHandler
+	}
+	slog.SetDefault(slog.New(handler))
+	_, name, _ = strings.Cut(run.CommandPath(), " ")
+	return name
 }
 
 // logLevels are the values of --log-level. Fatal isn't one, as it would hide why
@@ -94,7 +126,7 @@ func newCommand() *cobra.Command {
 	// Every command has a group, as help lists those without one first.
 	addGroup(cmd, "Tasks and events", tasks.NewCommand(), events.NewCommand())
 	addGroup(cmd, "This directory", initialize.NewCommand(), sync.NewCommand())
-	addGroup(cmd, "Other", version)
+	addGroup(cmd, "Other", logs.NewCommand(), version)
 	cmd.SetHelpCommandGroupID("Other")
 	return cmd
 }

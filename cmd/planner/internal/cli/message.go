@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -17,19 +18,34 @@ import (
 	"joelw.dev/planner/internal/theme"
 )
 
-// Success tells that something was done.
+// Success tells that something was done. Like the others below, it also logs it.
 func Success(cmd *cobra.Command, format string, args ...any) {
+	SuccessAs(cmd, fmt.Sprintf(format, args...), format, args...)
+}
+
+// SuccessAs is like [Success], but logs something else, such as without the number of
+// an item, as that changes.
+func SuccessAs(cmd *cobra.Command, logged, format string, args ...any) {
+	slog.InfoContext(cmd.Context(), logged)
 	show(cmd.ErrOrStderr(), "✓", func(t theme.Tokens) color.Color { return t.Success }, fmt.Sprintf(format, args...))
 }
 
 // Info tells something that isn't a change, such as why there was nothing to do.
 func Info(cmd *cobra.Command, format string, args ...any) {
+	InfoAs(cmd, fmt.Sprintf(format, args...), format, args...)
+}
+
+// InfoAs is to [Info] what [SuccessAs] is to [Success].
+func InfoAs(cmd *cobra.Command, logged, format string, args ...any) {
+	slog.InfoContext(cmd.Context(), logged)
 	show(cmd.ErrOrStderr(), "𝑖", func(t theme.Tokens) color.Color { return t.Muted }, fmt.Sprintf(format, args...))
 }
 
 // Warn tells something that the user may need to act on.
 func Warn(cmd *cobra.Command, format string, args ...any) {
-	show(cmd.ErrOrStderr(), "!", func(t theme.Tokens) color.Color { return t.Warning }, fmt.Sprintf(format, args...))
+	message := fmt.Sprintf(format, args...)
+	slog.WarnContext(cmd.Context(), message)
+	show(cmd.ErrOrStderr(), "!", func(t theme.Tokens) color.Color { return t.Warning }, message)
 }
 
 // Count returns a number of things, such as "2 events".

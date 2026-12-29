@@ -40,6 +40,8 @@ planner events import calendar.ics
 
 Commands tell what they did on stderr, so that stdout only has output such as lists and exports. Pass `--log-level debug` to see more, such as each change that `planner sync` made.
 
+`planner logs` shows what you did in this directory, with commands or in the terminal UI, and what went wrong. Pass `-f` to follow new entries, or `--log-level error` to only see errors. They're kept in `.planner/logs`.
+
 Remove a task or event by its number in the list, or by some of its text, such as `planner events remove team sync`. The words can be abbreviated, and if they match more than one, planner lists them instead of removing any.
 
 Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.

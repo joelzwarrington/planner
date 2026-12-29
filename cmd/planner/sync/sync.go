@@ -4,7 +4,6 @@ package sync
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"charm.land/log/v2"
 	"github.com/spf13/cobra"
@@ -49,7 +48,7 @@ elsewhere, both versions are kept.`,
 // of them in a dry run. The others are logged.
 func showChanges(cmd *cobra.Command, changes []planner.SyncedChange, dryRun bool) {
 	for _, c := range changes {
-		noun := strings.TrimSuffix(c.Kind, "s")
+		noun := c.Noun()
 		text := planner.ItemText(c.Kind, c.Item.Text)
 		direction := "receive"
 		if c.Sent {
@@ -61,7 +60,7 @@ func showChanges(cmd *cobra.Command, changes []planner.SyncedChange, dryRun bool
 		case dryRun:
 			cli.Info(cmd, "Would %s %s %s: %s", direction, opNames[c.Op], noun, text)
 		default:
-			log.FromContext(cmd.Context()).Debug("synced", "direction", direction, "change", string(c.Op), noun, text)
+			log.FromContext(cmd.Context()).Debug(command.Clean(c.String()))
 		}
 	}
 }

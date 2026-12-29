@@ -262,7 +262,8 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 	var changed []int
 	for _, i := range indexes {
 		if !planner.SetDone(&tasks[i], done, planner.Today()) {
-			cli.Info(cmd, "Task %d is %s: %s", i+1, unchanged, planner.TaskText(tasks[i]))
+			title, _ := planner.TaskTitle(tasks[i])
+			cli.InfoAs(cmd, fmt.Sprintf("Task '%s' is %s", title, unchanged), "Task %d is %s: %s", i+1, unchanged, planner.TaskText(tasks[i]))
 			continue
 		}
 		changed = append(changed, i)
@@ -313,7 +314,7 @@ tasks match, they're listed and none are removed.`,
 
 // showTask tells what was done to a task.
 func showTask(cmd *cobra.Command, verb string, tasks []todotxt.Task, i int) {
-	cli.Success(cmd, "%s task %d: %s", verb, i+1, planner.TaskText(tasks[i]))
+	cli.SuccessAs(cmd, planner.TaskLog(verb, tasks[i]), "%s task %d: %s", verb, i+1, planner.TaskText(tasks[i]))
 }
 
 type taskJSON struct {
