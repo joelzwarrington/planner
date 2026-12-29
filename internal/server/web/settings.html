@@ -4,6 +4,7 @@
       <a href="#passkeys">Passkeys <span>{{len .Data.Passkeys}}</span></a>
       <a href="#computers">Computers <span>{{len .Data.Computers}}</span></a>
       <a href="#recovery-codes">Recovery codes <span>{{.Data.RecoveryCodes}}</span></a>
+      <a href="#theme">Theme <span>{{.Data.Theme}}</span></a>
     </nav>
 {{- end}}
 {{define "summary"}}
@@ -57,5 +58,25 @@
       <button>Make new recovery codes</button>
     </form>
   </div>
+</section>
+
+<section id="theme">
+  <h2>Theme</h2>
+  <ul class="rows">
+    {{- range .Data.Themes}}
+    <li>
+      <div>{{.Name}}<small>{{.About}}</small></div>
+      {{- if eq .Name $.Data.Theme}}
+      <strong>In use</strong>
+      {{- else}}
+      <form method="post" action="/settings/theme">
+        <input type="hidden" name="theme" value="{{.Name}}">
+        <button class="secondary" aria-label="Use the theme {{.Name}}">Use</button>
+      </form>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ul>
+  <p>This is only for this browser. It's light or dark like the rest of your device.</p>
 </section>
 {{end}}

@@ -60,6 +60,8 @@ planner theme --reset --here
 
 You can also press `>` in the terminal UI and choose one, which changes this directory's own theme if it has one. Your choice for all directories is kept in `planner/settings.json` in your user configuration directory, such as `~/.config` on Linux or `~/Library/Application Support` on macOS.
 
+The website has the same themes. Choose one in its settings, for that browser only.
+
 ## Syncing
 
 To sync between computers, run your own [plannerd](cmd/plannerd/README.md) server. Then, on each computer:

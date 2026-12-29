@@ -17,6 +17,7 @@ import (
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/internal/theme"
 )
 
 //go:embed web
@@ -32,10 +33,11 @@ var pages = func() map[string]*template.Template {
 			}
 			return t.Format("2 Jan 2006")
 		},
+		"names": markNames,
 	}).ParseFS(webFiles, "web/layout.html", "web/taskfields.html", "web/eventfields.html", "web/space.html", "web/keys.html"))
 	pages := map[string]*template.Template{
 		// The dashboard fills the screen, without the layout.
-		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
+		"dashboard": template.Must(template.New("dashboard.html").Funcs(template.FuncMap{"names": markNames}).ParseFS(webFiles, "web/dashboard.html")),
 	}
 	for _, name := range []string{"home", "login", "register", "recover", "device", "settings", "codes", "message", "notfound", "spaces", "list", "calendar", "task", "event", "spacesettings", "join"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
@@ -85,6 +87,8 @@ func (s *Server) handleWeb() {
 		files.ServeHTTP(w, r)
 	})
 
+	s.mux.Handle("GET /theme.css", secureHeaders(http.HandlerFunc(s.themeCSS)))
+
 	page("/", s.notFoundPage)
 	page("GET /{$}", s.homePage)
 	s.mux.Handle("GET /install.sh", secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +127,7 @@ func (s *Server) handleWeb() {
 	page("GET /settings", s.signedIn(s.settingsPage))
 	page("POST /settings/passkeys/remove", s.signedIn(verified(s.removePasskey)))
 	page("POST /settings/computers/remove", s.signedIn(s.removeComputer))
+	page("POST /settings/theme", s.signedIn(s.chooseTheme))
 	page("POST /settings/recovery-codes", s.signedIn(verified(s.newRecoveryCodes)))
 	page("POST /signout", s.signOut)
 
@@ -541,7 +546,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.S
 			Passkeys      []row
 			Computers     []db.Computer
 			RecoveryCodes int
-		}{u.Name, passkeys, computers, codes},
+			Theme         string // the name of the browser's
+			Themes        []theme.Theme
+		}{u.Name, passkeys, computers, codes, s.theme(r).Name, theme.All()},
 	})
 }
 

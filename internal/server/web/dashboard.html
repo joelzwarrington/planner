@@ -8,6 +8,7 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/dashboard.css">
+  <link rel="stylesheet" href="/theme.css">
   <script src="/static/timezone.js" defer></script>
   <script src="/static/dashboard.js" defer></script>
 </head>
@@ -59,7 +60,7 @@
       <div class="row" data-title="{{$group.Title}}">
         <span class="priority {{.Priority}}">{{or .Priority "–"}}</span>
         <span class="title">{{.Title}}</span>
-        {{- with .Details}}<span class="details">{{.}}</span>{{end}}
+        {{- with .Details}}<span class="details">{{names .}}</span>{{end}}
         {{- if .When}}<span class="due{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
       </div>
       {{- end}}
