@@ -35,7 +35,7 @@ var pages = func() map[string]*template.Template {
 		// The dashboard fills the screen, without the layout.
 		"dashboard": template.Must(template.New("dashboard.html").ParseFS(webFiles, "web/dashboard.html")),
 	}
-	for _, name := range []string{"home", "login", "register", "recover", "approve", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task", "members", "join"} {
+	for _, name := range []string{"home", "login", "register", "recover", "device", "settings", "codes", "message", "notfound", "spaces", "items", "calendar", "task", "members", "join"} {
 		pages[name] = template.Must(template.Must(layout.Clone()).ParseFS(webFiles, "web/"+name+".html"))
 	}
 	return pages
@@ -92,8 +92,8 @@ func (s *Server) handleWeb() {
 	page("GET /register", s.signInPage("register", "Create an account"))
 	page("GET /recover", s.recoverPage)
 	page("POST /recover", s.limit(s.limiter, s.useRecoveryCode))
-	page("GET /approve", s.limit(s.limiter, s.signedIn(s.approvePage)))
-	page("POST /approve", s.limit(s.limiter, s.signedIn(s.approve)))
+	page("GET /device", s.limit(s.limiter, s.signedIn(s.devicePage)))
+	page("POST /device", s.limit(s.limiter, s.signedIn(s.approve)))
 	page("GET /settings", s.signedIn(s.settingsPage))
 	page("POST /settings/passkeys/remove", s.signedIn(verified(s.removePasskey)))
 	page("POST /settings/computers/remove", s.signedIn(s.removeComputer))
@@ -255,11 +255,11 @@ func safeNext(next string) string {
 		return home
 	}
 	switch {
-	case u.Path == "/approve":
+	case u.Path == "/device":
 		if code := normalizeCode(u.Query().Get("code")); code != "" {
-			return "/approve?" + url.Values{"code": {code}}.Encode()
+			return "/device?" + url.Values{"code": {code}}.Encode()
 		}
-		return "/approve"
+		return "/device"
 	case u.Path == "/join":
 		return "/join?" + url.Values{"code": {u.Query().Get("code")}}.Encode()
 	case u.Path == "/settings", strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
@@ -351,13 +351,16 @@ func (s *Server) useRecoveryCode(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// approvePage shows a computer that waits to be approved, or asks for its code.
-func (s *Server) approvePage(w http.ResponseWriter, r *http.Request, sess *session) error {
-	return s.renderApprove(w, r, sess, http.StatusOK, r.FormValue("code"))
+// devicePage shows a computer that waits to be approved, or asks for its code.
+func (s *Server) devicePage(w http.ResponseWriter, r *http.Request, sess *session) error {
+	return s.renderDevice(w, r, sess, http.StatusOK, r.FormValue("code"))
 }
 
-func (s *Server) renderApprove(w http.ResponseWriter, r *http.Request, sess *session, status int, code string) error {
-	p := page{Title: "Approve a computer", SignedIn: true}
+// maxShownSpaces is how many spaces the page to authorize a computer names.
+const maxShownSpaces = 5
+
+func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, sess *session, status int, code string) error {
+	p := page{Title: "Authorize a computer", SignedIn: true}
 	if code != "" {
 		login, err := s.store.login(r.Context(), code)
 		if err != nil && !errors.Is(err, errNotFound) {
@@ -368,16 +371,25 @@ func (s *Server) renderApprove(w http.ResponseWriter, r *http.Request, sess *ses
 			if err != nil {
 				return err
 			}
+			spaces, err := s.store.spaces(r.Context(), sess.userID)
+			if err != nil {
+				return err
+			}
+			shown := spaces[:min(len(spaces), maxShownSpaces)]
+			p.Next = api.DeviceURL("", login.Code)
 			p.Data = struct {
 				pendingLogin
-				Account string
-			}{login, u.name}
+				Account    string
+				Spaces     []api.Space
+				MoreSpaces int
+				UnusedDays int // until the computer has to log in again
+			}{login, u.name, shown, len(spaces) - len(shown), int(tokenLifetime.Hours() / 24)}
 		} else {
 			status = http.StatusNotFound
 			p.Error = "That code is wrong or expired."
 		}
 	}
-	return render(w, status, "approve", p)
+	return render(w, status, "device", p)
 }
 
 func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session) error {
@@ -388,14 +400,14 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *session) 
 	code := r.PostFormValue("code")
 	err := s.store.decideLogin(r.Context(), code, sess.userID, approve)
 	if errors.Is(err, errNotFound) {
-		return s.renderApprove(w, r, sess, http.StatusNotFound, code)
+		return s.renderDevice(w, r, sess, http.StatusNotFound, code)
 	}
 	if err != nil {
 		return err
 	}
-	p := page{Title: "Computer approved", SignedIn: true, Data: "Go back to your terminal. You can close this page."}
+	p := page{Title: "Computer authorized", SignedIn: true, Data: "Go back to your terminal. You can close this page."}
 	if !approve {
-		p.Title, p.Data = "Computer denied", "It can't access your account."
+		p.Title, p.Data = "Login canceled", "The computer can't access your account."
 	}
 	return render(w, http.StatusOK, "message", p)
 }
@@ -480,6 +492,10 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.setCookie(w, sessionCookie, "", 0)
+	if next := r.PostFormValue("next"); next != "" {
+		redirect(w, r, "/login", next) // to continue with another account
+		return nil
+	}
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 	return nil
 }

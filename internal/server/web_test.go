@@ -133,6 +133,9 @@ func TestSignInPages(t *testing.T) {
 func TestSignIn(t *testing.T) {
 	s, url := start(t, Config{})
 	b := signedUp(t, url)
+	if res := post(t, b, "/signout", "next", "/device?code=BCDFGHJK"); res.Path != "/login?next="+neturl.QueryEscape("/device?code=BCDF-GHJK") {
+		t.Errorf("signing out to use another account: got %+v", res)
+	}
 	if res := post(t, b, "/signout"); res.Path != "/login" {
 		t.Errorf("signing out went to %s", res.Path)
 	}
@@ -195,7 +198,7 @@ func TestLogin(t *testing.T) {
 	}
 
 	// Signing in goes back to the page.
-	link := strings.TrimPrefix(api.ApproveURL(serverURL, pending.Code), serverURL)
+	link := strings.TrimPrefix(api.DeviceURL(serverURL, pending.Code), serverURL)
 	stranger := newBrowser(t, url)
 	res := get(t, stranger, link)
 	if res.Path != "/login?next="+neturl.QueryEscape(link) || strings.Contains(res.Body, "laptop") {
@@ -205,8 +208,8 @@ func TestLogin(t *testing.T) {
 		t.Error("approved without signing in")
 	}
 	// The code can be typed in other ways.
-	res = get(t, b, "/approve?code="+strings.ToLower(strings.ReplaceAll(pending.Code, "-", "")))
-	for _, want := range []string{pending.Code, "&lt;i&gt;laptop", "127.0.0.1", "joel"} {
+	res = get(t, b, "/device?code="+strings.ToLower(strings.ReplaceAll(pending.Code, "-", "")))
+	for _, want := range []string{pending.Code, "&lt;i&gt;laptop", "127.0.0.1", "joel", "personal"} {
 		if !strings.Contains(res.Body, want) {
 			t.Errorf("the page doesn't have %q", want)
 		}
@@ -254,7 +257,7 @@ func TestLogin(t *testing.T) {
 	}
 
 	pending = begin()
-	if res := post(t, b, "/approve", "code", pending.Code, "decision", "deny"); res.Status != http.StatusOK {
+	if res := post(t, b, "/device", "code", pending.Code, "decision", "deny"); res.Status != http.StatusOK {
 		t.Errorf("denying: got status %d", res.Status)
 	}
 	_, err = client.PollLogin(t.Context(), pending.Secret)
@@ -281,8 +284,8 @@ func TestRecovery(t *testing.T) {
 			t.Errorf("recovered with %q: got status %d", code, res.Status)
 		}
 	}
-	res := post(t, lost, "/recover", "code", strings.ToLower(codes[0]), "next", "/approve?code=BCDF-GHJK")
-	if res.Status != http.StatusOK || !strings.Contains(res.Body, `data-passkey="add"`) || !strings.Contains(res.Body, "/approve?code=BCDF-GHJK") {
+	res := post(t, lost, "/recover", "code", strings.ToLower(codes[0]), "next", "/device?code=BCDF-GHJK")
+	if res.Status != http.StatusOK || !strings.Contains(res.Body, `data-passkey="add"`) || !strings.Contains(res.Body, "/device?code=BCDF-GHJK") {
 		t.Errorf("got %+v", res)
 	}
 	if res := post(t, newBrowser(t, url), "/recover", "code", codes[0]); res.Status != http.StatusUnauthorized {
@@ -298,7 +301,7 @@ func TestRecovery(t *testing.T) {
 	if res := get(t, lost, "/settings"); !strings.HasPrefix(res.Path, "/recover") {
 		t.Errorf("got %s", res.Path)
 	}
-	for _, path := range []string{"/approve", "/settings/recovery-codes", "/settings/passkeys/remove", "/settings/computers/remove", "/verify/begin", "/verify/finish"} {
+	for _, path := range []string{"/device", "/settings/recovery-codes", "/settings/passkeys/remove", "/settings/computers/remove", "/verify/begin", "/verify/finish"} {
 		if res := post(t, lost, path, "code", pending.Code, "decision", "approve"); res.Status != http.StatusForbidden {
 			t.Errorf("%s: got status %d", path, res.Status)
 		}
@@ -384,7 +387,7 @@ func TestRateLimit(t *testing.T) {
 func TestWebSecurity(t *testing.T) {
 	_, url := start(t, Config{})
 	b := newBrowser(t, url)
-	for _, path := range []string{"/", "/login", "/register", "/approve", "/recover", "/static/passkeys.js"} {
+	for _, path := range []string{"/", "/login", "/register", "/device", "/recover", "/static/passkeys.js"} {
 		if csp := get(t, b, path).Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") {
 			t.Errorf("%s has policy %q", path, csp)
 		}
@@ -422,19 +425,19 @@ func TestWebSecurity(t *testing.T) {
 	}
 
 	for next, want := range map[string]string{
-		"/approve?code=bcdfghjk&x=y":       "/approve?code=BCDF-GHJK",
-		"/approve":                         "/approve",
-		"/settings":                        "/settings",
-		"/join?code=ABC%26&x=y":            "/join?code=ABC%26",
-		"/spaces/A/tasks":                  "/spaces/A/tasks",
-		"/spaces/..//evil.example.com":     "/spaces",
-		"":                                 "/spaces",
-		"/signout":                         "/spaces",
-		"//evil.example.com/approve":       "/spaces",
-		"https://evil.example.com/approve": "/spaces",
-		"//evil.example.com/spaces/A":      "/spaces",
-		`/\evil.example.com/approve`:       "/spaces",
-		"javascript:alert(1)":              "/spaces",
+		"/device?code=bcdfghjk&x=y":       "/device?code=BCDF-GHJK",
+		"/device":                         "/device",
+		"/settings":                       "/settings",
+		"/join?code=ABC%26&x=y":           "/join?code=ABC%26",
+		"/spaces/A/tasks":                 "/spaces/A/tasks",
+		"/spaces/..//evil.example.com":    "/spaces",
+		"":                                "/spaces",
+		"/signout":                        "/spaces",
+		"//evil.example.com/device":       "/spaces",
+		"https://evil.example.com/device": "/spaces",
+		"//evil.example.com/spaces/A":     "/spaces",
+		`/\evil.example.com/device`:       "/spaces",
+		"javascript:alert(1)":             "/spaces",
 	} {
 		if got := safeNext(next); got != want {
 			t.Errorf("next %q: got %q, want %q", next, got, want)

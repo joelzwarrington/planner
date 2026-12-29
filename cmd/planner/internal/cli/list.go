@@ -19,7 +19,7 @@ type Styles struct {
 
 // NewStyles returns the styles for the output of cmd.
 func NewStyles(cmd *cobra.Command) Styles {
-	t, _ := tokens(cmd.OutOrStdout()) // without colors, there's still bold and italic
+	t, _ := Tokens(cmd.OutOrStdout()) // without colors, there's still bold and italic
 	return Styles{muted: lipgloss.NewStyle().Foreground(t.Muted), line: t.LineStyles()}
 }
 

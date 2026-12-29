@@ -2,6 +2,7 @@
 package sync
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -25,7 +26,7 @@ func NewCommand() *cobra.Command {
 
 This adds an id: tag to those without one. If something was changed both here and
 elsewhere, both versions are kept.`,
-		Example: `  planner sync login https://planner.example.com
+		Example: `  planner sync login
   planner sync link
   planner sync`,
 		Args: command.NoArgs,
@@ -92,29 +93,35 @@ func showSynced(cmd *cobra.Command, link *planner.Link, changes []planner.Synced
 
 func newLoginCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "login <server>",
+		Use:   "login [server]",
 		Short: "Log in to a server with your browser",
-		Long: `Log in to a server with your browser.
+		Long: `Log in to a server with your browser. By default, that's the one this directory
+syncs with, or else ` + planner.DefaultServer() + `.
 
-This opens a page where you sign in or sign up with a passkey, and approve this
+This opens a page where you sign in or sign up with a passkey, and authorize this
 computer. You can also open the link on another device, such as your phone.`,
-		Example: `  planner sync login https://planner.example.com`,
-		Args:    command.ExactArgs(1),
+		Example: `  planner sync login
+  planner sync login https://planner.example.com`,
+		Args: command.MaxArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			account, err := planner.Login(cmd.Context(), args[0], showLogin(cmd))
+			server, err := planner.LoginServer()
+			if len(args) > 0 {
+				server, err = args[0], nil
+			}
 			if err != nil {
 				return err
 			}
-			cli.Success(cmd, "Logged in to %s as %s", args[0], account)
+			var account string
+			err = withLogin(cmd, func(ctx context.Context, show showLogin) (err error) {
+				account, err = planner.Login(ctx, server, show)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			cli.Success(cmd, "Logged in to %s as %s", server, account)
 			return nil
 		},
-	}
-}
-
-// showLogin returns a function that shows the code and link of a login.
-func showLogin(cmd *cobra.Command) func(code, link string) {
-	return func(code, link string) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "Your code is %s\n\nApprove this computer if the page shows the same code:\n%s\n\n", code, link)
 	}
 }
 

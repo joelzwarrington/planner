@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,12 +27,32 @@ import (
 
 var (
 	// ErrNotLoggedIn means that the user has to log in to a server.
-	ErrNotLoggedIn = errors.New(`not logged in, run "planner sync login <server>"`)
+	ErrNotLoggedIn = errors.New(`not logged in, run "planner sync login"`)
 	// ErrNotLinked means that the current directory doesn't sync with a space.
 	ErrNotLinked = errors.New(`this directory isn't linked to a space, run "planner sync link"`)
 	// ErrLinked means that the current directory syncs with another space.
 	ErrLinked = errors.New("this directory is already linked to another space")
 )
+
+// defaultServer is set by the linker in releases, see .goreleaser.yaml.
+var defaultServer string
+
+// DefaultServer returns the address of the server to use unless the user chooses
+// another. Other than in releases, that's plannerd on this computer.
+func DefaultServer() string { return cmp.Or(defaultServer, "http://localhost:8080") }
+
+// LoginServer returns the address of the server to log in to unless the user chooses
+// another. It's the one that the current directory syncs with, or [DefaultServer].
+func LoginServer() (string, error) {
+	link, err := LoadLink()
+	if errors.Is(err, ErrNotLinked) {
+		return DefaultServer(), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return link.Server, nil
+}
 
 // Credentials are for the servers that the user is logged in to. They're the
 // same for all directories.
@@ -110,7 +131,7 @@ func Login(ctx context.Context, server string, show func(code, link string)) (ac
 	if pending.URL != server {
 		return "", fmt.Errorf("the server says its address is %s, not %s", pending.URL, server)
 	}
-	link := api.ApproveURL(server, pending.Code)
+	link := api.DeviceURL(server, pending.Code)
 	show(pending.Code, link)
 	openBrowser(link)
 

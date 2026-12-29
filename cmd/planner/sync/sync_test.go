@@ -100,7 +100,7 @@ type approver struct {
 }
 
 func (a approver) Write(p []byte) (int, error) {
-	if _, code, ok := strings.Cut(string(p), "/approve?code="); ok {
+	if _, code, ok := strings.Cut(string(p), "/device?code="); ok {
 		if err := a.browser.Approve(a.t.Context(), strings.TrimSpace(code)); err != nil {
 			a.t.Error(err)
 		}

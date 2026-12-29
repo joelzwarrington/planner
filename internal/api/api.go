@@ -28,10 +28,10 @@ type PendingLogin struct {
 	ExpiresIn int    `json:"expiresIn"` // in seconds
 }
 
-// ApproveURL returns the page where the user can approve the login with a code, on
+// DeviceURL returns the page where the user can approve the login with a code, on
 // the server at a URL.
-func ApproveURL(server, code string) string {
-	return server + "/approve?" + url.Values{"code": {code}}.Encode()
+func DeviceURL(server, code string) string {
+	return server + "/device?" + url.Values{"code": {code}}.Encode()
 }
 
 // PollRequest checks whether a login was approved.

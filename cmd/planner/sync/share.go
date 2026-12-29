@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -68,7 +69,11 @@ If there are tasks or events here, it asks before sharing them with the space.`,
 					return err
 				}
 			}
-			link, err := planner.Join(cmd.Context(), args[0], replace, showLogin(cmd))
+			var link *planner.Link
+			err := withLogin(cmd, func(ctx context.Context, show showLogin) (err error) {
+				link, err = planner.Join(ctx, args[0], replace, show)
+				return err
+			})
 			if errors.Is(err, planner.ErrLinked) {
 				return linkedError
 			}

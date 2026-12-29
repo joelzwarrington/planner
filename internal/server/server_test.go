@@ -300,7 +300,7 @@ func TestTelemetry(t *testing.T) {
 	}
 	stranger := newBrowser(t, url) // is redirected, which puts the code in another query
 	for _, b := range []*servertest.Browser{b, stranger} {
-		if _, err := b.Do(t.Context(), "GET", "/approve?code="+pending.Code, nil); err != nil {
+		if _, err := b.Do(t.Context(), "GET", "/device?code="+pending.Code, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

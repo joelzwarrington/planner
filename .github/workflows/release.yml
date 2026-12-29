@@ -26,12 +26,17 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # so that releases don't depend on what other runs stored
+      - name: Check that there's a default server, see deploy/README.md
+        run: test -n "$PLANNER_SERVER"
+        env:
+          PLANNER_SERVER: ${{ vars.PLANNER_SERVER }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          PLANNER_SERVER: ${{ vars.PLANNER_SERVER }}
 
   install:
     needs: publish

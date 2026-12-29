@@ -19,6 +19,8 @@ You need [Task](https://taskfile.dev), Go and [OpenTofu](https://opentofu.org) (
 8. In Cloudflare R2, create another R2 API token, for only the bucket for backups. The server gets this one.
 9. Run `task deploy -- --new-database`. Later deploys are just `task deploy`, which refuses to start with an empty database.
 
+10. Run `gh variable set PLANNER_SERVER --body https://planner.example.com` with your domain. Releases of planner then log in to it by default, and can't be made without it.
+
 If the domain isn't found yet, wait a few minutes for DNS and try again.
 
 ## Looking at it

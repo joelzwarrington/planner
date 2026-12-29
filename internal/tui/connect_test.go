@@ -85,7 +85,7 @@ func approve(t *testing.T, m model, b *servertest.Browser, msg tea.Msg) model {
 	if s := screen(update(t, m, login)); strings.Contains(s, "With sync") {
 		t.Errorf("still shows the features:\n%s", s)
 	}
-	_, code, _ := strings.Cut(login.link, "/approve?code=")
+	_, code, _ := strings.Cut(login.link, "/device?code=")
 	if err := b.Approve(t.Context(), code); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,9 @@ func TestConnect(t *testing.T) {
 	if planner.Linked() {
 		t.Fatal("linked without asking")
 	}
-	m = run(t, m, enter)
+	shows(t, m, planner.DefaultServer())
+	clear := tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
+	m = run(t, m, clear, enter)
 	shows(t, m, "can't be empty")
 	m = run(t, m, press("q"), enter)
 	shows(t, m, "invalid server address")

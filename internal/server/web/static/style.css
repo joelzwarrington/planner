@@ -170,11 +170,35 @@ button.link { height: auto; padding: 0; border: 0; color: inherit; background: n
 button:disabled { opacity: .5; cursor: default; }
 .actions { display: flex; gap: 10px; }
 
-/* Approving a computer, and recovery codes */
 dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; }
 dt { font-weight: 700; }
 dd { margin: 0; overflow-wrap: anywhere; }
-.code { width: fit-content; margin: 20px 0; padding: 10px 18px; border: 3px solid var(--ink); font-size: 28px; font-weight: 700; letter-spacing: .05em; }
+
+/* Authorizing a computer */
+.consent { max-width: 480px; margin: 0 auto; padding: 40px 16px 48px; }
+.consent h1 { margin-bottom: 24px; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.consent h2 { margin: 24px 0 8px; font-size: 14.5px; letter-spacing: 0; text-transform: none; }
+.parties { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 20px; }
+.parties i { width: 6px; height: 6px; margin: 0 -5px; background: currentColor; }
+.box { border: 2px solid var(--ink); }
+.box > * { margin: 0; padding: 14px 16px; }
+.box > * + * { border-top: 2px solid var(--ink); }
+.box p { font-weight: 600; overflow-wrap: anywhere; }
+.code { font-size: 28px; line-height: 1.2; letter-spacing: .05em; text-align: center; }
+.grants { list-style: none; }
+.grants > li { position: relative; padding-left: 30px; font-weight: 600; }
+.grants > li + li { margin-top: 14px; }
+.grants > li::before { content: "✓" / ""; position: absolute; left: 2px; font: 700 16px/22px var(--mono); }
+.grants ul { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; font-weight: 400; overflow-wrap: anywhere; }
+.consent .actions { margin: 24px 0; }
+.consent .actions form { flex: 1; }
+.consent .actions button { justify-content: center; width: 100%; }
+.consent footer { font-size: 13px; text-align: center; }
+.consent footer p { margin: 0 0 10px; }
+.consent footer form { display: inline; }
+.consent footer button { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Invites and recovery codes */
 .invite { padding: 10px 14px; border: 3px solid var(--ink); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); column-gap: 28px; }
 .codes li { min-height: 0; }

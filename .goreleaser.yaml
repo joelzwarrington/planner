@@ -13,7 +13,10 @@ builds:
     goarch: [amd64, arm64]
     flags: [-trimpath]
     # Go adds the version from the tag itself.
-    ldflags: [-s -w]
+    # PLANNER_SERVER is what "planner sync login" uses by default, if set.
+    ldflags:
+      - -s -w
+      - '{{ with index .Env "PLANNER_SERVER" }}-X joelw.dev/planner/internal/planner.defaultServer={{ . }}{{ end }}'
     mod_timestamp: "{{ .CommitTimestamp }}"
   - <<: *build
     id: plannerd

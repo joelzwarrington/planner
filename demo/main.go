@@ -181,7 +181,7 @@ func (b *browser) syncExamples(dir string) error {
 	ctx, cancel := context.WithCancel(b.ctx)
 	defer cancel()
 	_, err := planner.Login(ctx, b.url, func(_, url string) {
-		approveErr = chromedp.Do(b.ctx, chromedp.Navigate(url), chromedp.Click(button("Approve")))
+		approveErr = chromedp.Do(b.ctx, chromedp.Navigate(url), chromedp.Click(button("Authorize")))
 		if approveErr != nil {
 			cancel()
 		}

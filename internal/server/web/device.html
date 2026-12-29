@@ -1,0 +1,67 @@
+{{define "main"}}
+<main class="consent">
+  <div class="parties" aria-hidden="true">
+    <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3"><rect x="3.5" y="6.5" width="37" height="31"/><path d="M11 16l6 6-6 6M21 28h11"/></svg>
+    <i></i><i></i><i></i>
+    <svg width="44" height="44" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="1.5" width="15" height="15"/><path d="M5 9.2l2.6 2.6L13 6.4" stroke-linecap="square"/></svg>
+  </div>
+  <h1>Authorize {{with .Data}}{{.Computer}}{{else}}a computer{{end}}</h1>
+  <p id="error" role="alert"{{if not .Error}} hidden{{end}}>{{.Error}}</p>
+  {{- with .Data}}
+  <div class="box">
+    <p>{{.Account}}<small>Your account</small></p>
+    <p>{{.Computer}}<small>Request from {{.Address}}</small></p>
+  </div>
+
+  <h2>Your terminal must show this code</h2>
+  <div class="box">
+    <p class="code">{{.Code}}</p>
+    <small>If it doesn't, or you didn't just log in from planner, someone else may be trying to get into your account. Cancel this.</small>
+  </div>
+
+  <h2>This computer will be able to:</h2>
+  <div class="box">
+    <ul class="grants">
+      <li>Access all your spaces
+        <ul>
+          {{- range .Spaces}}
+          <li>{{.Name}}{{with .Owner}} (shared by {{.}}){{end}}</li>
+          {{- end}}
+          {{- if .MoreSpaces}}
+          <li>{{.MoreSpaces}} more</li>
+          {{- end}}
+          <li>Any that you create or join later</li>
+        </ul>
+      </li>
+      <li>See and change the tasks and events in them</li>
+      <li>Create, rename and join spaces, and invite people to yours</li>
+    </ul>
+    <small>It can't change your passkeys or recovery codes.</small>
+  </div>
+
+  <div class="actions">
+    <form method="post" action="/device">
+      <input type="hidden" name="code" value="{{.Code}}">
+      <input type="hidden" name="decision" value="deny">
+      <button class="secondary">Cancel</button>
+    </form>
+    <form method="post" action="/device" data-verify>
+      <input type="hidden" name="code" value="{{.Code}}">
+      <input type="hidden" name="decision" value="approve">
+      <button>Authorize</button>
+    </form>
+  </div>
+  <footer>
+    <p>It keeps access until you remove it in <a href="/settings#computers">settings</a>, or it isn't used for {{.UnusedDays}} days.</p>
+    <div>Not {{.Account}}? <form method="post" action="/signout"><input type="hidden" name="next" value="{{$.Next}}"><button class="link">Use another account</button></form></div>
+  </footer>
+  {{- else}}
+  <form method="get" action="/device">
+    <label>Code from your terminal
+      <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX">
+    </label>
+    <button>Continue</button>
+  </form>
+  {{- end}}
+</main>
+{{end}}

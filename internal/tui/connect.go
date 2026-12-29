@@ -128,6 +128,7 @@ func (c *connection) logIn(server string) tea.Cmd {
 func (m *model) openConnection() {
 	c := &connection{linked: m.files.linked, server: textinput.New(), name: textinput.New(), spinner: spinner.New(spinner.WithSpinner(spinner.MiniDot))}
 	c.server.Placeholder = "https://planner.example.com"
+	c.server.SetValue(planner.DefaultServer())
 	c.ctx, c.cancel = context.WithCancel(m.ctx)
 	m.connection = c
 	m.message.text = "" // as it hides the keys

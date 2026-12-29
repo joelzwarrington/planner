@@ -72,7 +72,9 @@ planner sync
 
 Or run `planner` and press `ctrl+s`, which does all three and then keeps the directory synced.
 
-Logging in opens the server's website, where you sign in or sign up with a passkey. Only approve the computer if the page shows the same code as your terminal.
+Logging in opens the server's website, where you sign in or sign up with a passkey. Only authorize the computer if the page shows the same code as your terminal.
+
+Without an address, `planner sync login` uses the server that the directory syncs with. Otherwise, that's the one that the release was built for, or `http://localhost:8080` if you built planner yourself.
 
 Each directory syncs with one space, `personal` by default. Use `planner sync link work` for another one, which is created if it doesn't exist.
 

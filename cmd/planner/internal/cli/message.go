@@ -58,7 +58,7 @@ func Count(n int, noun string) string {
 
 func show(w io.Writer, symbol string, pick func(theme.Tokens) color.Color, message string) {
 	style := lipgloss.NewStyle().Bold(true)
-	if t, ok := tokens(w); ok {
+	if t, ok := Tokens(w); ok {
 		style = style.Foreground(pick(t))
 	}
 	// This leaves out styles that w doesn't support, such as if it's a file.
@@ -70,9 +70,9 @@ func clean(s string) string {
 	return strings.ReplaceAll(command.Clean(s), "\n", "\n  ")
 }
 
-// tokens returns the colors for w. There are none if it doesn't have colors, or if
+// Tokens returns the colors for w. There are none if it doesn't have colors, or if
 // its background is unknown, as they might be unreadable.
-func tokens(w io.Writer) (theme.Tokens, bool) {
+func Tokens(w io.Writer) (theme.Tokens, bool) {
 	switch w {
 	case os.Stdout:
 		return stdoutTokens()

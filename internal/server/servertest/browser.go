@@ -259,7 +259,7 @@ func (b *Browser) SignUp(ctx context.Context, name, code string) error {
 
 // Approve approves a computer.
 func (b *Browser) Approve(ctx context.Context, code string) error {
-	res, err := b.Do(ctx, http.MethodPost, "/approve", url.Values{"code": {code}, "decision": {"approve"}})
+	res, err := b.Do(ctx, http.MethodPost, "/device", url.Values{"code": {code}, "decision": {"approve"}})
 	if err == nil && res.Status != http.StatusOK {
 		err = fmt.Errorf("approving %s: got status %d", code, res.Status)
 	}
