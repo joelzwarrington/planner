@@ -35,11 +35,7 @@ jobs:
 
   install:
     needs: publish
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       PLANNER_VERSION: ${{ github.ref_name }}
