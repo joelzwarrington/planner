@@ -1,4 +1,4 @@
-package palette
+package tui
 
 import (
 	"bytes"
@@ -18,40 +18,40 @@ import (
 func TestViewGoldens(t *testing.T) {
 	const width, height = 60, 20
 
-	demoCommands := []Item{
-		Command{Name: "Open file", Desc: "open a file in the editor"},
-		Command{Name: "Save", Desc: "save the current buffer"},
-		Command{Name: "Open in new tab", Desc: "open in a new tab"},
-		Command{Name: "Quit", Desc: "exit the program"},
+	demoCommands := []paletteItem{
+		paletteCommand{Name: "Open file", Desc: "open a file in the editor"},
+		paletteCommand{Name: "Save", Desc: "save the current buffer"},
+		paletteCommand{Name: "Open in new tab", Desc: "open in a new tab"},
+		paletteCommand{Name: "Quit", Desc: "exit the program"},
 	}
 
-	demoResults := []Item{
+	demoResults := []paletteItem{
 		testItem{name: "result one"},
 		testItem{name: "result two"},
 		testItem{name: "result three"},
 	}
 
-	manyItems := make([]Item, 10)
+	manyItems := make([]paletteItem, 10)
 	for i := range manyItems {
-		manyItems[i] = Command{Name: string(rune('a' + i))}
+		manyItems[i] = paletteCommand{Name: string(rune('a' + i))}
 	}
 
 	cases := []struct {
 		name  string
-		setup func() Model
+		setup func() paletteModel
 	}{
 		{
 			name: "empty",
-			setup: func() Model {
-				m := New()
+			setup: func() paletteModel {
+				m := newPalette()
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				return m
 			},
 		},
 		{
 			name: "command_all",
-			setup: func() Model {
-				m := New(withSeeded(demoCommands), WithPageSize(4))
+			setup: func() paletteModel {
+				m := newPalette(withSeeded(demoCommands), withPalettePageSize(4))
 				m.input.SetValue(">")
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				return m
@@ -59,8 +59,8 @@ func TestViewGoldens(t *testing.T) {
 		},
 		{
 			name: "command_filtered",
-			setup: func() Model {
-				m := New(withSeeded(demoCommands), WithPageSize(4))
+			setup: func() paletteModel {
+				m := newPalette(withSeeded(demoCommands), withPalettePageSize(4))
 				m.input.SetValue(">open")
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				return m
@@ -68,8 +68,8 @@ func TestViewGoldens(t *testing.T) {
 		},
 		{
 			name: "search_loading",
-			setup: func() Model {
-				m := New(WithModes(searchMode()), WithPageSize(3))
+			setup: func() paletteModel {
+				m := newPalette(withPaletteModes(searchMode()), withPalettePageSize(3))
 				m.input.SetValue("foo")
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				m.loading = true
@@ -78,8 +78,8 @@ func TestViewGoldens(t *testing.T) {
 		},
 		{
 			name: "search_with_results",
-			setup: func() Model {
-				m := New(WithModes(searchMode()), WithPageSize(3))
+			setup: func() paletteModel {
+				m := newPalette(withPaletteModes(searchMode()), withPalettePageSize(3))
 				m.input.SetValue("foo")
 				m.results["search"] = demoResults
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
@@ -88,28 +88,28 @@ func TestViewGoldens(t *testing.T) {
 		},
 		{
 			name: "search_empty_results",
-			setup: func() Model {
-				m := New(WithModes(searchMode()), WithPageSize(3))
+			setup: func() paletteModel {
+				m := newPalette(withPaletteModes(searchMode()), withPalettePageSize(3))
 				m.input.SetValue("foo")
-				m.results["search"] = []Item{} // explicitly empty
+				m.results["search"] = []paletteItem{} // explicitly empty
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				return m
 			},
 		},
 		{
 			name: "search_empty_with_message",
-			setup: func() Model {
-				m := New(WithModes(searchMode()), WithPageSize(3), WithEmptyMessage("No matches"))
+			setup: func() paletteModel {
+				m := newPalette(withPaletteModes(searchMode()), withPalettePageSize(3), withPaletteEmptyMessage("No matches"))
 				m.input.SetValue("foo")
-				m.results["search"] = []Item{}
+				m.results["search"] = []paletteItem{}
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				return m
 			},
 		},
 		{
 			name: "pagination_page_two_of_three",
-			setup: func() Model {
-				m := New(withSeeded(manyItems), WithPageSize(4))
+			setup: func() paletteModel {
+				m := newPalette(withSeeded(manyItems), withPalettePageSize(4))
 				m.input.SetValue(">")
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				m.cursor = 4 // first item of page 2 (pages: [0-3],[4-7],[8-9])
@@ -118,8 +118,8 @@ func TestViewGoldens(t *testing.T) {
 		},
 		{
 			name: "help_disabled",
-			setup: func() Model {
-				m := New(withSeeded(demoCommands), WithPageSize(4), WithHelp(false))
+			setup: func() paletteModel {
+				m := newPalette(withSeeded(demoCommands), withPalettePageSize(4), withPaletteHelp(false))
 				m.input.SetValue(">")
 				m, _ = m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 				return m

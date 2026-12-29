@@ -80,4 +80,3 @@ Syncing adds an `id:` tag to each task and event. If something was changed in tw
 | [calendartxt](calendartxt) | Reads and writes `calendar.txt`    |
 | [ics](ics)                 | Converts events to and from `.ics` |
 | [syncer](syncer)           | Syncs items with a remote service  |
-| [palette](palette)         | Command palette for Bubble Tea     |

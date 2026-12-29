@@ -1,10 +1,9 @@
-// Package palette provides a command-palette bubble for Bubble Tea
-// programs. Hosts compose one or more Modes: each Mode owns its own
-// Match (which inputs it claims), Items (the candidate list), and
-// optionally an async Search dispatcher and typeable Facets. With no
-// WithModes, the palette uses a single empty catch-all mode; the
-// palette renders cleanly but shows no items until hosts wire one up.
-package palette
+// palette_model.go is a command-palette bubble for Bubble Tea. Hosts compose one
+// or more paletteModes: each mode owns its own Match (which inputs it claims),
+// Items (the candidate list), and optionally an async Search dispatcher and
+// typeable facets. With no modes, the palette uses a single empty catch-all mode;
+// it renders cleanly but shows no items until a mode is wired up.
+package tui
 
 import (
 	"context"
@@ -21,14 +20,14 @@ import (
 	"github.com/sahilm/fuzzy"
 )
 
-// Mode describes how the palette interprets the current input. The
+// paletteMode describes how the palette interprets the current input. The
 // active mode is the first one in the configured list whose Match
 // returns true; a nil Match matches anything, so it's typically used
 // as the fallback (last entry).
-type Mode struct {
+type paletteMode struct {
 	// Name identifies the mode for logging and host status displays.
 	// Also used as the cache key for Search results — see
-	// Model.Results.
+	// paletteModel.Results.
 	Name string
 
 	// Prompt is the glyph rendered before the input field. Should be
@@ -39,13 +38,13 @@ type Mode struct {
 
 	// Placeholder is the hint text shown in the input while it's empty
 	// and this mode is active. Empty falls back to the palette-level
-	// placeholder set via WithPlaceholder.
+	// placeholder set via withPalettePlaceholder.
 	Placeholder string
 
 	// EmptyMessage is shown in place of the item list when this mode
 	// is active, the user has typed a query, and Items returns no
 	// candidates. Empty falls back to the palette-level message set
-	// via WithEmptyMessage; when both are empty no message is rendered.
+	// via withPaletteEmptyMessage; when both are empty no message is rendered.
 	EmptyMessage string
 
 	// Debounce is how long the palette waits after the input stops
@@ -67,12 +66,12 @@ type Mode struct {
 	// the filtering inline; for async modes it typically reads from
 	// the palette's Results cache that Search populates. A nil Items
 	// returns nil.
-	Items func(m Model, query string) []Item
+	Items func(m paletteModel, query string) []paletteItem
 
 	// Search is the async dispatcher. When the input changes inside
 	// this mode and the debounce window elapses, the palette calls
 	// Search and the returned tea.Cmd must eventually yield a
-	// SearchResultMsg with the matching Mode name. The ctx is
+	// paletteSearchResultMsg with the matching paletteMode name. The ctx is
 	// cancelled when a newer search supersedes this one or when the
 	// active mode changes — implementations should pass it through
 	// to their HTTP/DB call. Nil means the mode is purely synchronous.
@@ -81,9 +80,9 @@ type Mode struct {
 	// Facets registers typeable "<Name>:<value>" filters for this
 	// mode. When the cursor sits inside such a token, the palette
 	// swaps the item list for a value picker scoped to the matching
-	// Facet. See palette.ParseFacets to apply parsed filters from a
-	// Mode's Items/Search closure.
-	Facets []Facet
+	// paletteFacet. See palette.ParseFacets to apply parsed filters from a
+	// paletteMode's Items/Search closure.
+	Facets []paletteFacet
 }
 
 // defaultPrompt is the fallback prompt glyph for modes that don't set
@@ -93,34 +92,34 @@ type Mode struct {
 // spinner.
 const defaultPrompt = "⣿ "
 
-// emptyMode is the implicit default when no Modes are configured. It
+// emptyPaletteMode is the implicit default when no Modes are configured. It
 // claims any input but produces no items — the palette renders, but
-// is otherwise inert until hosts pass their own Mode list via
-// WithModes.
-var emptyMode = Mode{
+// is otherwise inert until hosts pass their own paletteMode list via
+// withPaletteModes.
+var emptyPaletteMode = paletteMode{
 	Name:   "default",
 	Prompt: defaultPrompt,
 }
 
-// debounceMsg is an internal tick that fires after a mode's Debounce
+// paletteDebounceMsg is an internal tick that fires after a mode's Debounce
 // window. The palette dispatches the mode's Search closure only when
 // the generation hasn't moved on (no newer keystroke).
-type debounceMsg struct {
+type paletteDebounceMsg struct {
 	mode string
 	gen  int
 }
 
-// Model is the palette bubble.
-type Model struct {
+// paletteModel is the palette bubble.
+type paletteModel struct {
 	input     textinput.Model
 	spinner   spinner.Model
 	paginator paginator.Model
 	help      help.Model
 
-	modes     []Mode
-	results   map[string][]Item // per-mode cache: keyed by Mode.Name
-	delegate  ItemDelegate
-	onExecute func(Item) tea.Cmd // optional synchronous Enter hook; see WithOnExecute
+	modes     []paletteMode
+	results   map[string][]paletteItem // per-mode cache: keyed by paletteMode.Name
+	delegate  paletteItemDelegate
+	onExecute func(paletteItem) tea.Cmd // optional synchronous Enter hook; see withPaletteOnExecute
 
 	// search machinery
 	searchGen    int                // increments on each input change for stale-tick rejection
@@ -128,9 +127,9 @@ type Model struct {
 
 	// facet sub-state
 	facet        *facetCompletion
-	facetResults map[string][]Item  // per-facet cache for async Resolve
-	facetGen     int                // increments on each partial change
-	facetCancel  context.CancelFunc // cancels the in-flight Resolve context
+	facetResults map[string][]paletteItem // per-facet cache for async Resolve
+	facetGen     int                      // increments on each partial change
+	facetCancel  context.CancelFunc       // cancels the in-flight Resolve context
 
 	title        string
 	placeholder  string
@@ -138,13 +137,13 @@ type Model struct {
 	cursor       int
 	pageSize     int
 	pending      bool // debounce scheduled but Search not yet dispatched
-	loading      bool // Search dispatched, awaiting SearchResultMsg
+	loading      bool // Search dispatched, awaiting paletteSearchResultMsg
 	width        int
 	height       int
 	showHelp     bool
 
 	// render-context fields populated by View before each call to
-	// ItemDelegate.Render. renderRow is the visible-row index of the
+	// paletteItemDelegate.Render. renderRow is the visible-row index of the
 	// selected item in the current page (or < 0 when no selection
 	// hits this page / we're outside Render). renderWidth is the
 	// available width for the row content. Both are unexported; the
@@ -152,13 +151,13 @@ type Model struct {
 	renderRow   int
 	renderWidth int
 
-	KeyMap KeyMap
-	Styles Styles
+	KeyMap paletteKeyMap
+	Styles paletteStyles
 }
 
-// New constructs a palette Model with sensible defaults. Apply Options
-// to override.
-func New(opts ...Option) Model {
+// newPalette constructs a paletteModel with sensible defaults. Apply
+// paletteOptions to override.
+func newPalette(opts ...paletteOption) paletteModel {
 	ti := textinput.New()
 	ti.Prompt = ""
 
@@ -174,19 +173,19 @@ func New(opts ...Option) Model {
 	pg.ActiveDot = "● "
 	pg.InactiveDot = "○ "
 
-	m := Model{
+	m := paletteModel{
 		input:        ti,
 		spinner:      sp,
 		paginator:    pg,
 		help:         help.New(),
-		modes:        []Mode{emptyMode},
-		delegate:     NewDefaultDelegate(),
-		results:      map[string][]Item{},
-		facetResults: map[string][]Item{},
+		modes:        []paletteMode{emptyPaletteMode},
+		delegate:     newPaletteDefaultDelegate(),
+		results:      map[string][]paletteItem{},
+		facetResults: map[string][]paletteItem{},
 		renderRow:    -1, // sentinel: IsSelected returns false outside Render
 		showHelp:     true,
-		KeyMap:       DefaultKeyMap(),
-		Styles:       DefaultStyles(),
+		KeyMap:       defaultPaletteKeyMap(),
+		Styles:       defaultPaletteStyles(),
 	}
 	for _, o := range opts {
 		o(&m)
@@ -196,27 +195,27 @@ func New(opts ...Option) Model {
 
 // Init is part of the tea.Model contract. The palette emits no startup
 // command — callers compose it into their own program's Init.
-func (m Model) Init() tea.Cmd { return nil }
+func (m paletteModel) Init() tea.Cmd { return nil }
 
 // Update handles cursor navigation, the async search lifecycle
 // (debounce → dispatch → result), spinner ticks, and forwards
 // remaining messages to the textinput.
-func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+func (m paletteModel) Update(msg tea.Msg) (paletteModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
 
-	case debounceMsg:
+	case paletteDebounceMsg:
 		return m.handleDebounce(msg)
 
-	case SearchResultMsg:
+	case paletteSearchResultMsg:
 		return m.handleSearchResult(msg)
 
 	case facetDebounceMsg:
 		return m.handleFacetDebounce(msg)
 
-	case FacetResultMsg:
+	case paletteFacetResultMsg:
 		return m.handleFacetResult(msg)
 
 	case spinner.TickMsg:
@@ -285,7 +284,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 // reconcileInputState re-evaluates facet completion against the cursor
 // token, then schedules a mode Search (or cancels it when completion
 // is now active). Call after any input change.
-func (m *Model) reconcileInputState() tea.Cmd {
+func (m *paletteModel) reconcileInputState() tea.Cmd {
 	var cmds []tea.Cmd
 	if c := m.evaluateFacet(); c != nil {
 		cmds = append(cmds, c)
@@ -295,7 +294,7 @@ func (m *Model) reconcileInputState() tea.Cmd {
 			cmds = append(cmds, c)
 		}
 	} else if m.searchCancel != nil {
-		// Facet completion took over — drop any in-flight mode search.
+		// paletteFacet completion took over — drop any in-flight mode search.
 		m.searchCancel()
 		m.searchCancel = nil
 	}
@@ -315,7 +314,7 @@ func (m *Model) reconcileInputState() tea.Cmd {
 // The spinner runs from the moment the debounce is scheduled (pending)
 // through Search dispatch (loading) so it reflects "input not yet
 // reconciled with results" rather than just "Search in flight."
-func (m *Model) scheduleSearch() tea.Cmd {
+func (m *paletteModel) scheduleSearch() tea.Cmd {
 	// Cancel any in-flight search — we're either coalescing keystrokes
 	// or switching away from the mode that started it.
 	if m.searchCancel != nil {
@@ -335,7 +334,7 @@ func (m *Model) scheduleSearch() tea.Cmd {
 	name := mode.Name
 	d := mode.Debounce
 	tickCmd := tea.Tick(d, func(_ time.Time) tea.Msg {
-		return debounceMsg{mode: name, gen: gen}
+		return paletteDebounceMsg{mode: name, gen: gen}
 	})
 	m.pending = true
 	if spinnerActive {
@@ -349,7 +348,7 @@ func (m *Model) scheduleSearch() tea.Cmd {
 // handleDebounce dispatches the active mode's Search closure when the
 // debounce tick is still current (no newer keystroke superseded it
 // and the user hasn't switched mode).
-func (m Model) handleDebounce(msg debounceMsg) (Model, tea.Cmd) {
+func (m paletteModel) handleDebounce(msg paletteDebounceMsg) (paletteModel, tea.Cmd) {
 	if msg.gen != m.searchGen {
 		return m, nil // stale: a newer keystroke is pending
 	}
@@ -366,15 +365,15 @@ func (m Model) handleDebounce(msg debounceMsg) (Model, tea.Cmd) {
 }
 
 // handleSearchResult stores result items in the per-mode cache and
-// clears loading. Stale results (whose Mode or Query no longer
+// clears loading. Stale results (whose paletteMode or Query no longer
 // matches the current state) are dropped.
-func (m Model) handleSearchResult(msg SearchResultMsg) (Model, tea.Cmd) {
+func (m paletteModel) handleSearchResult(msg paletteSearchResultMsg) (paletteModel, tea.Cmd) {
 	mode := m.Mode()
 	if msg.Mode != mode.Name || msg.Query != m.Query() {
 		return m, nil // stale
 	}
 	if m.results == nil {
-		m.results = map[string][]Item{}
+		m.results = map[string][]paletteItem{}
 	}
 	m.results[msg.Mode] = msg.Results
 	m.loading = false
@@ -383,16 +382,16 @@ func (m Model) handleSearchResult(msg SearchResultMsg) (Model, tea.Cmd) {
 
 // ShortHelp returns the compact key list rendered by the help bubble
 // at the bottom of the palette. Combines Up/Down into a single
-// synthetic "↑↓ navigate" entry for legibility; the actual KeyMap
+// synthetic "↑↓ navigate" entry for legibility; the actual paletteKeyMap
 // bindings remain split since they're separate actions.
-func (m Model) ShortHelp() []key.Binding {
+func (m paletteModel) ShortHelp() []key.Binding {
 	return []key.Binding{m.KeyMap.Navigate, m.KeyMap.Execute, m.KeyMap.Cancel}
 }
 
 // FullHelp returns the expanded key groups for help bubbles displaying
 // the full layout (not used by the palette itself by default, but
 // available for hosts that wire up "?"-toggled help).
-func (m Model) FullHelp() [][]key.Binding {
+func (m paletteModel) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{m.KeyMap.Up, m.KeyMap.Down},
 		{m.KeyMap.PrevPage, m.KeyMap.NextPage},
@@ -401,25 +400,25 @@ func (m Model) FullHelp() [][]key.Binding {
 }
 
 // execute builds the tea.Cmd dispatched when the user presses Enter
-// on a highlighted item. Always emits a SelectedMsg so the host can
-// react (close the palette, log, etc.); when the item is a Command
+// on a highlighted item. Always emits a paletteSelectedMsg so the host can
+// react (close the palette, log, etc.); when the item is a paletteCommand
 // with a non-nil Run, batches Run()'s cmd alongside. Returns nil when
 // no item is selected.
-func (m Model) execute() tea.Cmd {
+func (m paletteModel) execute() tea.Cmd {
 	sel := m.Selected()
 	if sel == nil {
 		return nil
 	}
 	cmds := []tea.Cmd{
-		func() tea.Msg { return SelectedMsg{Item: sel} },
+		func() tea.Msg { return paletteSelectedMsg{Item: sel} },
 	}
-	if c, ok := sel.(Command); ok && c.Run != nil {
+	if c, ok := sel.(paletteCommand); ok && c.Run != nil {
 		if runCmd := c.Run(); runCmd != nil {
 			cmds = append(cmds, runCmd)
 		}
 	}
 	// OnExecute fires synchronously here so hosts can react to the
-	// selection inside the same Update tick — Command.Run still chains
+	// selection inside the same Update tick — paletteCommand.Run still chains
 	// in the batch alongside it.
 	if m.onExecute != nil {
 		if hookCmd := m.onExecute(sel); hookCmd != nil {
@@ -435,7 +434,7 @@ func (m Model) execute() tea.Cmd {
 // moveCursor shifts the selection by delta, wrapping at both ends. A
 // no-op when there are no items. Operates on the facet-completion
 // cursor when that sub-state is active.
-func (m *Model) moveCursor(delta int) {
+func (m *paletteModel) moveCursor(delta int) {
 	n := len(m.Items())
 	if n == 0 {
 		return
@@ -450,7 +449,7 @@ func (m *Model) moveCursor(delta int) {
 // pageBy snaps the cursor to the start of the page delta away from
 // the current one, wrapping at the first and last page. No-op when
 // pagination is disabled (pageSize == 0) or there are no items.
-func (m *Model) pageBy(delta int) {
+func (m *paletteModel) pageBy(delta int) {
 	if m.pageSize <= 0 {
 		return
 	}
@@ -475,7 +474,7 @@ func (m *Model) pageBy(delta int) {
 
 // InnerWidth is the usable width inside the Container border/padding.
 // Returns 0 when the outer width has not yet been set.
-func (m Model) InnerWidth() int {
+func (m paletteModel) InnerWidth() int {
 	if m.width <= 0 {
 		return 0
 	}
@@ -488,15 +487,15 @@ func (m Model) InnerWidth() int {
 
 // Cursor returns the absolute index of the highlighted item in the
 // currently visible items list. Stable across page changes and safe
-// to call from inside ItemDelegate.Render.
-func (m Model) Cursor() int { return m.cursor }
+// to call from inside paletteItemDelegate.Render.
+func (m paletteModel) Cursor() int { return m.cursor }
 
 // Width returns the column width available for rendering a row.
-// During ItemDelegate.Render this is the inner row width (set by the
+// During paletteItemDelegate.Render this is the inner row width (set by the
 // palette for that render pass); elsewhere it falls back to
 // InnerWidth so callers can ask "how wide is my content area?" with
 // one method regardless of context.
-func (m Model) Width() int {
+func (m paletteModel) Width() int {
 	if m.renderWidth > 0 {
 		return m.renderWidth
 	}
@@ -504,19 +503,19 @@ func (m Model) Width() int {
 }
 
 // IsSelected reports whether the given visible-row index in the
-// current page is the highlighted row. ItemDelegate.Render
+// current page is the highlighted row. paletteItemDelegate.Render
 // implementations should use this instead of comparing against a raw
 // cursor field — it's correct on every page and zero outside a
 // Render call (so it's safe to call defensively).
-func (m Model) IsSelected(visibleIndex int) bool {
+func (m paletteModel) IsSelected(visibleIndex int) bool {
 	return m.renderRow >= 0 && visibleIndex == m.renderRow
 }
 
 // View composes the palette layout: an optional title, the text
 // input, and the visible items rendered through the configured
-// ItemDelegate, wrapped in the Container style. Items are passed the
+// paletteItemDelegate, wrapped in the Container style. Items are passed the
 // inner width so the delegate's selection background can fill the row.
-func (m Model) View() string {
+func (m paletteModel) View() string {
 	indent := m.Styles.Indent
 
 	// Render against the facet-completion cursor when that sub-state
@@ -604,7 +603,7 @@ func (m Model) View() string {
 	if len(pageItems) > 0 || desiredRows > 0 || emptyMsg != "" {
 		// Populate the render-context fields the delegate reads via
 		// IsSelected() / Width(). cursor and width on rowModel stay
-		// unchanged so Model.Selected() / Cursor() / Width() return
+		// unchanged so paletteModel.Selected() / Cursor() / Width() return
 		// the same values inside Render that hosts see outside.
 		rowModel := m
 		rowModel.renderWidth = inner
@@ -695,28 +694,28 @@ func (m Model) View() string {
 }
 
 // Focus directs keyboard input to the palette.
-func (m *Model) Focus() tea.Cmd { return m.input.Focus() }
+func (m *paletteModel) Focus() tea.Cmd { return m.input.Focus() }
 
 // Blur removes keyboard focus from the palette.
-func (m *Model) Blur() { m.input.Blur() }
+func (m *paletteModel) Blur() { m.input.Blur() }
 
-// Mode returns the currently active Mode — the first in the
+// paletteMode returns the currently active paletteMode — the first in the
 // configured list whose Match returns true (or whose Match is nil).
-// Returns a zero Mode when no modes are configured.
-func (m Model) Mode() Mode {
+// Returns a zero paletteMode when no modes are configured.
+func (m paletteModel) Mode() paletteMode {
 	input := m.input.Value()
 	for _, mode := range m.modes {
 		if mode.Match == nil || mode.Match(input) {
 			return mode
 		}
 	}
-	return Mode{}
+	return paletteMode{}
 }
 
 // Query returns the active mode's interpretation of the input value
 // (typically with a leading prefix stripped). Falls back to the raw
 // input when the active mode has no Query function.
-func (m Model) Query() string {
+func (m paletteModel) Query() string {
 	mode := m.Mode()
 	if mode.Query == nil {
 		return m.input.Value()
@@ -725,36 +724,36 @@ func (m Model) Query() string {
 }
 
 // Value returns the raw input value.
-func (m Model) Value() string { return m.input.Value() }
+func (m paletteModel) Value() string { return m.input.Value() }
 
 // Results returns the cached items for the named mode (typically
-// populated by that mode's Search closure via SearchResultMsg). A
+// populated by that mode's Search closure via paletteSearchResultMsg). A
 // mode's Items closure usually reads from here.
-func (m Model) Results(modeName string) []Item {
+func (m paletteModel) Results(modeName string) []paletteItem {
 	return m.results[modeName]
 }
 
 // Loading reports whether a Search is currently in flight.
-func (m Model) Loading() bool { return m.loading }
+func (m paletteModel) Loading() bool { return m.loading }
 
-// Completing reports whether the user is choosing a value for a Facet.
+// Completing reports whether the user is choosing a value for a paletteFacet.
 // Execute then inserts the value, and Cancel stops completing.
-func (m Model) Completing() bool { return m.facet != nil }
+func (m paletteModel) Completing() bool { return m.facet != nil }
 
 // SetWidth overrides the palette's outer width. Useful when the
 // palette is laid out manually (e.g., as a fixed-width modal overlay)
 // rather than filling the host's WindowSizeMsg.
-func (m *Model) SetWidth(w int) { m.width = w }
+func (m *paletteModel) SetWidth(w int) { m.width = w }
 
 // SetHeight overrides the palette's outer height. Currently advisory —
-// pagination is driven by WithPageSize.
-func (m *Model) SetHeight(h int) { m.height = h }
+// pagination is driven by withPalettePageSize.
+func (m *paletteModel) SetHeight(h int) { m.height = h }
 
 // Items returns the candidate items currently visible in the palette.
-// During facet completion this is the active Facet's value list (sync
-// via Facet.Items or the cached async results); otherwise it's the
-// active Mode's items.
-func (m Model) Items() []Item {
+// During facet completion this is the active paletteFacet's value list (sync
+// via paletteFacet.Items or the cached async results); otherwise it's the
+// active paletteMode's items.
+func (m paletteModel) Items() []paletteItem {
 	if m.facet != nil {
 		if m.facet.facet.Items != nil {
 			return m.facet.facet.Items(m.facet.partial)
@@ -768,11 +767,11 @@ func (m Model) Items() []Item {
 	return mode.Items(m, m.Query())
 }
 
-// FilterFuzzy returns items whose FilterValue is a fuzzy-subsequence
+// filterPaletteFuzzy returns items whose FilterValue is a fuzzy-subsequence
 // match for query, ordered by relevance (best first). An empty query
-// returns the input unchanged. Exported so a Mode's Items closure can
+// returns the input unchanged. Exported so a paletteMode's Items closure can
 // fuzzy-filter its own item slice without re-implementing the matcher.
-func FilterFuzzy(items []Item, query string) []Item {
+func filterPaletteFuzzy(items []paletteItem, query string) []paletteItem {
 	if query == "" {
 		return items
 	}
@@ -781,7 +780,7 @@ func FilterFuzzy(items []Item, query string) []Item {
 		targets[i] = c.FilterValue()
 	}
 	matches := fuzzy.Find(query, targets)
-	out := make([]Item, len(matches))
+	out := make([]paletteItem, len(matches))
 	for i, mt := range matches {
 		out[i] = items[mt.Index]
 	}
@@ -789,7 +788,7 @@ func FilterFuzzy(items []Item, query string) []Item {
 }
 
 // Selected returns the highlighted item, or nil if none.
-func (m Model) Selected() Item {
+func (m paletteModel) Selected() paletteItem {
 	items := m.Items()
 	cursor := m.cursor
 	if m.facet != nil {
@@ -802,14 +801,14 @@ func (m Model) Selected() Item {
 }
 
 // Page returns the current page (0-indexed).
-func (m Model) Page() int { return m.paginator.Page }
+func (m paletteModel) Page() int { return m.paginator.Page }
 
 // TotalPages returns the number of pages.
-func (m Model) TotalPages() int { return m.paginator.TotalPages }
+func (m paletteModel) TotalPages() int { return m.paginator.TotalPages }
 
 // Reset clears the input and result state, and cancels any in-flight
 // Search or facet Resolve.
-func (m *Model) Reset() {
+func (m *paletteModel) Reset() {
 	if m.searchCancel != nil {
 		m.searchCancel()
 		m.searchCancel = nil
@@ -819,8 +818,8 @@ func (m *Model) Reset() {
 		m.facetCancel = nil
 	}
 	m.input.SetValue("")
-	m.results = map[string][]Item{}
-	m.facetResults = map[string][]Item{}
+	m.results = map[string][]paletteItem{}
+	m.facetResults = map[string][]paletteItem{}
 	m.facet = nil
 	m.cursor = 0
 	m.paginator.Page = 0

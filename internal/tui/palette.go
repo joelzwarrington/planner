@@ -10,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/palette"
 	"joelw.dev/planner/todotxt"
 )
 
@@ -51,7 +50,7 @@ func (v labelValue) Title() string       { return clean(v.name) }
 func (v labelValue) Description() string { return v.about }
 
 // commands are what the palette can run.
-var commands = []palette.Item{
+var commands = []paletteItem{
 	action{name: "New task", about: "Add a task", run: (*model).newTask},
 	action{name: "New event", about: "Add an event", run: (*model).newEvent},
 	action{name: "About", about: "Show the version and this directory", run: (*model).openAbout},
@@ -66,27 +65,27 @@ const commandPrefix = ">"
 func (m *model) openPalette() tea.Cmd {
 	items := append(m.taskActions(), m.eventActions()...)
 	facets := labelFacets(items)
-	p := palette.New(
-		palette.WithHelp(false), // the status bar has the keys
-		palette.WithModes(
-			palette.Mode{
+	p := newPalette(
+		withPaletteHelp(false), // the status bar has the keys
+		withPaletteModes(
+			paletteMode{
 				Name:         "commands",
 				Prompt:       "› ",
 				EmptyMessage: "No commands",
 				Match:        func(input string) bool { return strings.HasPrefix(input, commandPrefix) },
 				Query:        func(input string) string { return strings.TrimSpace(strings.TrimPrefix(input, commandPrefix)) },
-				Items: func(_ palette.Model, query string) []palette.Item {
-					return palette.FilterFuzzy(commands, query)
+				Items: func(_ paletteModel, query string) []paletteItem {
+					return filterPaletteFuzzy(commands, query)
 				},
 			},
-			palette.Mode{
+			paletteMode{
 				Name:         "search",
 				Prompt:       "› ",
 				Placeholder:  "Search or filter: type: project: context: priority:",
 				EmptyMessage: "Nothing found",
 				Facets:       facets,
-				Items: func(_ palette.Model, query string) []palette.Item {
-					text, wanted := palette.ParseFacets(query, facets)
+				Items: func(_ paletteModel, query string) []paletteItem {
+					text, wanted := parsePaletteFacets(query, facets)
 					return filterWords(filterLabels(items, wanted), text)
 				},
 			},
@@ -121,19 +120,19 @@ func (m *model) closePalette() {
 }
 
 // labelFacets completes the labels with the values that items have.
-func labelFacets(items []palette.Item) []palette.Facet {
-	var facets []palette.Facet
+func labelFacets(items []paletteItem) []paletteFacet {
+	var facets []paletteFacet
 	for _, label := range labels {
 		lists := make([][]string, len(items))
 		for i, item := range items {
 			lists[i] = item.(action).values[label]
 		}
 		counts := planner.CountNames(lists)
-		facets = append(facets, palette.Facet{
+		facets = append(facets, paletteFacet{
 			Name: label,
 			Desc: "Filter by " + label,
-			Items: func(partial string) []palette.Item {
-				var found []palette.Item
+			Items: func(partial string) []paletteItem {
+				var found []paletteItem
 				for _, c := range counts {
 					if strings.Contains(strings.ToLower(c.Name), strings.ToLower(partial)) {
 						about := strconv.Itoa(c.Count) + " items"
@@ -152,8 +151,8 @@ func labelFacets(items []palette.Item) []palette.Facet {
 
 // filterLabels returns the items that match all of the wanted labels, by having
 // any of the values wanted for each.
-func filterLabels(items []palette.Item, wanted map[string][]string) []palette.Item {
-	var found []palette.Item
+func filterLabels(items []paletteItem, wanted map[string][]string) []paletteItem {
+	var found []paletteItem
 next:
 	for _, item := range items {
 		for label, values := range wanted {
@@ -170,9 +169,9 @@ next:
 
 // filterWords returns the items that have every word of query. Fuzzy matching
 // would find too much in the longer text of tasks and events.
-func filterWords(items []palette.Item, query string) []palette.Item {
+func filterWords(items []paletteItem, query string) []paletteItem {
 	words := strings.Fields(strings.ToLower(query))
-	var found []palette.Item
+	var found []paletteItem
 next:
 	for _, item := range items {
 		text := strings.ToLower(item.FilterValue())
@@ -187,8 +186,8 @@ next:
 }
 
 // taskActions returns actions to go to each of the tasks.
-func (m *model) taskActions() []palette.Item {
-	var items []palette.Item
+func (m *model) taskActions() []paletteItem {
+	var items []paletteItem
 	for _, t := range m.tasks {
 		title, details := planner.TaskTitle(t)
 		about := "Task"
@@ -211,8 +210,8 @@ func (m *model) taskActions() []palette.Item {
 }
 
 // eventActions returns actions to go to the next occurrence of each event.
-func (m *model) eventActions() []palette.Item {
-	var items []palette.Item
+func (m *model) eventActions() []paletteItem {
+	var items []paletteItem
 	seen := make(map[int]bool)
 	for _, o := range m.events {
 		if seen[o.Index] {
@@ -260,7 +259,7 @@ func (m model) handlePaletteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closePalette()
 		return m, nil
 	case key.Matches(msg, m.palette.KeyMap.Execute) && !m.palette.Completing():
-		// This doesn't wait for a palette.SelectedMsg, so that keys pressed right
+		// This doesn't wait for a paletteSelectedMsg, so that keys pressed right
 		// after it go to what was opened.
 		chosen, ok := m.palette.Selected().(action)
 		if !ok {
@@ -282,22 +281,22 @@ func (m model) updatePalette(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // fitPalette applies the styles and the size of the terminal.
 func (m *model) fitPalette() {
-	delegate := palette.NewDefaultDelegate()
+	delegate := newPaletteDefaultDelegate()
 	delegate.Styles.Description = m.styles.muted
 	delegate.Styles.SelectedTitle = m.styles.selectedDay
 	delegate.Styles.SelectedDesc = m.styles.selectedDay.Bold(false)
 
-	s := palette.DefaultStyles()
+	s := defaultPaletteStyles()
 	s.Container = m.styles.focusedPane.Padding(0)
 	s.Prompt = m.styles.label
 	s.Placeholder, s.EmptyMessage, s.Footer = m.styles.muted, m.styles.muted, m.styles.muted
 	s.SpinnerLabel, s.FacetHeader = m.styles.muted, m.styles.muted
 
 	room := (m.height - statusHeight - paletteChrome) / delegate.Height()
-	for _, apply := range []palette.Option{
-		palette.WithDelegate(delegate),
-		palette.WithStyles(s),
-		palette.WithPageSize(max(1, min(room, palettePageSize))),
+	for _, apply := range []paletteOption{
+		withPaletteDelegate(delegate),
+		withPaletteStyles(s),
+		withPalettePageSize(max(1, min(room, palettePageSize))),
 	} {
 		apply(m.palette)
 	}

@@ -1,4 +1,4 @@
-package palette
+package tui
 
 import (
 	"context"
@@ -9,12 +9,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Facet defines a token-based filter inside a Mode. When the cursor
+// paletteFacet defines a token-based filter inside a paletteMode. When the cursor
 // sits inside a "<Name>:<partial>" token in the input, the palette
 // enters a value-completion sub-state listing this facet's matching
 // values. Exactly one of Items or Resolve must be set; if both are,
 // Items wins.
-type Facet struct {
+type paletteFacet struct {
 	// Name is the prefix users type before ":" to trigger completion.
 	// Should not contain whitespace or ":".
 	Name string
@@ -26,10 +26,10 @@ type Facet struct {
 	// Items returns sync values for the given partial. The host owns
 	// the filtering; the palette doesn't post-filter the returned
 	// slice.
-	Items func(partial string) []Item
+	Items func(partial string) []paletteItem
 
 	// Resolve dispatches an async value lookup. The returned tea.Cmd
-	// must eventually emit a FacetResultMsg whose Facet and Partial
+	// must eventually emit a paletteFacetResultMsg whose paletteFacet and Partial
 	// match the inputs. The ctx is cancelled when the partial changes,
 	// the cursor leaves the token, or the palette is Reset.
 	Resolve func(ctx context.Context, partial string) tea.Cmd
@@ -39,27 +39,27 @@ type Facet struct {
 	Debounce time.Duration
 }
 
-// FacetResultMsg is what Facet.Resolve eventually emits. The palette
-// drops it as stale when Facet/Partial no longer match the cursor's
+// paletteFacetResultMsg is what paletteFacet.Resolve eventually emits. The palette
+// drops it as stale when paletteFacet/Partial no longer match the cursor's
 // current token.
-type FacetResultMsg struct {
+type paletteFacetResultMsg struct {
 	Facet   string
 	Partial string
-	Results []Item
+	Results []paletteItem
 	Err     error
 }
 
 // facetCompletion is the palette's transient sub-state while the
 // cursor sits inside a "<facet>:<partial>" token.
 type facetCompletion struct {
-	facet      Facet
+	facet      paletteFacet
 	tokenStart int    // rune offset where the token begins
 	tokenEnd   int    // rune offset where it ends (exclusive)
 	partial    string // value typed so far, after the ":"
 	cursor     int    // selected value within the completion list
 }
 
-// facetDebounceMsg is an internal tick that fires after a Facet's
+// facetDebounceMsg is an internal tick that fires after a paletteFacet's
 // Debounce window. The palette only dispatches Resolve when the
 // generation still matches (no newer partial superseded it).
 type facetDebounceMsg struct {
@@ -69,12 +69,12 @@ type facetDebounceMsg struct {
 }
 
 // detectFacetToken inspects the input around the rune-indexed cursor
-// position and returns the matching Facet, token bounds, and partial
+// position and returns the matching paletteFacet, token bounds, and partial
 // when the cursor sits inside a "<name>:<partial>" token whose <name>
 // is registered in facets. Token boundaries are whitespace.
-func detectFacetToken(input string, cursorRune int, facets []Facet) (Facet, int, int, string, bool) {
+func detectFacetToken(input string, cursorRune int, facets []paletteFacet) (paletteFacet, int, int, string, bool) {
 	if len(facets) == 0 {
-		return Facet{}, 0, 0, "", false
+		return paletteFacet{}, 0, 0, "", false
 	}
 	runes := []rune(input)
 	if cursorRune < 0 {
@@ -93,7 +93,7 @@ func detectFacetToken(input string, cursorRune int, facets []Facet) (Facet, int,
 		end++
 	}
 	if start == end {
-		return Facet{}, 0, 0, "", false
+		return paletteFacet{}, 0, 0, "", false
 	}
 
 	token := runes[start:end]
@@ -105,7 +105,7 @@ func detectFacetToken(input string, cursorRune int, facets []Facet) (Facet, int,
 		}
 	}
 	if colon < 0 {
-		return Facet{}, 0, 0, "", false
+		return paletteFacet{}, 0, 0, "", false
 	}
 
 	name := string(token[:colon])
@@ -115,15 +115,15 @@ func detectFacetToken(input string, cursorRune int, facets []Facet) (Facet, int,
 			return f, start, end, partial, true
 		}
 	}
-	return Facet{}, 0, 0, "", false
+	return paletteFacet{}, 0, 0, "", false
 }
 
-// ParseFacets tokenizes input on whitespace and returns the free-text
+// parsePaletteFacets tokenizes input on whitespace and returns the free-text
 // portion (tokens that aren't registered facets, joined with single
-// spaces) plus a map of facet name → values. Use this from a Mode's
+// spaces) plus a map of facet name → values. Use this from a paletteMode's
 // Items/Search closures to apply facet filters without re-implementing
 // the parser.
-func ParseFacets(input string, facets []Facet) (text string, parsed map[string][]string) {
+func parsePaletteFacets(input string, facets []paletteFacet) (text string, parsed map[string][]string) {
 	parsed = map[string][]string{}
 	if input == "" {
 		return "", parsed
@@ -155,11 +155,11 @@ func ParseFacets(input string, facets []Facet) (text string, parsed map[string][
 	return strings.Join(textTokens, " "), parsed
 }
 
-// evaluateFacet inspects the cursor against the active Mode's Facets
+// evaluateFacet inspects the cursor against the active paletteMode's Facets
 // and synchronises m.facet accordingly. Returns commands to dispatch
 // (debounce tick + spinner.Tick) when entering or updating async
 // facet completion; nil otherwise.
-func (m *Model) evaluateFacet() tea.Cmd {
+func (m *paletteModel) evaluateFacet() tea.Cmd {
 	mode := m.Mode()
 	detected, start, end, partial, ok := detectFacetToken(m.input.Value(), m.input.Position(), mode.Facets)
 	if !ok {
@@ -181,7 +181,7 @@ func (m *Model) evaluateFacet() tea.Cmd {
 	m.facet.partial = partial
 	m.facet.cursor = 0
 
-	// Sync facets: items are returned inline by Facet.Items — no
+	// Sync facets: items are returned inline by paletteFacet.Items — no
 	// scheduling or spinner needed.
 	if detected.Items != nil {
 		if m.facetCancel != nil {
@@ -224,7 +224,7 @@ func (m *Model) evaluateFacet() tea.Cmd {
 // clearFacet exits facet completion and cancels any in-flight Resolve.
 // Leaves m.pending/m.loading untouched — the caller decides what state
 // the spinner should be in next.
-func (m *Model) clearFacet() {
+func (m *paletteModel) clearFacet() {
 	if m.facet == nil {
 		return
 	}
@@ -235,9 +235,9 @@ func (m *Model) clearFacet() {
 	m.facet = nil
 }
 
-// handleFacetDebounce dispatches the active Facet's Resolve closure
+// handleFacetDebounce dispatches the active paletteFacet's Resolve closure
 // when the debounce tick is still current.
-func (m Model) handleFacetDebounce(msg facetDebounceMsg) (Model, tea.Cmd) {
+func (m paletteModel) handleFacetDebounce(msg facetDebounceMsg) (paletteModel, tea.Cmd) {
 	if msg.gen != m.facetGen {
 		return m, nil
 	}
@@ -255,14 +255,14 @@ func (m Model) handleFacetDebounce(msg facetDebounceMsg) (Model, tea.Cmd) {
 }
 
 // handleFacetResult stores facet values in the per-facet cache and
-// clears loading. Stale results (whose Facet or Partial no longer
+// clears loading. Stale results (whose paletteFacet or Partial no longer
 // matches the cursor's current token) are dropped.
-func (m Model) handleFacetResult(msg FacetResultMsg) (Model, tea.Cmd) {
+func (m paletteModel) handleFacetResult(msg paletteFacetResultMsg) (paletteModel, tea.Cmd) {
 	if m.facet == nil || msg.Facet != m.facet.facet.Name || msg.Partial != m.facet.partial {
 		return m, nil
 	}
 	if m.facetResults == nil {
-		m.facetResults = map[string][]Item{}
+		m.facetResults = map[string][]paletteItem{}
 	}
 	m.facetResults[msg.Facet] = msg.Results
 	m.loading = false
@@ -273,7 +273,7 @@ func (m Model) handleFacetResult(msg FacetResultMsg) (Model, tea.Cmd) {
 // the input at the active token's position, exits completion, and
 // re-reconciles the input state so any mode Search kicks in for the
 // resulting query.
-func (m Model) applyFacetCompletion() (Model, tea.Cmd) {
+func (m paletteModel) applyFacetCompletion() (paletteModel, tea.Cmd) {
 	if m.facet == nil {
 		return m, nil
 	}

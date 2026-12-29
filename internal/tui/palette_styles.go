@@ -1,15 +1,15 @@
-package palette
+package tui
 
 import "charm.land/lipgloss/v2"
 
-// Styles holds the lipgloss styles the palette uses to render itself.
-type Styles struct {
+// paletteStyles holds the lipgloss styles the palette uses to render itself.
+type paletteStyles struct {
 	// Container wraps the whole palette. The default is a rounded
 	// border with no padding — padding is applied manually as a
 	// per-line indent so selection backgrounds can fill the full row.
 	Container lipgloss.Style
 	// Title styles the optional section header at the top of the
-	// palette (see WithTitle).
+	// palette (see withPaletteTitle).
 	Title lipgloss.Style
 	// Indent is the per-line left margin inside the container, as a
 	// literal string. Two spaces by default.
@@ -24,7 +24,7 @@ type Styles struct {
 	Placeholder lipgloss.Style
 	// EmptyMessage styles the no-results message rendered in place of
 	// the item list when the active mode returns no candidates for the
-	// current query. See Mode.EmptyMessage and WithEmptyMessage.
+	// current query. See paletteMode.EmptyMessage and withPaletteEmptyMessage.
 	EmptyMessage lipgloss.Style
 	// SpinnerLabel styles the text next to the spinner glyph while a
 	// search is in flight.
@@ -36,10 +36,10 @@ type Styles struct {
 	Footer lipgloss.Style
 }
 
-// DefaultStyles returns sensible defaults. Override fields individually
-// or pass a whole struct via WithStyles.
-func DefaultStyles() Styles {
-	return Styles{
+// defaultPaletteStyles returns sensible defaults. Override fields individually
+// or pass a whole struct via withPaletteStyles.
+func defaultPaletteStyles() paletteStyles {
+	return paletteStyles{
 		Container:    lipgloss.NewStyle().Border(lipgloss.RoundedBorder()),
 		Title:        lipgloss.NewStyle().Bold(true),
 		Indent:       "  ",

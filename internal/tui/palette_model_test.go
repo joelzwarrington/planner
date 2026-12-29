@@ -1,4 +1,4 @@
-package palette
+package tui
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// testItem is a minimal Item used to populate the model in tests.
+// testItem is a minimal paletteItem used to populate the model in tests.
 type testItem struct{ name string }
 
 func (t testItem) FilterValue() string { return t.name }
@@ -20,29 +20,29 @@ func (t testItem) FilterValue() string { return t.name }
 // Mirrors the behaviour the deleted built-in CommandMode provided —
 // most tests rely on the ">"-prefix mode existing alongside a
 // catch-all results bucket.
-func commandMode(cmds []Item) Mode {
-	return Mode{
+func commandMode(cmds []paletteItem) paletteMode {
+	return paletteMode{
 		Name:  "command",
 		Match: func(s string) bool { return strings.HasPrefix(s, ">") },
 		Query: func(s string) string { return strings.TrimSpace(strings.TrimPrefix(s, ">")) },
-		Items: func(_ Model, q string) []Item { return FilterFuzzy(cmds, q) },
+		Items: func(_ paletteModel, q string) []paletteItem { return filterPaletteFuzzy(cmds, q) },
 	}
 }
 
 // searchMode returns a catch-all sync mode that reads from
 // m.results["search"]. Pair with commandMode to recreate the old
 // default-mode setup for tests that depend on it.
-func searchMode() Mode {
-	return Mode{
+func searchMode() paletteMode {
+	return paletteMode{
 		Name:  "search",
-		Items: func(m Model, _ string) []Item { return m.results["search"] },
+		Items: func(m paletteModel, _ string) []paletteItem { return m.results["search"] },
 	}
 }
 
 // withSeeded wires commandMode + searchMode in the palette so tests
 // that used to call withSeeded(cmds) keep working as a drop-in.
-func withSeeded(cmds []Item) Option {
-	return WithModes(commandMode(cmds), searchMode())
+func withSeeded(cmds []paletteItem) paletteOption {
+	return withPaletteModes(commandMode(cmds), searchMode())
 }
 
 func TestModeAndQuery(t *testing.T) {
@@ -63,7 +63,7 @@ func TestModeAndQuery(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := New(WithModes(commandMode(nil), searchMode()))
+			m := newPalette(withPaletteModes(commandMode(nil), searchMode()))
 			m.input.SetValue(tc.input)
 
 			if got := m.Mode().Name; got != tc.wantMode {
@@ -82,9 +82,9 @@ func TestModeAndQuery(t *testing.T) {
 func TestCustomMode(t *testing.T) {
 	// Caller registers a custom "@"-prefixed file-picker mode that
 	// sits between CommandMode and SearchMode in priority.
-	files := []Item{testItem{name: "main.go"}, testItem{name: "README.md"}, testItem{name: "go.mod"}}
+	files := []paletteItem{testItem{name: "main.go"}, testItem{name: "README.md"}, testItem{name: "go.mod"}}
 
-	filesMode := Mode{
+	filesMode := paletteMode{
 		Name: "files",
 		Match: func(input string) bool {
 			return strings.HasPrefix(input, "@")
@@ -92,12 +92,12 @@ func TestCustomMode(t *testing.T) {
 		Query: func(input string) string {
 			return strings.TrimSpace(strings.TrimPrefix(input, "@"))
 		},
-		Items: func(_ Model, q string) []Item {
-			return FilterFuzzy(files, q)
+		Items: func(_ paletteModel, q string) []paletteItem {
+			return filterPaletteFuzzy(files, q)
 		},
 	}
 
-	m := New(WithModes(commandMode(nil), filesMode, searchMode()))
+	m := newPalette(withPaletteModes(commandMode(nil), filesMode, searchMode()))
 
 	cases := []struct {
 		input        string
@@ -115,7 +115,7 @@ func TestCustomMode(t *testing.T) {
 			m.input.SetValue(tc.input)
 
 			if got := m.Mode().Name; got != tc.wantMode {
-				t.Errorf("Mode = %s, want %s", got, tc.wantMode)
+				t.Errorf("paletteMode = %s, want %s", got, tc.wantMode)
 			}
 			items := m.Items()
 			if tc.wantItemHead == "" {
@@ -131,7 +131,7 @@ func TestCustomMode(t *testing.T) {
 	}
 }
 
-func itemHead(items []Item) string {
+func itemHead(items []paletteItem) string {
 	if len(items) == 0 {
 		return ""
 	}
@@ -139,10 +139,10 @@ func itemHead(items []Item) string {
 }
 
 func TestItemsReflectsMode(t *testing.T) {
-	cmds := []Item{Command{Name: "open"}, Command{Name: "close"}}
-	results := []Item{testItem{name: "hit"}}
+	cmds := []paletteItem{paletteCommand{Name: "open"}, paletteCommand{Name: "close"}}
+	results := []paletteItem{testItem{name: "hit"}}
 
-	m := New(withSeeded(cmds))
+	m := newPalette(withSeeded(cmds))
 	m.results["search"] = results
 
 	m.input.SetValue("foo")
@@ -159,11 +159,11 @@ func TestItemsReflectsMode(t *testing.T) {
 }
 
 func TestCommandModeFuzzyFilter(t *testing.T) {
-	cmds := []Item{
-		Command{Name: "Open file"},
-		Command{Name: "Save"},
-		Command{Name: "Open in new tab"},
-		Command{Name: "Quit"},
+	cmds := []paletteItem{
+		paletteCommand{Name: "Open file"},
+		paletteCommand{Name: "Save"},
+		paletteCommand{Name: "Open in new tab"},
+		paletteCommand{Name: "Quit"},
 	}
 
 	tests := []struct {
@@ -200,7 +200,7 @@ func TestCommandModeFuzzyFilter(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := New(withSeeded(cmds))
+			m := newPalette(withSeeded(cmds))
 			m.input.SetValue(">" + tc.query)
 
 			got := m.Items()
@@ -217,10 +217,10 @@ func TestCommandModeFuzzyFilter(t *testing.T) {
 }
 
 func TestCursorResetsOnInputChange(t *testing.T) {
-	m := New(withSeeded([]Item{
-		Command{Name: "Open file"},
-		Command{Name: "Save"},
-		Command{Name: "Quit"},
+	m := newPalette(withSeeded([]paletteItem{
+		paletteCommand{Name: "Open file"},
+		paletteCommand{Name: "Save"},
+		paletteCommand{Name: "Quit"},
 	}))
 	m.Focus()
 	m.input.SetValue(">")
@@ -235,7 +235,7 @@ func TestCursorResetsOnInputChange(t *testing.T) {
 }
 
 func TestCursorUnchangedWhenInputUnchanged(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "a"}, Command{Name: "b"}, Command{Name: "c"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "a"}, paletteCommand{Name: "b"}, paletteCommand{Name: "c"}}))
 	m.Focus()
 	m.input.SetValue(">")
 	m.cursor = 1
@@ -250,12 +250,12 @@ func TestCursorUnchangedWhenInputUnchanged(t *testing.T) {
 }
 
 func TestCursorNavigation(t *testing.T) {
-	newPaletteIn := func(t *testing.T) Model {
+	newPaletteIn := func(t *testing.T) paletteModel {
 		t.Helper()
-		m := New(withSeeded([]Item{
-			Command{Name: "Open file"},
-			Command{Name: "Save"},
-			Command{Name: "Quit"},
+		m := newPalette(withSeeded([]paletteItem{
+			paletteCommand{Name: "Open file"},
+			paletteCommand{Name: "Save"},
+			paletteCommand{Name: "Quit"},
 		}))
 		m.Focus()
 		m.input.SetValue(">")
@@ -290,7 +290,7 @@ func TestCursorNavigation(t *testing.T) {
 }
 
 func TestNavigationDoesNotAlterInput(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "a"}, Command{Name: "b"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "a"}, paletteCommand{Name: "b"}}))
 	m.Focus()
 	m.input.SetValue(">")
 
@@ -306,11 +306,11 @@ func TestNavigationDoesNotAlterInput(t *testing.T) {
 
 func TestPaginationCursorJumpsByPage(t *testing.T) {
 	// 10 items, pageSize 4 → pages of [0-3], [4-7], [8-9].
-	cmds := make([]Item, 10)
+	cmds := make([]paletteItem, 10)
 	for i := range cmds {
-		cmds[i] = Command{Name: string(rune('a' + i))}
+		cmds[i] = paletteCommand{Name: string(rune('a' + i))}
 	}
-	m := New(withSeeded(cmds), WithPageSize(4))
+	m := newPalette(withSeeded(cmds), withPalettePageSize(4))
 	m.Focus()
 	m.input.SetValue(">")
 
@@ -348,11 +348,11 @@ func TestPaginationCursorJumpsByPage(t *testing.T) {
 func TestPaginationDisabledWhenPageSizeZero(t *testing.T) {
 	// pageSize=0 means no pagination — PageNext key is a no-op,
 	// cursor doesn't snap.
-	cmds := make([]Item, 10)
+	cmds := make([]paletteItem, 10)
 	for i := range cmds {
-		cmds[i] = Command{Name: string(rune('a' + i))}
+		cmds[i] = paletteCommand{Name: string(rune('a' + i))}
 	}
-	m := New(withSeeded(cmds))
+	m := newPalette(withSeeded(cmds))
 	m.Focus()
 	m.input.SetValue(">")
 	m.cursor = 3
@@ -366,11 +366,11 @@ func TestPaginationDisabledWhenPageSizeZero(t *testing.T) {
 func TestPaginationSelectedHonoursAbsoluteCursor(t *testing.T) {
 	// After paging forward, Selected() must return the item the cursor
 	// points to — not the first item of the visible page slice.
-	cmds := make([]Item, 6)
+	cmds := make([]paletteItem, 6)
 	for i := range cmds {
-		cmds[i] = Command{Name: string(rune('a' + i))}
+		cmds[i] = paletteCommand{Name: string(rune('a' + i))}
 	}
-	m := New(withSeeded(cmds), WithPageSize(3))
+	m := newPalette(withSeeded(cmds), withPalettePageSize(3))
 	m.Focus()
 	m.input.SetValue(">")
 
@@ -381,11 +381,11 @@ func TestPaginationSelectedHonoursAbsoluteCursor(t *testing.T) {
 }
 
 func TestPaginationFooterRendersWhenMultiplePages(t *testing.T) {
-	cmds := []Item{
-		Command{Name: "one"}, Command{Name: "two"},
-		Command{Name: "three"}, Command{Name: "four"},
+	cmds := []paletteItem{
+		paletteCommand{Name: "one"}, paletteCommand{Name: "two"},
+		paletteCommand{Name: "three"}, paletteCommand{Name: "four"},
 	}
-	m := New(withSeeded(cmds), WithPageSize(2), WithHelp(false))
+	m := newPalette(withSeeded(cmds), withPalettePageSize(2), withPaletteHelp(false))
 	m.input.SetValue(">")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
@@ -399,8 +399,8 @@ func TestPaginationFooterRendersWhenMultiplePages(t *testing.T) {
 }
 
 func TestPaginationNoFooterForSinglePage(t *testing.T) {
-	cmds := []Item{Command{Name: "only"}}
-	m := New(withSeeded(cmds), WithPageSize(5), WithHelp(false))
+	cmds := []paletteItem{paletteCommand{Name: "only"}}
+	m := newPalette(withSeeded(cmds), withPalettePageSize(5), withPaletteHelp(false))
 	m.input.SetValue(">")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
@@ -415,29 +415,29 @@ func TestPaginationNoFooterForSinglePage(t *testing.T) {
 	}
 }
 
-// asyncMode builds a Mode whose Search emits a known SearchResultMsg
+// asyncMode builds a paletteMode whose Search emits a known paletteSearchResultMsg
 // synchronously (test cmds are invoked inline) so we can drive the
 // async lifecycle deterministically without a real clock.
-func asyncMode(name string, results []Item) Mode {
-	return Mode{
+func asyncMode(name string, results []paletteItem) paletteMode {
+	return paletteMode{
 		Name:     name,
 		Debounce: 0,
 		Match: func(s string) bool {
 			return strings.HasPrefix(s, "@"+name) || (name == "search" && !strings.HasPrefix(s, "@"))
 		},
 		Query: func(s string) string { return strings.TrimPrefix(s, "@"+name) },
-		Items: func(m Model, _ string) []Item { return m.Results(name) },
+		Items: func(m paletteModel, _ string) []paletteItem { return m.Results(name) },
 		Search: func(_ context.Context, q string) tea.Cmd {
 			return func() tea.Msg {
-				return SearchResultMsg{Mode: name, Query: q, Results: results}
+				return paletteSearchResultMsg{Mode: name, Query: q, Results: results}
 			}
 		},
 	}
 }
 
 func TestSearchDebounceDispatchesAfterTick(t *testing.T) {
-	mode := asyncMode("files", []Item{testItem{name: "hit"}})
-	m := New(WithModes(mode, searchMode()))
+	mode := asyncMode("files", []paletteItem{testItem{name: "hit"}})
+	m := newPalette(withPaletteModes(mode, searchMode()))
 	m.Focus()
 
 	// Simulate a keystroke that lands "@files foo" in the input.
@@ -455,7 +455,7 @@ func TestSearchDebounceDispatchesAfterTick(t *testing.T) {
 	// dispatches.
 	dbMsg := findDebounceMsg(t, cmd)
 
-	// Feed the debounceMsg back; this should dispatch the Search.
+	// Feed the paletteDebounceMsg back; this should dispatch the Search.
 	m, dispatchCmd := m.Update(dbMsg)
 	if m.pending {
 		t.Error("expected pending=false after debounce dispatch")
@@ -469,12 +469,12 @@ func TestSearchDebounceDispatchesAfterTick(t *testing.T) {
 
 	// dispatchCmd is the Search closure (spinner already ticks from the
 	// scheduleSearch batch, so handleDebounce doesn't re-seed it).
-	resultMsg, ok := dispatchCmd().(SearchResultMsg)
+	resultMsg, ok := dispatchCmd().(paletteSearchResultMsg)
 	if !ok {
-		t.Fatalf("dispatch cmd produced %T, want SearchResultMsg", dispatchCmd())
+		t.Fatalf("dispatch cmd produced %T, want paletteSearchResultMsg", dispatchCmd())
 	}
 	if resultMsg.Mode != "files" || resultMsg.Query != "foo" {
-		t.Errorf("SearchResultMsg = %+v, want Mode=files Query=foo", resultMsg)
+		t.Errorf("paletteSearchResultMsg = %+v, want paletteMode=files Query=foo", resultMsg)
 	}
 
 	// Apply the result.
@@ -487,30 +487,30 @@ func TestSearchDebounceDispatchesAfterTick(t *testing.T) {
 	}
 }
 
-// findDebounceMsg extracts the debounceMsg from cmd's output, whether
+// findDebounceMsg extracts the paletteDebounceMsg from cmd's output, whether
 // cmd is the raw tick or a batch wrapping (tick, spinner.Tick).
-func findDebounceMsg(t *testing.T, cmd tea.Cmd) debounceMsg {
+func findDebounceMsg(t *testing.T, cmd tea.Cmd) paletteDebounceMsg {
 	t.Helper()
 	msg := cmd()
-	if db, ok := msg.(debounceMsg); ok {
+	if db, ok := msg.(paletteDebounceMsg); ok {
 		return db
 	}
 	batch, ok := msg.(tea.BatchMsg)
 	if !ok {
-		t.Fatalf("cmd produced %T, want debounceMsg or tea.BatchMsg", msg)
+		t.Fatalf("cmd produced %T, want paletteDebounceMsg or tea.BatchMsg", msg)
 	}
 	for _, c := range batch {
-		if db, ok := c().(debounceMsg); ok {
+		if db, ok := c().(paletteDebounceMsg); ok {
 			return db
 		}
 	}
-	t.Fatal("no debounceMsg in batch")
-	return debounceMsg{}
+	t.Fatal("no paletteDebounceMsg in batch")
+	return paletteDebounceMsg{}
 }
 
 func TestSearchStaleDebounceIgnored(t *testing.T) {
-	mode := asyncMode("files", []Item{testItem{name: "hit"}})
-	m := New(WithModes(mode, searchMode()))
+	mode := asyncMode("files", []paletteItem{testItem{name: "hit"}})
+	m := newPalette(withPaletteModes(mode, searchMode()))
 
 	m.input.SetValue("@filesa")
 	_ = m.scheduleSearch() // gen=1
@@ -521,7 +521,7 @@ func TestSearchStaleDebounceIgnored(t *testing.T) {
 	}
 
 	// First (stale) debounce: gen=1. Should be ignored.
-	m, dispatch := m.Update(debounceMsg{mode: "files", gen: 1})
+	m, dispatch := m.Update(paletteDebounceMsg{mode: "files", gen: 1})
 	if m.loading {
 		t.Error("loading=true after stale debounce; expected ignored")
 	}
@@ -534,13 +534,13 @@ func TestSearchStaleDebounceIgnored(t *testing.T) {
 }
 
 func TestSearchStaleResultIgnored(t *testing.T) {
-	mode := asyncMode("files", []Item{testItem{name: "hit"}})
-	m := New(WithModes(mode, searchMode()))
+	mode := asyncMode("files", []paletteItem{testItem{name: "hit"}})
+	m := newPalette(withPaletteModes(mode, searchMode()))
 
 	m.input.SetValue("@filesfoo")
 	// Stale result targeting a different query.
-	m, _ = m.Update(SearchResultMsg{
-		Mode: "files", Query: "old", Results: []Item{testItem{name: "stale"}},
+	m, _ = m.Update(paletteSearchResultMsg{
+		Mode: "files", Query: "old", Results: []paletteItem{testItem{name: "stale"}},
 	})
 	if got := m.Results("files"); got != nil {
 		t.Errorf("stale result accepted: %v", got)
@@ -551,12 +551,12 @@ func TestSearchModeSwitchCancelsInFlight(t *testing.T) {
 	// Capture the ctx the search receives so we can assert it gets
 	// cancelled when the mode switches.
 	var capturedCtx context.Context
-	mode := Mode{
+	mode := paletteMode{
 		Name:     "files",
 		Debounce: 0,
 		Match:    func(s string) bool { return strings.HasPrefix(s, "@") },
 		Query:    func(s string) string { return strings.TrimPrefix(s, "@") },
-		Items:    func(m Model, _ string) []Item { return m.Results("files") },
+		Items:    func(m paletteModel, _ string) []paletteItem { return m.Results("files") },
 		Search: func(ctx context.Context, _ string) tea.Cmd {
 			capturedCtx = ctx
 			// Return a cmd that never produces — simulates a long
@@ -564,7 +564,7 @@ func TestSearchModeSwitchCancelsInFlight(t *testing.T) {
 			return func() tea.Msg { return nil }
 		},
 	}
-	m := New(WithModes(mode, searchMode()))
+	m := newPalette(withPaletteModes(mode, searchMode()))
 	m.input.SetValue("@foo")
 	cmd := m.scheduleSearch()
 	dbMsg := findDebounceMsg(t, cmd)
@@ -586,17 +586,17 @@ func TestSearchModeSwitchCancelsInFlight(t *testing.T) {
 	}
 }
 
-// runMarker is what a test Command's Run() emits — lets us assert
+// runMarker is what a test paletteCommand's Run() emits — lets us assert
 // that Run actually fired when Enter dispatches.
 type runMarker struct{ id string }
 
 func TestEnterDispatchesCommandRun(t *testing.T) {
-	cmd := Command{
+	cmd := paletteCommand{
 		Name: "Open file",
 		Run:  func() tea.Cmd { return func() tea.Msg { return runMarker{id: "open"} } },
 	}
 
-	m := New(withSeeded([]Item{cmd}))
+	m := newPalette(withSeeded([]paletteItem{cmd}))
 	m.Focus()
 	m.input.SetValue(">")
 
@@ -605,8 +605,8 @@ func TestEnterDispatchesCommandRun(t *testing.T) {
 		t.Fatal("Enter returned nil cmd, expected dispatch")
 	}
 
-	// The batched cmd produces a BatchMsg containing the SelectedMsg
-	// emitter and the Command's Run cmd.
+	// The batched cmd produces a BatchMsg containing the paletteSelectedMsg
+	// emitter and the paletteCommand's Run cmd.
 	batchMsg, ok := dispatched().(tea.BatchMsg)
 	if !ok {
 		t.Fatalf("dispatched msg = %T, want tea.BatchMsg", dispatched())
@@ -618,9 +618,9 @@ func TestEnterDispatchesCommandRun(t *testing.T) {
 	var sawSelected, sawRun bool
 	for _, c := range batchMsg {
 		switch v := c().(type) {
-		case SelectedMsg:
+		case paletteSelectedMsg:
 			if v.Item.FilterValue() != "Open file" {
-				t.Errorf("SelectedMsg.Item = %q, want Open file", v.Item.FilterValue())
+				t.Errorf("paletteSelectedMsg.Item = %q, want Open file", v.Item.FilterValue())
 			}
 			sawSelected = true
 		case runMarker:
@@ -631,15 +631,15 @@ func TestEnterDispatchesCommandRun(t *testing.T) {
 		}
 	}
 	if !sawSelected {
-		t.Error("batch missing SelectedMsg")
+		t.Error("batch missing paletteSelectedMsg")
 	}
 	if !sawRun {
-		t.Error("batch missing Command.Run output")
+		t.Error("batch missing paletteCommand.Run output")
 	}
 }
 
 func TestEnterEmitsSelectedMsgWhenRunNil(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "Save", Run: nil}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "Save", Run: nil}}))
 	m.Focus()
 	m.input.SetValue(">")
 
@@ -648,39 +648,39 @@ func TestEnterEmitsSelectedMsgWhenRunNil(t *testing.T) {
 		t.Fatal("Enter returned nil cmd")
 	}
 	msg := dispatched()
-	sel, ok := msg.(SelectedMsg)
+	sel, ok := msg.(paletteSelectedMsg)
 	if !ok {
-		t.Fatalf("dispatched = %T, want SelectedMsg", msg)
+		t.Fatalf("dispatched = %T, want paletteSelectedMsg", msg)
 	}
 	if sel.Item.FilterValue() != "Save" {
-		t.Errorf("SelectedMsg.Item = %q, want Save", sel.Item.FilterValue())
+		t.Errorf("paletteSelectedMsg.Item = %q, want Save", sel.Item.FilterValue())
 	}
 }
 
 func TestEnterOnNonCommandItem(t *testing.T) {
-	// A non-Command result item: Enter should still emit SelectedMsg
+	// A non-paletteCommand result item: Enter should still emit paletteSelectedMsg
 	// so the host knows what was picked.
-	m := New(WithModes(searchMode()))
+	m := newPalette(withPaletteModes(searchMode()))
 	m.Focus()
 	m.input.SetValue("query")
-	m.results["search"] = []Item{testItem{name: "hit"}}
+	m.results["search"] = []paletteItem{testItem{name: "hit"}}
 
 	_, dispatched := m.Update(arrowKey(tea.KeyEnter))
 	if dispatched == nil {
 		t.Fatal("Enter returned nil cmd")
 	}
-	sel, ok := dispatched().(SelectedMsg)
+	sel, ok := dispatched().(paletteSelectedMsg)
 	if !ok {
-		t.Fatalf("dispatched = %T, want SelectedMsg", dispatched())
+		t.Fatalf("dispatched = %T, want paletteSelectedMsg", dispatched())
 	}
 	if sel.Item.FilterValue() != "hit" {
-		t.Errorf("SelectedMsg.Item = %q, want hit", sel.Item.FilterValue())
+		t.Errorf("paletteSelectedMsg.Item = %q, want hit", sel.Item.FilterValue())
 	}
 }
 
 func TestEnterWithNoSelection(t *testing.T) {
 	// Empty items list → no cmd, no panic.
-	m := New()
+	m := newPalette()
 	m.Focus()
 	m.input.SetValue("nothing")
 
@@ -693,7 +693,7 @@ func TestEnterWithNoSelection(t *testing.T) {
 func TestEnterNotForwardedToInput(t *testing.T) {
 	// Enter must be consumed; the textinput must not see it (which
 	// in some configurations would otherwise submit/blur the input).
-	m := New(withSeeded([]Item{Command{Name: "a"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "a"}}))
 	m.Focus()
 	m.input.SetValue(">a")
 
@@ -706,7 +706,7 @@ func TestEnterNotForwardedToInput(t *testing.T) {
 func TestNavigationWithNoItems(t *testing.T) {
 	// SearchMode + no results → no items. Navigation must be a no-op,
 	// not panic or set cursor out of bounds.
-	m := New()
+	m := newPalette()
 	m.Focus()
 	m.input.SetValue("query")
 	m.cursor = 0
@@ -728,7 +728,7 @@ func ctrlKey(r rune) tea.KeyPressMsg {
 }
 
 // itemNames extracts FilterValues for readable test failures.
-func itemNames(items []Item) []string {
+func itemNames(items []paletteItem) []string {
 	out := make([]string, len(items))
 	for i, it := range items {
 		out[i] = it.FilterValue()
@@ -737,7 +737,7 @@ func itemNames(items []Item) []string {
 }
 
 // typeKey returns a tea.KeyPressMsg corresponding to a single typed
-// character, suitable for feeding through Model.Update.
+// character, suitable for feeding through paletteModel.Update.
 func typeKey(t *testing.T, ch string) tea.KeyPressMsg {
 	t.Helper()
 	r := []rune(ch)
@@ -748,7 +748,7 @@ func typeKey(t *testing.T, ch string) tea.KeyPressMsg {
 }
 
 func TestSelectedBounds(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "a"}, Command{Name: "b"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "a"}, paletteCommand{Name: "b"}}))
 	m.input.SetValue(">")
 
 	m.cursor = 0
@@ -768,9 +768,9 @@ func TestSelectedBounds(t *testing.T) {
 }
 
 func TestReset(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "a"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "a"}}))
 	m.input.SetValue("hello")
-	m.results["search"] = []Item{testItem{name: "x"}}
+	m.results["search"] = []paletteItem{testItem{name: "x"}}
 	m.cursor = 3
 	m.paginator.Page = 2
 	m.loading = true
@@ -799,16 +799,16 @@ func TestReset(t *testing.T) {
 }
 
 func TestOptionsApply(t *testing.T) {
-	cmds := []Item{Command{Name: "open"}}
-	custom := KeyMap{}
-	styles := Styles{}
+	cmds := []paletteItem{paletteCommand{Name: "open"}}
+	custom := paletteKeyMap{}
+	styles := paletteStyles{}
 
-	m := New(
+	m := newPalette(
 		withSeeded(cmds),
-		WithKeyMap(custom),
-		WithStyles(styles),
-		WithPageSize(7),
-		WithPaginatorType(paginator.Arabic),
+		withPaletteKeyMap(custom),
+		withPaletteStyles(styles),
+		withPalettePageSize(7),
+		withPalettePaginatorType(paginator.Arabic),
 	)
 
 	if len(m.modes) != 2 {
@@ -825,7 +825,7 @@ func TestOptionsApply(t *testing.T) {
 func TestPageSizeZeroSkipsPaginatorPerPage(t *testing.T) {
 	// pageSize=0 means auto-fit, which lands in a later milestone.
 	// Until then, it must NOT clobber the paginator's default PerPage.
-	m := New(WithPageSize(0))
+	m := newPalette(withPalettePageSize(0))
 
 	if m.pageSize != 0 {
 		t.Errorf("pageSize = %d, want 0", m.pageSize)
@@ -836,11 +836,11 @@ func TestPageSizeZeroSkipsPaginatorPerPage(t *testing.T) {
 }
 
 func TestCommandImplementsDefaultItem(t *testing.T) {
-	var _ DefaultItem = Command{Name: "x", Desc: "y"}
+	var _ paletteDefaultItem = paletteCommand{Name: "x", Desc: "y"}
 }
 
 func TestShortHelpBindings(t *testing.T) {
-	m := New()
+	m := newPalette()
 	bindings := m.ShortHelp()
 	if len(bindings) != 3 {
 		t.Fatalf("ShortHelp returned %d bindings, want 3", len(bindings))
@@ -860,7 +860,7 @@ func TestShortHelpBindings(t *testing.T) {
 }
 
 func TestFullHelpGroups(t *testing.T) {
-	groups := New().FullHelp()
+	groups := newPalette().FullHelp()
 	if len(groups) != 3 {
 		t.Fatalf("FullHelp groups = %d, want 3", len(groups))
 	}
@@ -878,8 +878,8 @@ func TestFullHelpGroups(t *testing.T) {
 }
 
 func TestMouseWheelMovesCursor(t *testing.T) {
-	cmds := []Item{Command{Name: "a"}, Command{Name: "b"}, Command{Name: "c"}}
-	m := New(withSeeded(cmds))
+	cmds := []paletteItem{paletteCommand{Name: "a"}, paletteCommand{Name: "b"}, paletteCommand{Name: "c"}}
+	m := newPalette(withSeeded(cmds))
 	m.Focus()
 	m.input.SetValue(">")
 	m.cursor = 1
@@ -896,12 +896,12 @@ func TestMouseWheelMovesCursor(t *testing.T) {
 }
 
 func TestWithOnExecuteFiresInline(t *testing.T) {
-	cmds := []Item{Command{Name: "Open"}, Command{Name: "Save"}}
+	cmds := []paletteItem{paletteCommand{Name: "Open"}, paletteCommand{Name: "Save"}}
 
-	var seen Item
-	m := New(
+	var seen paletteItem
+	m := newPalette(
 		withSeeded(cmds),
-		WithOnExecute(func(item Item) tea.Cmd {
+		withPaletteOnExecute(func(item paletteItem) tea.Cmd {
 			seen = item
 			return func() tea.Msg { return runMarker{id: "hook"} }
 		}),
@@ -918,19 +918,19 @@ func TestWithOnExecuteFiresInline(t *testing.T) {
 		t.Errorf("OnExecute callback saw item %v, want Save", seen)
 	}
 
-	// The hook's cmd is batched alongside SelectedMsg; drain the batch
+	// The hook's cmd is batched alongside paletteSelectedMsg; drain the batch
 	// and assert both ride out of the same Update tick.
 	var sawSelected, sawHook bool
 	for _, msg := range drainBatch(dispatch) {
 		switch v := msg.(type) {
-		case SelectedMsg:
+		case paletteSelectedMsg:
 			sawSelected = v.Item.FilterValue() == "Save"
 		case runMarker:
 			sawHook = v.id == "hook"
 		}
 	}
 	if !sawSelected {
-		t.Error("expected SelectedMsg in dispatch batch")
+		t.Error("expected paletteSelectedMsg in dispatch batch")
 	}
 	if !sawHook {
 		t.Error("expected OnExecute's runMarker cmd in dispatch batch")
@@ -961,12 +961,12 @@ func drainBatch(cmd tea.Cmd) []tea.Msg {
 }
 
 func TestStylesPromptWrapsLeadingGlyph(t *testing.T) {
-	mode := Mode{
+	mode := paletteMode{
 		Name:   "tagged",
 		Prompt: "» ",
-		Items:  func(_ Model, _ string) []Item { return nil },
+		Items:  func(_ paletteModel, _ string) []paletteItem { return nil },
 	}
-	m := New(WithModes(mode))
+	m := newPalette(withPaletteModes(mode))
 	// A distinctive style we can pattern-match in the rendered output.
 	m.Styles.Prompt = lipgloss.NewStyle().Bold(true)
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
@@ -981,7 +981,7 @@ func TestStylesPromptWrapsLeadingGlyph(t *testing.T) {
 }
 
 func TestStylesPlaceholderReachesInput(t *testing.T) {
-	m := New(WithPlaceholder("type to search"))
+	m := newPalette(withPalettePlaceholder("type to search"))
 	m.Styles.Placeholder = lipgloss.NewStyle().Italic(true)
 	m.Focus()
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 10})
@@ -996,7 +996,7 @@ func TestStylesPlaceholderReachesInput(t *testing.T) {
 }
 
 func TestKeyMapNavigateLabelDrivesShortHelp(t *testing.T) {
-	m := New()
+	m := newPalette()
 	m.KeyMap.Navigate = key.NewBinding(
 		key.WithKeys("up", "down"),
 		key.WithHelp("↑↓", "select"),
@@ -1009,12 +1009,12 @@ func TestKeyMapNavigateLabelDrivesShortHelp(t *testing.T) {
 }
 
 // TestNewNoOptionsRendersSafely guards the empty-default mode: with no
-// WithModes (and no other options), New() must produce a Model whose
+// withPaletteModes (and no other options), newPalette() must produce a paletteModel whose
 // common methods don't panic. The palette won't be useful — it has no
 // items — but it must still render cleanly so hosts can wire it up
 // incrementally without crashing.
 func TestNewNoOptionsRendersSafely(t *testing.T) {
-	m := New()
+	m := newPalette()
 	m.Focus()
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 	m, _ = m.Update(typeKey(t, "a"))
@@ -1034,7 +1034,7 @@ func TestNewNoOptionsRendersSafely(t *testing.T) {
 }
 
 func TestViewRendersModePrompt(t *testing.T) {
-	m := New()
+	m := newPalette()
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
 	out := m.View()
@@ -1044,7 +1044,7 @@ func TestViewRendersModePrompt(t *testing.T) {
 }
 
 func TestViewSwapsSpinnerWhenLoading(t *testing.T) {
-	m := New()
+	m := newPalette()
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 	m.loading = true
 
@@ -1061,7 +1061,7 @@ func TestViewSwapsSpinnerWhenLoading(t *testing.T) {
 // The spinner should also run while a debounce is queued so users see
 // "I heard you typing" feedback, not just "Search is running."
 func TestViewSwapsSpinnerWhilePending(t *testing.T) {
-	m := New()
+	m := newPalette()
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 	m.pending = true
 
@@ -1075,14 +1075,14 @@ func TestViewSwapsSpinnerWhilePending(t *testing.T) {
 }
 
 func TestCustomModePrompt(t *testing.T) {
-	custom := Mode{
+	custom := paletteMode{
 		Name:   "files",
 		Prompt: "@ ",
 		Match:  func(s string) bool { return strings.HasPrefix(s, "@") },
 		Query:  func(s string) string { return strings.TrimPrefix(s, "@") },
-		Items:  func(_ Model, _ string) []Item { return nil },
+		Items:  func(_ paletteModel, _ string) []paletteItem { return nil },
 	}
-	m := New(WithModes(custom, searchMode()))
+	m := newPalette(withPaletteModes(custom, searchMode()))
 	m.input.SetValue("@foo")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
@@ -1093,7 +1093,7 @@ func TestCustomModePrompt(t *testing.T) {
 }
 
 func TestViewIncludesHelp(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "open"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "open"}}))
 	m.input.SetValue(">")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 50, Height: 20})
 
@@ -1107,20 +1107,20 @@ func TestViewIncludesHelp(t *testing.T) {
 }
 
 func TestWithHelpFalseHidesHelp(t *testing.T) {
-	m := New(withSeeded([]Item{Command{Name: "open"}}), WithHelp(false))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "open"}}), withPaletteHelp(false))
 	m.input.SetValue(">")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 50, Height: 20})
 
 	out := m.View()
 	if strings.Contains(out, "navigate") {
-		t.Errorf("View() rendered help despite WithHelp(false), got:\n%s", out)
+		t.Errorf("View() rendered help despite withPaletteHelp(false), got:\n%s", out)
 	}
 }
 
 func TestViewRendersInputAndItems(t *testing.T) {
-	m := New(withSeeded([]Item{
-		Command{Name: "open", Desc: "open it"},
-		Command{Name: "save"},
+	m := newPalette(withSeeded([]paletteItem{
+		paletteCommand{Name: "open", Desc: "open it"},
+		paletteCommand{Name: "save"},
 	}))
 	m.input.SetValue(">")
 	m.width = 40
@@ -1138,7 +1138,7 @@ func TestViewRendersInputAndItems(t *testing.T) {
 func TestViewWithNoItems(t *testing.T) {
 	// SearchMode + empty results should render the input inside the
 	// container but no items list under it.
-	m := New(withSeeded([]Item{Command{Name: "open"}, Command{Name: "save"}}))
+	m := newPalette(withSeeded([]paletteItem{paletteCommand{Name: "open"}, paletteCommand{Name: "save"}}))
 	m.input.SetValue("hello")
 
 	out := m.View()
@@ -1153,7 +1153,7 @@ func TestViewWithNoItems(t *testing.T) {
 }
 
 func TestEmptyMessagePaletteDefault(t *testing.T) {
-	m := New(WithModes(searchMode()), WithEmptyMessage("Nothing here"))
+	m := newPalette(withPaletteModes(searchMode()), withPaletteEmptyMessage("Nothing here"))
 	m.input.SetValue("foo")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
@@ -1165,13 +1165,13 @@ func TestEmptyMessagePaletteDefault(t *testing.T) {
 
 func TestEmptyMessageModeOverridesPalette(t *testing.T) {
 	mode := searchMode()
-	mode.EmptyMessage = "Mode says nothing"
-	m := New(WithModes(mode), WithEmptyMessage("Palette default"))
+	mode.EmptyMessage = "paletteMode says nothing"
+	m := newPalette(withPaletteModes(mode), withPaletteEmptyMessage("Palette default"))
 	m.input.SetValue("foo")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
 	out := m.View()
-	if !strings.Contains(out, "Mode says nothing") {
+	if !strings.Contains(out, "paletteMode says nothing") {
 		t.Errorf("View() missing per-mode empty message\n--- output ---\n%s", out)
 	}
 	if strings.Contains(out, "Palette default") {
@@ -1180,7 +1180,7 @@ func TestEmptyMessageModeOverridesPalette(t *testing.T) {
 }
 
 func TestEmptyMessageSuppressedOnEmptyInput(t *testing.T) {
-	m := New(WithModes(searchMode()), WithEmptyMessage("Nothing here"))
+	m := newPalette(withPaletteModes(searchMode()), withPaletteEmptyMessage("Nothing here"))
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 
 	out := m.View()
@@ -1190,7 +1190,7 @@ func TestEmptyMessageSuppressedOnEmptyInput(t *testing.T) {
 }
 
 func TestEmptyMessageSuppressedWhileLoading(t *testing.T) {
-	m := New(WithModes(searchMode()), WithEmptyMessage("Nothing here"))
+	m := newPalette(withPaletteModes(searchMode()), withPaletteEmptyMessage("Nothing here"))
 	m.input.SetValue("foo")
 	m.loading = true
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
@@ -1202,13 +1202,13 @@ func TestEmptyMessageSuppressedWhileLoading(t *testing.T) {
 }
 
 func TestEmptyMessageSuppressedDuringFacetCompletion(t *testing.T) {
-	mode := Mode{
+	mode := paletteMode{
 		Name:         "search",
 		EmptyMessage: "Nothing here",
-		Items:        func(_ Model, _ string) []Item { return nil },
-		Facets:       []Facet{labelFacet},
+		Items:        func(_ paletteModel, _ string) []paletteItem { return nil },
+		Facets:       []paletteFacet{labelFacet},
 	}
-	m := New(WithModes(mode))
+	m := newPalette(withPaletteModes(mode))
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 	m.input.SetValue("label:b")
 	if cmd := m.reconcileInputState(); cmd != nil {
@@ -1225,7 +1225,7 @@ func TestEmptyMessageSuppressedDuringFacetCompletion(t *testing.T) {
 }
 
 func TestDefaultKeyMapHasBindings(t *testing.T) {
-	km := DefaultKeyMap()
+	km := defaultPaletteKeyMap()
 	bindings := []struct {
 		name string
 		keys []string
@@ -1239,7 +1239,7 @@ func TestDefaultKeyMapHasBindings(t *testing.T) {
 	}
 	for _, b := range bindings {
 		if len(b.keys) == 0 {
-			t.Errorf("DefaultKeyMap.%s has no keys", b.name)
+			t.Errorf("defaultPaletteKeyMap.%s has no keys", b.name)
 		}
 	}
 }

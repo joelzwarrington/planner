@@ -1,4 +1,4 @@
-package palette
+package tui
 
 import (
 	"context"
@@ -8,13 +8,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// labelFacet is a minimal sync Facet used across detection / Update
+// labelFacet is a minimal sync paletteFacet used across detection / Update
 // tests.
-var labelFacet = Facet{
+var labelFacet = paletteFacet{
 	Name: "label",
-	Items: func(partial string) []Item {
+	Items: func(partial string) []paletteItem {
 		values := []string{"bug", "build", "docs", "enhancement"}
-		out := make([]Item, 0, len(values))
+		out := make([]paletteItem, 0, len(values))
 		for _, v := range values {
 			if partial == "" || strings.HasPrefix(v, partial) {
 				out = append(out, testItem{name: v})
@@ -25,18 +25,18 @@ var labelFacet = Facet{
 }
 
 // facetMode wraps SearchMode-style behaviour with a facet attached.
-func facetMode(facets ...Facet) Mode {
-	return Mode{
+func facetMode(facets ...paletteFacet) paletteMode {
+	return paletteMode{
 		Name:   "search",
 		Match:  nil,
 		Query:  nil,
-		Items:  func(m Model, _ string) []Item { return m.Results("search") },
+		Items:  func(m paletteModel, _ string) []paletteItem { return m.Results("search") },
 		Facets: facets,
 	}
 }
 
 func TestDetectFacetToken(t *testing.T) {
-	facets := []Facet{labelFacet}
+	facets := []paletteFacet{labelFacet}
 	tests := []struct {
 		name    string
 		input   string
@@ -68,8 +68,8 @@ func TestDetectFacetToken(t *testing.T) {
 }
 
 func TestParseFacets(t *testing.T) {
-	facets := []Facet{labelFacet, {Name: "author"}}
-	text, parsed := ParseFacets("memory leak label:bug author:alice author:bob label: trailing", facets)
+	facets := []paletteFacet{labelFacet, {Name: "author"}}
+	text, parsed := parsePaletteFacets("memory leak label:bug author:alice author:bob label: trailing", facets)
 	if text != "memory leak trailing" {
 		t.Errorf("text = %q, want %q", text, "memory leak trailing")
 	}
@@ -93,7 +93,7 @@ func TestApplyFacetValue(t *testing.T) {
 }
 
 func TestFacetEntersCompletionOnInput(t *testing.T) {
-	m := New(WithModes(facetMode(labelFacet)))
+	m := newPalette(withPaletteModes(facetMode(labelFacet)))
 	m.Focus()
 
 	// Drive a keystroke that lands the cursor inside "label:b".
@@ -124,7 +124,7 @@ func TestFacetEntersCompletionOnInput(t *testing.T) {
 }
 
 func TestFacetExitsOnSpace(t *testing.T) {
-	m := New(WithModes(facetMode(labelFacet)))
+	m := newPalette(withPaletteModes(facetMode(labelFacet)))
 	m.Focus()
 	m.input.SetValue("label:bug")
 	m.input.SetCursor(9)
@@ -143,7 +143,7 @@ func TestFacetExitsOnSpace(t *testing.T) {
 }
 
 func TestFacetEnterInsertsValue(t *testing.T) {
-	m := New(WithModes(facetMode(labelFacet)))
+	m := newPalette(withPaletteModes(facetMode(labelFacet)))
 	m.Focus()
 	m.input.SetValue("memory leak label:bu")
 	m.input.SetCursor(20)
@@ -151,7 +151,7 @@ func TestFacetEnterInsertsValue(t *testing.T) {
 	if m.facet == nil {
 		t.Fatal("setup: facet should be active")
 	}
-	// Facet items in this partial: ["bug", "build"]. Cursor starts at 0
+	// paletteFacet items in this partial: ["bug", "build"]. Cursor starts at 0
 	// (bug). Apply.
 	m, _ = m.applyFacetCompletion()
 	if m.facet != nil {
@@ -168,7 +168,7 @@ func TestFacetEnterInsertsValue(t *testing.T) {
 }
 
 func TestCompleting(t *testing.T) {
-	m := New(WithModes(facetMode(Facet{Name: "label", Items: func(string) []Item { return nil }})))
+	m := newPalette(withPaletteModes(facetMode(paletteFacet{Name: "label", Items: func(string) []paletteItem { return nil }})))
 	m.Focus()
 	for _, step := range []struct {
 		keys string
@@ -184,7 +184,7 @@ func TestCompleting(t *testing.T) {
 }
 
 func TestFacetEscExitsWithoutInserting(t *testing.T) {
-	m := New(WithModes(facetMode(labelFacet)))
+	m := newPalette(withPaletteModes(facetMode(labelFacet)))
 	m.Focus()
 	m.input.SetValue("label:bu")
 	m.input.SetCursor(8)
@@ -204,20 +204,20 @@ func TestFacetEscExitsWithoutInserting(t *testing.T) {
 }
 
 func TestFacetAsyncResolveLifecycle(t *testing.T) {
-	asyncFacet := Facet{
+	asyncFacet := paletteFacet{
 		Name:     "author",
 		Debounce: 0,
 		Resolve: func(_ context.Context, partial string) tea.Cmd {
 			return func() tea.Msg {
-				return FacetResultMsg{
+				return paletteFacetResultMsg{
 					Facet:   "author",
 					Partial: partial,
-					Results: []Item{testItem{name: partial + "-bot"}},
+					Results: []paletteItem{testItem{name: partial + "-bot"}},
 				}
 			}
 		},
 	}
-	m := New(WithModes(facetMode(asyncFacet)))
+	m := newPalette(withPaletteModes(facetMode(asyncFacet)))
 	m.Focus()
 	m.input.SetValue("author:al")
 	m.input.SetCursor(9)
@@ -245,12 +245,12 @@ func TestFacetAsyncResolveLifecycle(t *testing.T) {
 	if dispatchCmd == nil {
 		t.Fatal("expected Resolve cmd")
 	}
-	resultMsg, ok := dispatchCmd().(FacetResultMsg)
+	resultMsg, ok := dispatchCmd().(paletteFacetResultMsg)
 	if !ok {
-		t.Fatalf("dispatchCmd produced %T, want FacetResultMsg", dispatchCmd())
+		t.Fatalf("dispatchCmd produced %T, want paletteFacetResultMsg", dispatchCmd())
 	}
 	if resultMsg.Facet != "author" || resultMsg.Partial != "al" {
-		t.Errorf("result = %+v, want Facet=author Partial=al", resultMsg)
+		t.Errorf("result = %+v, want paletteFacet=author Partial=al", resultMsg)
 	}
 
 	m, _ = m.Update(resultMsg)
@@ -264,19 +264,19 @@ func TestFacetAsyncResolveLifecycle(t *testing.T) {
 }
 
 func TestFacetStaleResolveIgnored(t *testing.T) {
-	asyncFacet := Facet{
+	asyncFacet := paletteFacet{
 		Name:     "author",
 		Resolve:  func(_ context.Context, _ string) tea.Cmd { return nil },
 		Debounce: 0,
 	}
-	m := New(WithModes(facetMode(asyncFacet)))
+	m := newPalette(withPaletteModes(facetMode(asyncFacet)))
 	m.Focus()
 	m.input.SetValue("author:al")
 	m.input.SetCursor(9)
 	m.reconcileInputState()
 
 	// Result for a different partial — should be dropped.
-	stale := FacetResultMsg{Facet: "author", Partial: "old", Results: []Item{testItem{name: "x"}}}
+	stale := paletteFacetResultMsg{Facet: "author", Partial: "old", Results: []paletteItem{testItem{name: "x"}}}
 	m, _ = m.Update(stale)
 	if got := m.facetResults["author"]; got != nil {
 		t.Errorf("stale facet result accepted: %v", got)
@@ -284,16 +284,16 @@ func TestFacetStaleResolveIgnored(t *testing.T) {
 }
 
 func TestFacetResetClearsState(t *testing.T) {
-	asyncFacet := Facet{
+	asyncFacet := paletteFacet{
 		Name:    "author",
 		Resolve: func(_ context.Context, _ string) tea.Cmd { return nil },
 	}
-	m := New(WithModes(facetMode(asyncFacet)))
+	m := newPalette(withPaletteModes(facetMode(asyncFacet)))
 	m.Focus()
 	m.input.SetValue("author:al")
 	m.input.SetCursor(9)
 	m.reconcileInputState()
-	m.facetResults["author"] = []Item{testItem{name: "x"}}
+	m.facetResults["author"] = []paletteItem{testItem{name: "x"}}
 	m.Reset()
 	if m.facet != nil {
 		t.Error("Reset should clear facet")
@@ -304,7 +304,7 @@ func TestFacetResetClearsState(t *testing.T) {
 }
 
 func TestFacetHintMovesToFooter(t *testing.T) {
-	m := New(WithModes(facetMode(labelFacet)), WithPageSize(4))
+	m := newPalette(withPaletteModes(facetMode(labelFacet)), withPalettePageSize(4))
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 	m.Focus()
 
@@ -326,7 +326,7 @@ func TestFacetHintMovesToFooter(t *testing.T) {
 }
 
 func TestFacetUpDownNavigatesValues(t *testing.T) {
-	m := New(WithModes(facetMode(labelFacet)))
+	m := newPalette(withPaletteModes(facetMode(labelFacet)))
 	m.Focus()
 	m.input.SetValue("label:b")
 	m.input.SetCursor(7)

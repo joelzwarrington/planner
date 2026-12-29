@@ -21,7 +21,6 @@ import (
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/planner"
 	"joelw.dev/planner/internal/theme"
-	"joelw.dev/planner/palette"
 	"joelw.dev/planner/syncer"
 	"joelw.dev/planner/todotxt"
 )
@@ -78,7 +77,7 @@ type model struct {
 	saved    *savedMsg        // to select once it's loaded
 	form     *form            // nil unless it's shown
 	deleting *deletion        // nil unless it has to be confirmed
-	palette  *palette.Model   // nil unless it's shown
+	palette  *paletteModel    // nil unless it's shown
 	about    *about           // nil unless it's shown
 	notice   string           // until the next key press
 	message  message

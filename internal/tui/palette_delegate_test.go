@@ -1,4 +1,4 @@
-package palette
+package tui
 
 import (
 	"bytes"
@@ -30,11 +30,11 @@ func (f fullItem) Description() string { return f.desc }
 func TestDefaultDelegateRender(t *testing.T) {
 	cases := []struct {
 		name   string
-		item   Item
+		item   paletteItem
 		index  int
 		cursor int
 		width  int
-		setup  func(*DefaultDelegate)
+		setup  func(*paletteDefaultDelegate)
 	}{
 		{
 			name:   "selected_with_desc",
@@ -84,7 +84,7 @@ func TestDefaultDelegateRender(t *testing.T) {
 			index:  0,
 			cursor: 0,
 			width:  40,
-			setup: func(d *DefaultDelegate) {
+			setup: func(d *paletteDefaultDelegate) {
 				d.ShowDescription = false
 			},
 		},
@@ -99,11 +99,11 @@ func TestDefaultDelegateRender(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDefaultDelegate()
+			d := newPaletteDefaultDelegate()
 			if tc.setup != nil {
 				tc.setup(&d)
 			}
-			m := New()
+			m := newPalette()
 			// Simulate the render context the palette's View loop sets
 			// up before each delegate call: renderRow is the visible-row
 			// index of the selected item (page-local), renderWidth is
@@ -142,8 +142,8 @@ func TestDefaultDelegateRender(t *testing.T) {
 	}
 }
 
-// captureDelegate is an external-style ItemDelegate that records each
-// Render call's view of the Model — the page-local selection check,
+// captureDelegate is an external-style paletteItemDelegate that records each
+// Render call's view of the paletteModel — the page-local selection check,
 // the row width, and the absolute Selected item / cursor. Used to
 // verify the palette's render-context contract for third-party
 // delegates.
@@ -154,10 +154,10 @@ type captureDelegate struct {
 	selectedVal string
 }
 
-func (d *captureDelegate) Height() int                        { return 1 }
-func (d *captureDelegate) Spacing() int                       { return 0 }
-func (d *captureDelegate) Update(_ tea.Msg, _ *Model) tea.Cmd { return nil }
-func (d *captureDelegate) Render(_ io.Writer, m Model, i int, _ Item) {
+func (d *captureDelegate) Height() int                               { return 1 }
+func (d *captureDelegate) Spacing() int                              { return 0 }
+func (d *captureDelegate) Update(_ tea.Msg, _ *paletteModel) tea.Cmd { return nil }
+func (d *captureDelegate) Render(_ io.Writer, m paletteModel, i int, _ paletteItem) {
 	d.width = m.Width()
 	d.cursor = m.Cursor()
 	if sel := m.Selected(); sel != nil {
@@ -169,24 +169,24 @@ func (d *captureDelegate) Render(_ io.Writer, m Model, i int, _ Item) {
 }
 
 func TestRenderContextExposesSelectionAndWidth(t *testing.T) {
-	items := []Item{
-		Command{Name: "alpha"},
-		Command{Name: "bravo"},
-		Command{Name: "charlie"},
-		Command{Name: "delta"},
-		Command{Name: "echo"},
+	items := []paletteItem{
+		paletteCommand{Name: "alpha"},
+		paletteCommand{Name: "bravo"},
+		paletteCommand{Name: "charlie"},
+		paletteCommand{Name: "delta"},
+		paletteCommand{Name: "echo"},
 	}
-	mode := Mode{
+	mode := paletteMode{
 		Name:  "letters",
-		Items: func(_ Model, _ string) []Item { return items },
+		Items: func(_ paletteModel, _ string) []paletteItem { return items },
 	}
 
 	d := &captureDelegate{}
-	m := New(
-		WithModes(mode),
-		WithDelegate(d),
-		WithPageSize(2),
-		WithHelp(false),
+	m := newPalette(
+		withPaletteModes(mode),
+		withPaletteDelegate(d),
+		withPalettePageSize(2),
+		withPaletteHelp(false),
 	)
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
 

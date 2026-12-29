@@ -1,4 +1,4 @@
-package palette
+package tui
 
 import (
 	"fmt"
@@ -12,36 +12,36 @@ import (
 
 const ellipsis = "…"
 
-// Item is anything that can appear in the palette list. Both predefined
+// paletteItem is anything that can appear in the palette list. Both predefined
 // commands and async search results implement it.
-type Item interface {
+type paletteItem interface {
 	FilterValue() string
 }
 
-// DefaultItem is the convention DefaultDelegate knows how to render.
+// paletteDefaultItem is the convention paletteDefaultDelegate knows how to render.
 // Implement this if you want title/description rendering out of the box.
-type DefaultItem interface {
-	Item
+type paletteDefaultItem interface {
+	paletteItem
 	Title() string
 	Description() string
 }
 
-// ItemDelegate controls how an Item is rendered and how key events
+// paletteItemDelegate controls how an paletteItem is rendered and how key events
 // reach the currently selected item. Mirrors bubbles/list.ItemDelegate.
-type ItemDelegate interface {
+type paletteItemDelegate interface {
 	// Height is the number of terminal rows one item occupies.
 	Height() int
 	// Spacing is the number of blank rows between adjacent items.
 	Spacing() int
 	// Update receives messages while the delegate is active. Implement
 	// item-level keybindings here, or return nil to opt out.
-	Update(msg tea.Msg, m *Model) tea.Cmd
+	Update(msg tea.Msg, m *paletteModel) tea.Cmd
 	// Render draws one item at the given visible index to w.
-	Render(w io.Writer, m Model, index int, item Item)
+	Render(w io.Writer, m paletteModel, index int, item paletteItem)
 }
 
-// DelegateStyles holds the styles used by DefaultDelegate.
-type DelegateStyles struct {
+// paletteDelegateStyles holds the styles used by paletteDefaultDelegate.
+type paletteDelegateStyles struct {
 	Title            lipgloss.Style
 	Description      lipgloss.Style
 	SelectedTitle    lipgloss.Style
@@ -50,21 +50,21 @@ type DelegateStyles struct {
 	UnselectedMarker string
 }
 
-// DefaultDelegate renders DefaultItems with a title/description layout
+// paletteDefaultDelegate renders DefaultItems with a title/description layout
 // and a selection marker. When ShowDescription is false, only the
 // title line is drawn.
-type DefaultDelegate struct {
-	Styles          DelegateStyles
+type paletteDefaultDelegate struct {
+	Styles          paletteDelegateStyles
 	ShowDescription bool
 }
 
-// NewDefaultDelegate returns a DefaultDelegate with sensible defaults.
+// newPaletteDefaultDelegate returns a paletteDefaultDelegate with sensible defaults.
 // Selected rows are rendered with reverse-video so the highlight reads
 // against any terminal palette without picking a brand colour.
-func NewDefaultDelegate() DefaultDelegate {
-	return DefaultDelegate{
+func newPaletteDefaultDelegate() paletteDefaultDelegate {
+	return paletteDefaultDelegate{
 		ShowDescription: true,
-		Styles: DelegateStyles{
+		Styles: paletteDelegateStyles{
 			Title:            lipgloss.NewStyle(),
 			Description:      lipgloss.NewStyle().Faint(true),
 			SelectedTitle:    lipgloss.NewStyle().Reverse(true),
@@ -76,7 +76,7 @@ func NewDefaultDelegate() DefaultDelegate {
 }
 
 // Height reports two rows when ShowDescription is on, one otherwise.
-func (d DefaultDelegate) Height() int {
+func (d paletteDefaultDelegate) Height() int {
 	if d.ShowDescription {
 		return 2
 	}
@@ -84,21 +84,21 @@ func (d DefaultDelegate) Height() int {
 }
 
 // Spacing reports zero blank rows between items by default.
-func (d DefaultDelegate) Spacing() int { return 0 }
+func (d paletteDefaultDelegate) Spacing() int { return 0 }
 
 // Update is a no-op by default. Override by wrapping or replacing.
-func (d DefaultDelegate) Update(_ tea.Msg, _ *Model) tea.Cmd { return nil }
+func (d paletteDefaultDelegate) Update(_ tea.Msg, _ *paletteModel) tea.Cmd { return nil }
 
 // Render draws one item: a selection marker followed by the title, and
 // (when ShowDescription is on and the item exposes one) a faint
 // description line indented under the title. Selected rows fill the
 // palette's width so the highlight background reaches the right edge.
 // Text is truncated to the palette's current width when known.
-func (d DefaultDelegate) Render(w io.Writer, m Model, index int, item Item) {
+func (d paletteDefaultDelegate) Render(w io.Writer, m paletteModel, index int, item paletteItem) {
 	s := &d.Styles
 
 	var title, desc string
-	if di, ok := item.(DefaultItem); ok {
+	if di, ok := item.(paletteDefaultItem); ok {
 		title = di.Title()
 		desc = di.Description()
 	} else {

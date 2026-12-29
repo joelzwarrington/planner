@@ -1,10 +1,10 @@
-package palette
+package tui
 
 import "charm.land/bubbles/v2/key"
 
-// KeyMap holds the palette's keybindings. Override individual fields
-// to remap; pass the whole struct via WithKeyMap to swap wholesale.
-type KeyMap struct {
+// paletteKeyMap holds the palette's keybindings. Override individual fields
+// to remap; pass the whole struct via withPaletteKeyMap to swap wholesale.
+type paletteKeyMap struct {
 	Execute  key.Binding
 	Cancel   key.Binding
 	Down     key.Binding
@@ -20,9 +20,9 @@ type KeyMap struct {
 	Navigate key.Binding
 }
 
-// DefaultKeyMap returns the standard keybindings.
-func DefaultKeyMap() KeyMap {
-	return KeyMap{
+// defaultPaletteKeyMap returns the standard keybindings.
+func defaultPaletteKeyMap() paletteKeyMap {
+	return paletteKeyMap{
 		Execute: key.NewBinding(
 			key.WithKeys("enter"),
 			key.WithHelp("enter", "execute"),
