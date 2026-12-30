@@ -9,6 +9,30 @@ for (const form of document.querySelectorAll(".add")) {
   if (form.querySelector("[name=text]").value) use(); // it has an error
 }
 
+// The keyboard of a phone covers the bottom of the page without making it smaller, so
+// move the forms above it.
+const adds = document.querySelector(".adds");
+const viewport = window.visualViewport;
+if (adds && viewport) {
+  let covered = 0;
+  const fit = () => {
+    if (viewport.scale > 1.01) return; // zooming in also makes it smaller
+    // Measured from where the forms are, as browsers disagree on the page's height.
+    const below = adds.getBoundingClientRect().bottom - (viewport.offsetTop + viewport.height);
+    covered = adds.contains(document.activeElement) ? Math.max(0, Math.round(covered + below)) : 0;
+    if (covered) {
+      adds.style.setProperty("--covered", `${covered}px`);
+      adds.style.setProperty("--visible", `${Math.floor(viewport.height)}px`);
+    } else {
+      adds.style.removeProperty("--covered");
+      adds.style.removeProperty("--visible");
+    }
+  };
+  viewport.addEventListener("resize", fit);
+  viewport.addEventListener("scroll", fit);
+  document.addEventListener("focusin", fit); // from another field, with the keyboard open
+}
+
 const events = document.querySelector(".add.events");
 if (events) {
   const tasks = document.querySelector(".add.tasks");

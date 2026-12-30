@@ -156,11 +156,12 @@ summary + .rows { margin-top: 12px; }
 .kinds label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 4px; }
 .adds:has([value=tasks]:checked) .add.events, .adds:has([value=events]:checked) .add.tasks { display: none; }
 
-/* They stay at the bottom, below the list */
+/* They stay at the bottom, below the list, and above the keyboard of a phone. See
+   add.js. */
 body:has(.adds) { display: flex; flex-direction: column; min-height: 100dvh; }
 body:has(.adds) .layout { flex: 1; width: 100%; }
 body:has(.adds) .toast { bottom: 130px; }
-.adds { position: sticky; z-index: 1; bottom: 0; max-height: 80dvh; border-top: 3px solid var(--ink); background: var(--paper); overflow-y: auto; }
+.adds { position: sticky; z-index: 1; bottom: var(--covered, 0px); max-height: min(80dvh, var(--visible, 80dvh)); border-top: 3px solid var(--ink); background: var(--paper); overflow-y: auto; }
 .bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; max-width: 1200px; margin: 0 auto; padding: 14px 32px; }
 .bar .add { flex: 1; min-width: 0; margin: 0; }
 #search { width: 260px; height: 40px; margin: 0; padding: 0 10px; }
