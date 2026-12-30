@@ -62,7 +62,8 @@ tasks:
     interactive: true
 
   deploy:
-    desc: Install plannerd on that server
+    desc: Install plannerd on that server, or another one, e.g. task deploy -- my-server
     cmds:
       - task check # on its own, as it would pass the arguments on to go test
       - deploy/deploy.sh {{.CLI_ARGS}}
+    interactive: true

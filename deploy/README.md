@@ -5,6 +5,28 @@ Runs [plannerd](../cmd/plannerd/README.md) on a Hetzner Cloud server, with [Cadd
 - `task infra` creates or changes the server, its addresses, firewall and DNS records, and the bucket for backups. It shows what it will do, and asks first.
 - `task deploy` runs the checks, then builds plannerd and installs it with its settings on the server. plannerd is briefly unavailable while it restarts. If the new version doesn't start, the previous one comes back.
 
+To use a Linux computer that you already have, see [On your own computer](#on-your-own-computer). The rest of this page is about the server on Hetzner.
+
+## On your own computer
+
+```sh
+task deploy -- my-server
+```
+
+This installs plannerd on any Linux computer with systemd that you can connect to with `ssh my-server`, and prints its address. You don't need `.env` or to log in as root. The first time, it asks for your password for `sudo`, to keep plannerd running while you're logged out.
+
+plannerd needs an address with HTTPS. Passkeys belong to it, so choose one that you'll keep.
+
+- **With [Tailscale](https://tailscale.com)**, which is the default, it's the computer's name there, and only devices in your Tailscale network can reach it. Turn on MagicDNS and HTTPS certificates in Tailscale's settings.
+- **With your own proxy**, such as Caddy, nginx or Cloudflare Tunnel, add the address the first time: `task deploy -- my-server https://planner.example.com`. Have the proxy on that computer forward it to `localhost:8080` and set `X-Forwarded-For`.
+
+Then:
+
+- Anyone who can reach the address can create an account. To need a signup code, put `PLANNERD_SIGNUP_CODE=choose-a-secret` in `~/.config/plannerd/plannerd.env` on the computer and deploy again.
+- The database is in `~/.local/state/plannerd`, with backups from before each of the last 5 deploys. Nothing copies them to another computer.
+
+For its logs, run `ssh my-server journalctl --user -u plannerd -f`.
+
 ## First time
 
 You need [Task](https://taskfile.dev), Go and [OpenTofu](https://opentofu.org) (`brew install opentofu`), and a domain that uses Cloudflare's DNS.

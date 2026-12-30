@@ -1,0 +1,18 @@
+[Unit]
+Description=plannerd
+Documentation=https://github.com/joelzwarrington/planner
+StartLimitIntervalSec=0
+
+[Service]
+# For other settings, such as PLANNERD_SIGNUP_CODE. Deploys don't change it.
+EnvironmentFile=-%h/.config/plannerd/plannerd.env
+# install.sh fills in the address.
+ExecStart=%h/.local/bin/plannerd --db %h/.local/state/plannerd/plannerd.db --url @URL@ --client-ip-header X-Forwarded-For
+Restart=always
+RestartSec=2
+TimeoutStopSec=40
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
