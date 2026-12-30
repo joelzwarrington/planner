@@ -95,6 +95,11 @@ func (s *Server) handleWeb() {
 		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 		http.ServeFileFS(w, r, webFiles, "web/install.sh")
 	})))
+	// It starts at the page to sign in, which goes to the user's space if they are.
+	s.mux.Handle("GET /manifest.webmanifest", secureHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		http.ServeFileFS(w, r, webFiles, "web/manifest.webmanifest")
+	})))
 	page("GET /spaces", s.signedIn(s.spacesPage))
 	page("POST /spaces", s.signedIn(s.addSpace))
 	page("GET /spaces/{space}", s.inSpace(s.listPage))
@@ -145,7 +150,7 @@ func (s *Server) handleWeb() {
 func secureHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
-		header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; "+
+		header.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; "+
 			"form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Content-Type-Options", "nosniff")
