@@ -79,7 +79,7 @@ func TestAddNothing(t *testing.T) {
 func TestEditTask(t *testing.T) {
 	const before = "(A) First id:1\n(C) 2026-12-01 Second due:2099-12-24 id:2\n"
 	inDir(t, before, "")
-	m := run(t, update(t, idle(t), load(), down), press("e"))
+	m := run(t, update(t, idle(t), load()), press("e"))
 	checkLine(t, m, "(C) 2026-12-01 Second due:2099-12-24|")
 	if s := screen(m); !strings.Contains(s, "Edit task") || !strings.Contains(s, "ok · pri C · due 2099-12-24") {
 		t.Errorf("got:\n%s", s)

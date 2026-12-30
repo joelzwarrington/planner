@@ -45,9 +45,9 @@ func TestAgenda(t *testing.T) {
 	}
 	want := `0: Late
 1 2026-12-21: Trip, Night, Now, Standup
-2: Undated first, Undated
 1 2026-12-22: Standup
 1 2027-06-01: Far
+2: Undated first, Undated
 3: Old`
 	if got := strings.Join(got, "\n"); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)

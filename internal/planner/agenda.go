@@ -28,10 +28,10 @@ type AgendaGroup struct {
 }
 
 // Agenda groups tasks and events by when they matter in the time zone loc, given
-// the date there: overdue tasks, today, tasks
-// without a date, each of the next days and completed tasks. Events that began
-// earlier are on today. Within a group, tasks keep their order and are between the
-// all-day events and those with a time, as in [Days].
+// the date there: overdue tasks, today, each of the next days, tasks without a
+// date and completed tasks. Events that began earlier are on today. Within a group,
+// tasks keep their order and are between the all-day events and those with a time,
+// as in [Days].
 func Agenda(tasks []todotxt.Task, events []calendartxt.Occurrence, today time.Time, loc *time.Location) []AgendaGroup {
 	var overdue, noDate, completed []DayItem
 	days := make(map[int][]DayItem) // by how far they are from today
@@ -76,12 +76,12 @@ func Agenda(tasks []todotxt.Task, events []calendartxt.Occurrence, today time.Ti
 	}
 	add(AgendaGroup{Kind: AgendaOverdue, Items: overdue})
 	addDay(0)
-	add(AgendaGroup{Kind: AgendaNoDate, Items: noDate})
 	for _, day := range slices.Sorted(maps.Keys(days)) {
 		if day > 0 {
 			addDay(day)
 		}
 	}
+	add(AgendaGroup{Kind: AgendaNoDate, Items: noDate})
 	add(AgendaGroup{Kind: AgendaCompleted, Items: completed})
 	return groups
 }

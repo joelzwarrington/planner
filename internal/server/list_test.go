@@ -103,11 +103,11 @@ func TestListFill(t *testing.T) {
 				{itemRef: task, Priority: "B", Title: "Now"},
 				{itemRef: event, Title: "Party", Details: "@bar", When: "23:30 – Dec 22 01:00"},
 			}},
-			{"No date · 1", []itemRow{{itemRef: task, Title: "No date"}}},
 			{"Tomorrow · Tue, Dec 22", []itemRow{{itemRef: moved, Title: "Moved", When: "14:00"}}},
 			{"Mon, Dec 28", []itemRow{{itemRef: sync, Title: "Sync", When: "10:30–11:00"}}},
 			{"Tue, Jan 19", []itemRow{{itemRef: event, Title: "Last day", When: "All day"}}},
 			{"Tue, Jun 1", []itemRow{{itemRef: task, Title: "Far"}}},
+			{"No date · 1", []itemRow{{itemRef: task, Title: "No date"}}},
 		}
 		if !reflect.DeepEqual(p.Groups, want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", zone, p.Groups, want)
