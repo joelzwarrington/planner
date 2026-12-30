@@ -39,6 +39,24 @@ func NewTask(text string, fields TaskFields, today time.Time) (todotxt.Task, err
 	return t, err
 }
 
+// NewTasks returns a task for each line of text that isn't blank, as [NewTask] does.
+// They all get the same fields.
+func NewTasks(text string, fields TaskFields, today time.Time) ([]todotxt.Task, error) {
+	var tasks []todotxt.Task
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		t, err := NewTask(line, fields, today)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, t)
+	}
+	return tasks, nil
+}
+
 // EditTask changes the fields of a task, which may be partly changed if there is
 // an error.
 func EditTask(t *todotxt.Task, fields TaskFields) error {

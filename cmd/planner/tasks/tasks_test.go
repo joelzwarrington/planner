@@ -12,9 +12,15 @@ import (
 
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return runWithInput(t, "", args...)
+}
+
+func runWithInput(t *testing.T, in string, args ...string) (string, error) {
+	t.Helper()
 	var out bytes.Buffer
 	cmd := NewCommand()
 	cmd.SetArgs(args)
+	cmd.SetIn(strings.NewReader(in))
 	cmd.SetOut(&out)
 	cmd.SetErr(io.Discard)
 	err := cmd.ExecuteContext(t.Context())
@@ -81,6 +87,45 @@ func TestChanges(t *testing.T) {
 			}
 			if string(got) != tt.want {
 				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAddFromStdin(t *testing.T) {
+	today := planner.FormatDate(planner.Today())
+	const existing = "Call Mom +Family @phone\n"
+	const lines = "Buy milk\r\n\n  \n  (C) 2026-12-02 Ask @bob +Work\nCall Dad"
+	tests := []struct {
+		name    string
+		in      string
+		args    []string
+		want    string // what's added to the file
+		wantErr bool
+	}{
+		{"lines", lines, nil, today + " Buy milk\n(C) 2026-12-02 Ask @bob +Work\n" + today + " Call Dad\n", false},
+		{
+			"flags apply to all", "Buy milk\n(C) 2026-12-02 Ask @bob +Work\n",
+			[]string{"-p", "b", "-P", "Work", "-d", "2026-12-30"},
+			"(B) " + today + " Buy milk +Work due:2026-12-30\n(B) 2026-12-02 Ask @bob +Work due:2026-12-30\n", false,
+		},
+		{"empty", "", nil, "", false},
+		{"blank lines", "\n \n", nil, "", false},
+		{"invalid flag", lines, []string{"--due", "soon"}, "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t, existing)
+			_, err := runWithInput(t, tt.in, append([]string{"add", "-"}, tt.args...)...)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("got error %v, want one: %t", err, tt.wantErr)
+			}
+			got, err := os.ReadFile(planner.TasksFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := existing + tt.want; string(got) != want {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
 			}
 		})
 	}

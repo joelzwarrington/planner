@@ -4,6 +4,7 @@ package tasks
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -43,31 +44,55 @@ func newAddCommand() *cobra.Command {
 	var projects, contexts []string
 	cmd := &cobra.Command{
 		Use:   "add <text>...",
-		Short: "Add a task",
-		Long: `Add a task.
+		Short: "Add tasks",
+		Long: `Add a task, or one for each line of stdin if the text is "-".
 
-The text can include +projects, @contexts and key:value tags.`,
-		Example: `  planner tasks add "Call Mom +Family @phone" -p A --due 2026-12-24`,
-		Args:    command.MinArgs(1),
+The text can include +projects, @contexts and key:value tags. With "-", blank
+lines are skipped and flags apply to every task.`,
+		Example: `  planner tasks add "Call Mom +Family @phone" -p A --due 2026-12-24
+  planner tasks add - --project Launch < ideas.txt`,
+		Args: command.MinArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			tasks, err := planner.LoadTasks()
-			if err != nil {
-				return err
-			}
-			t, err := planner.NewTask(strings.Join(args, " "), planner.TaskFields{
+			fields := planner.TaskFields{
 				Priority: cli.NonEmpty(priority),
 				Projects: projects,
 				Contexts: contexts,
 				Due:      cli.NonEmpty(due),
-			}, planner.Today())
-			if err != nil {
-				return cli.FlagError(err)
 			}
-			tasks = append(tasks, t)
+			var added []todotxt.Task
+			if len(args) == 1 && args[0] == "-" {
+				// This is before loading tasks, which could change while waiting for it.
+				text, err := io.ReadAll(cmd.InOrStdin())
+				if err != nil {
+					return fmt.Errorf("can't read stdin: %w", err)
+				}
+				if added, err = planner.NewTasks(string(text), fields, planner.Today()); err != nil {
+					return cli.FlagError(err)
+				}
+			} else {
+				t, err := planner.NewTask(strings.Join(args, " "), fields, planner.Today())
+				if err != nil {
+					return cli.FlagError(err)
+				}
+				added = append(added, t)
+			}
+
+			tasks, err := planner.LoadTasks()
+			if err != nil {
+				return err
+			}
+			if len(added) == 0 {
+				cli.Info(cmd, "Nothing to add, stdin has no tasks")
+				return nil
+			}
+			first := len(tasks)
+			tasks = append(tasks, added...)
 			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
-			showTask(cmd, "Added", tasks, len(tasks)-1)
+			for i := first; i < len(tasks); i++ {
+				showTask(cmd, "Added", tasks, i)
+			}
 			return nil
 		},
 	}
