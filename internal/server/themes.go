@@ -1,9 +1,11 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"html/template"
 	"image/color"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -12,23 +14,58 @@ import (
 	"joelw.dev/planner/internal/theme"
 )
 
+// The cookie is for pages that are shown before signing in, and for users who
+// chose a theme when it was only kept there.
 const (
-	themeCookie   = "plannerd-theme"
-	themeLifetime = 365 * 24 * time.Hour
+	themePreference = "theme"
+	themeCookie     = "plannerd-theme"
+	themeLifetime   = 365 * 24 * time.Hour
 )
 
-// theme returns the theme that was chosen in the browser, or the default one.
-func (s *Server) theme(r *http.Request) theme.Theme {
+// browserTheme returns the theme that was last used in the browser, or the default
+// one.
+func (s *Server) browserTheme(r *http.Request) theme.Theme {
 	t, _ := theme.Find(s.cookie(r, themeCookie)) // it may be gone since it was chosen
 	return t
 }
 
-// themeCSS responds with the colors of the browser's theme. All pages use it, so
+// userTheme returns the theme that a user chose, or the browser's if they didn't.
+func (s *Server) userTheme(r *http.Request, userID string) (theme.Theme, error) {
+	name, err := s.db.Preference(r.Context(), userID, themePreference)
+	if err != nil || name == "" {
+		return s.browserTheme(r), err
+	}
+	t, _ := theme.Find(name) // it may be gone since it was chosen
+	return t, nil
+}
+
+// currentTheme returns the theme of the user who's signed in, if any, or else the
+// browser's.
+func (s *Server) currentTheme(r *http.Request) (theme.Theme, error) {
+	sess, err := s.db.Session(r.Context(), s.cookie(r, sessionCookie))
+	if errors.Is(err, db.ErrNotFound) {
+		return s.browserTheme(r), nil
+	}
+	if err != nil {
+		return s.browserTheme(r), err
+	}
+	return s.userTheme(r, sess.UserID)
+}
+
+// themeCSS responds with the colors of the current theme. All pages use it, so
 // that they don't need to know the theme themselves.
 func (s *Server) themeCSS(w http.ResponseWriter, r *http.Request) {
+	t, err := s.currentTheme(r)
+	if err != nil {
+		s.config.Logger.WarnContext(r.Context(), "Using the browser's theme", slog.Any("error", err))
+	}
+	// It may have been chosen in another browser.
+	if t.Name != s.browserTheme(r).Name {
+		s.setCookie(w, themeCookie, t.Name, themeLifetime)
+	}
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprint(w, stylesheet(s.theme(r)))
+	fmt.Fprint(w, stylesheet(t))
 }
 
 // stylesheet returns the variables of style.css with the colors of a theme. The
@@ -84,10 +121,13 @@ func markNames(details string) template.HTML {
 	return template.HTML(strings.Join(words, " "))
 }
 
-func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request, _ *db.Session) error {
+func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
 	t, err := theme.Find(r.PostFormValue("theme"))
 	if err != nil {
 		return badRequest("%v", err)
+	}
+	if err := s.db.SetPreference(r.Context(), sess.UserID, themePreference, t.Name); err != nil {
+		return err
 	}
 	s.setCookie(w, themeCookie, t.Name, themeLifetime)
 	http.Redirect(w, r, "/settings#theme", http.StatusSeeOther)

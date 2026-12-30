@@ -36,7 +36,7 @@ const (
 const MaxSpaces = 50
 
 // The version of the schema, held in the database's user_version.
-const schemaVersion = 3
+const schemaVersion = 4
 
 // Items belong to a space, and members give users access to it. The history has
 // every version of every item, including the current one. A version that deleted
@@ -47,6 +47,8 @@ const schemaVersion = 3
 // cli_login that has a user_id, meaning that they approved it.
 //
 // An invite is deleted once someone uses it to become a member.
+//
+// Preferences only have what a user chose, not the defaults.
 const schema = `
 CREATE TABLE users (
 	id         TEXT PRIMARY KEY,
@@ -132,7 +134,7 @@ CREATE TABLE items (
 	PRIMARY KEY (space_id, kind, id)
 ) STRICT;
 CREATE INDEX items_seq ON items (space_id, kind, seq);
-` + invitesSchema
+` + invitesSchema + preferencesSchema
 
 // Added in version 3.
 const invitesSchema = `
@@ -144,6 +146,16 @@ CREATE TABLE invites (
 	expires_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX invites_space ON invites (space_id);
+`
+
+// Added in version 4.
+const preferencesSchema = `
+CREATE TABLE preferences (
+	user_id TEXT NOT NULL REFERENCES users (id),
+	name    TEXT NOT NULL,
+	value   TEXT NOT NULL,
+	PRIMARY KEY (user_id, name)
+) STRICT;
 `
 
 // Errors about a request, rather than the database.
@@ -201,19 +213,23 @@ func (db *DB) migrate(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 			return err
 		}
+		var changes string
 		switch version {
 		case schemaVersion:
 			return nil
 		case 0:
-			_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
-			return err
+			changes = schema
 		case 1:
 			return errors.New("the database is from a version that used SSH keys to log in, start with a new file")
 		case 2:
-			_, err := tx.ExecContext(ctx, invitesSchema+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
-			return err
+			changes = invitesSchema + preferencesSchema
+		case 3:
+			changes = preferencesSchema
+		default:
+			return fmt.Errorf("the database has version %d, but this plannerd needs %d", version, schemaVersion)
 		}
-		return fmt.Errorf("the database has version %d, but this plannerd needs %d", version, schemaVersion)
+		_, err := tx.ExecContext(ctx, changes+fmt.Sprintf("PRAGMA user_version = %d", schemaVersion))
+		return err
 	})
 }
 

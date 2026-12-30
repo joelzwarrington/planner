@@ -531,6 +531,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.S
 	if err != nil {
 		return err
 	}
+	current, err := s.userTheme(r, sess.UserID)
+	if err != nil {
+		return err
+	}
 	type row struct{ ID, Name, CreatedAt, UsedAt string }
 	var passkeys []row
 	for _, p := range u.Passkeys {
@@ -546,9 +550,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.S
 			Passkeys      []row
 			Computers     []db.Computer
 			RecoveryCodes int
-			Theme         string // the name of the browser's
+			Theme         string // the name of the current one
 			Themes        []theme.Theme
-		}{u.Name, passkeys, computers, codes, s.theme(r).Name, theme.All()},
+		}{u.Name, passkeys, computers, codes, current.Name, theme.All()},
 	})
 }
 
