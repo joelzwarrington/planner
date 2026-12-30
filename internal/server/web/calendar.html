@@ -1,9 +1,9 @@
 {{define "head"}}
         <h1 class="unseen">{{.Title}}</h1>
         <nav class="months" aria-label="Month">
-          <a class="button secondary" href="?month={{.Data.Prev}}" aria-label="Previous month">←</a>
+          <a class="button secondary" href="?month={{.Data.Prev}}" rel="prev" aria-label="Previous month">←</a>
           <h2>{{.Data.Month}}</h2>
-          <a class="button secondary" href="?month={{.Data.Next}}" aria-label="Next month">→</a>
+          <a class="button secondary" href="?month={{.Data.Next}}" rel="next" aria-label="Next month">→</a>
           {{- if not .Data.ThisMonth}}
           <a class="button secondary" href="/spaces/{{.Data.Space.ID}}/calendar">Today</a>
           {{- end}}

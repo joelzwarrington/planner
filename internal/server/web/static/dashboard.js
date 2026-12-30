@@ -6,7 +6,8 @@
 //
 // → and ← go to the next and previous pages, the space bar pauses, and Escape
 // goes back to the space. So does the link that shows after a tap or when the
-// mouse moves.
+// mouse moves. Swiping also goes to the next and previous pages, and from the first
+// one back to the calendar, which is the view before this one.
 
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const views = $$(".view");
@@ -154,6 +155,11 @@ document.addEventListener("keydown", (event) => {
   else if (event.key === "Escape") document.querySelector(".exit").click();
   else return;
   event.preventDefault();
+});
+
+onSwipe((by) => {
+  if (by < 0 && current === 0) location.assign(`${document.querySelector(".exit").href}/calendar`);
+  else move(by);
 });
 
 let pointing;

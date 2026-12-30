@@ -325,6 +325,22 @@ document.addEventListener("keydown", (e) => {
   keys[name]();
 });
 
+// Swiping
+
+// A swipe goes to the view next to this one, or to another month if it's on the
+// calendar's table.
+onSwipe((by, target) => {
+  if (document.querySelector("dialog[open], .space-menu[open]")) return;
+  if (target.closest(".calendar")) {
+    document.querySelector(`.months [rel=${by > 0 ? "next" : "prev"}]`).click();
+    return;
+  }
+  // Leaving would lose an item that's being written.
+  if (target.closest(".adds") || [...document.querySelectorAll(".add [name=text]")].some((field) => field.value)) return;
+  const views = [...document.querySelectorAll(".switch a")];
+  views[views.findIndex((a) => a.ariaCurrent) + by]?.click();
+});
+
 // Start with what was just saved, or the day that was chosen in another month.
 const query = new URLSearchParams(location.search);
 if (query.has("saved")) {
