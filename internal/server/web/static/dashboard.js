@@ -5,7 +5,8 @@
 // they need. After the last page, it loads again for anything new.
 //
 // → and ← go to the next and previous pages, the space bar pauses, and Escape
-// goes back to the space.
+// goes back to the space. So does the link that shows after a tap or when the
+// mouse moves.
 
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const views = $$(".view");
@@ -150,9 +151,21 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowRight") move(1);
   else if (event.key === "ArrowLeft") move(-1);
   else if (event.key === " ") document.body.classList.toggle("paused");
-  else if (event.key === "Escape") location.assign(document.body.dataset.exit);
+  else if (event.key === "Escape") document.querySelector(".exit").click();
   else return;
   event.preventDefault();
+});
+
+let pointing;
+function showExit() {
+  document.body.classList.add("pointing");
+  clearTimeout(pointing);
+  pointing = setTimeout(() => document.body.classList.remove("pointing"), 3000);
+}
+document.addEventListener("pointerdown", showExit);
+document.addEventListener("pointermove", (event) => {
+  // Browsers also send this when the page changes below a mouse that's still.
+  if (event.movementX || event.movementY) showExit();
 });
 
 layout();

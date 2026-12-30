@@ -17,6 +17,13 @@ html.dashboard { height: 100%; font-size: min(2vw, 3.3333vh); }
 .view.on { display: flex; }
 .top { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; padding-bottom: .5rem; border-bottom: 4px solid var(--ink); }
 .top p { margin: 0 0 0 auto; font-size: 1.0625rem; }
+
+/* Goes back to the space. It only shows for a while after a tap or when the mouse
+   moves, as the screen may always be on. See dashboard.js. */
+.exit { position: fixed; top: 5px; right: 0; z-index: 1; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; }
+.exit:focus-visible { outline-offset: -3px; }
+@media (scripting: enabled) { body:not(.pointing) .exit:not(:focus-visible) { opacity: 0; } }
+
 .none { margin: 0; padding: .5rem 0; font-weight: 500; }
 .dashboard .priority { flex: 0 0 1.375rem; height: 1.375rem; border: 2px solid var(--priority); color: var(--priority); font: 700 .8125rem/calc(1.375rem - 4px) var(--mono); text-align: center; }
 .dashboard .priority.A { color: var(--paper); background: var(--priority); }
