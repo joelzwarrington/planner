@@ -208,6 +208,39 @@ func TestList(t *testing.T) {
 	}
 }
 
+func TestListCompletedCount(t *testing.T) {
+	const more = sample + "x 2026-12-20 Sweep @home\n"
+	tests := []struct {
+		name, content, args, want string
+	}{
+		{"one", sample, "list", "1 completed task\n"},
+		{"multiple", more, "list", "2 completed tasks\n"},
+		{"without subcommand", more, "", "2 completed tasks\n"},
+		{"only completed match", more, "list -c home", "2 completed tasks\n"},
+		{"none match", more, "list -c phone", ""},
+		{"none completed", "Call Mom\n", "list", ""},
+		{"all", more, "list --all", ""},
+		{"done", more, "list --done", ""},
+		{"json", more, "list --json", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t, tt.content)
+			var got bytes.Buffer
+			cmd := NewCommand()
+			cmd.SetArgs(strings.Fields(tt.args))
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(&got)
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != tt.want {
+				t.Errorf("got %q, want %q", got.String(), tt.want)
+			}
+		})
+	}
+}
+
 func TestListJSONEmpty(t *testing.T) {
 	setup(t, "")
 	out, err := run(t, "list", "--json")

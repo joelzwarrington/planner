@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
 
 	"joelw.dev/planner/cmd/internal/command"
@@ -141,8 +142,9 @@ func newListCommand() *cobra.Command {
 				return err
 			}
 			var found []int
+			hidden := 0 // completed tasks that match but aren't listed
 			for i, t := range tasks {
-				if !all && t.Done != done ||
+				if done && !t.Done ||
 					wantPriority != todotxt.NoPriority && t.Priority != wantPriority ||
 					!planner.MatchesAny(t.Projects, wantProjects) ||
 					!planner.MatchesAny(t.Contexts, wantContexts) {
@@ -154,6 +156,10 @@ func newListCommand() *cobra.Command {
 						continue
 					}
 				}
+				if t.Done && !all && !done {
+					hidden++
+					continue
+				}
 				found = append(found, i)
 			}
 
@@ -163,9 +169,6 @@ func newListCommand() *cobra.Command {
 					items = append(items, newTaskJSON(i, tasks[i]))
 				}
 				return cli.WriteJSON(cmd.OutOrStdout(), items)
-			}
-			if len(found) == 0 {
-				return nil
 			}
 			styles, format := cli.NewStyles(cmd), planner.TaskLine()
 			var rows [][]string
@@ -178,7 +181,14 @@ func newListCommand() *cobra.Command {
 				}
 				rows = append(rows, []string{styles.Muted(strconv.Itoa(i + 1)), text})
 			}
-			return cli.WriteRows(cmd.OutOrStdout(), rows)
+			if err := cli.WriteRows(cmd.OutOrStdout(), rows); err != nil {
+				return err
+			}
+			if hidden > 0 {
+				// This isn't a task, so keep it out of what scripts read.
+				_, err = lipgloss.Fprintln(cmd.ErrOrStderr(), styles.Muted(cli.Count(hidden, "completed task")))
+			}
+			return err
 		},
 	}
 	flags := cmd.Flags()
