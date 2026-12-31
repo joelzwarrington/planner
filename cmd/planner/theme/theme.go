@@ -80,7 +80,7 @@ is used instead of the one for all directories.`,
 // list shows the themes, with a mark at the one that's used.
 func list(cmd *cobra.Command) error {
 	current, _ := theme.Load() // main tells about the error
-	styles := cli.NewStyles(cmd)
+	styles := cli.NewStyles(cmd.OutOrStdout())
 	var rows [][]string
 	for _, t := range theme.All() {
 		mark := " "

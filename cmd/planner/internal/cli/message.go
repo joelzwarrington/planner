@@ -20,25 +20,46 @@ import (
 
 // Success tells that something was done. Like the others below, it also logs it.
 func Success(cmd *cobra.Command, format string, args ...any) {
-	SuccessAs(cmd, fmt.Sprintf(format, args...), format, args...)
-}
-
-// SuccessAs is like [Success], but logs something else, such as without the number of
-// an item, as that changes.
-func SuccessAs(cmd *cobra.Command, logged, format string, args ...any) {
-	slog.InfoContext(cmd.Context(), logged)
-	show(cmd.ErrOrStderr(), "✓", func(t theme.Tokens) color.Color { return t.Success }, fmt.Sprintf(format, args...))
+	message := fmt.Sprintf(format, args...)
+	slog.InfoContext(cmd.Context(), message)
+	showSuccess(cmd.ErrOrStderr(), message)
 }
 
 // Info tells something that isn't a change, such as why there was nothing to do.
 func Info(cmd *cobra.Command, format string, args ...any) {
-	InfoAs(cmd, fmt.Sprintf(format, args...), format, args...)
+	message := fmt.Sprintf(format, args...)
+	slog.InfoContext(cmd.Context(), message)
+	showInfo(cmd.ErrOrStderr(), message)
 }
 
-// InfoAs is to [Info] what [SuccessAs] is to [Success].
-func InfoAs(cmd *cobra.Command, logged, format string, args ...any) {
-	slog.InfoContext(cmd.Context(), logged)
-	show(cmd.ErrOrStderr(), "𝑖", func(t theme.Tokens) color.Color { return t.Muted }, fmt.Sprintf(format, args...))
+// Changed is an item that something was done to.
+type Changed struct {
+	Logged string   // what to log about it
+	Row    []string // for [WriteRows], with the styles for stderr
+}
+
+// SuccessItems is like [Success], with the items below it as they are in lists. It logs
+// those instead of the message.
+func SuccessItems(cmd *cobra.Command, items []Changed, format string, args ...any) {
+	showItems(cmd, showSuccess, items, fmt.Sprintf(format, args...))
+}
+
+// InfoItems is to [Info] what [SuccessItems] is to [Success].
+func InfoItems(cmd *cobra.Command, items []Changed, format string, args ...any) {
+	showItems(cmd, showInfo, items, fmt.Sprintf(format, args...))
+}
+
+func showItems(cmd *cobra.Command, show func(io.Writer, string), items []Changed, message string) {
+	if len(items) == 0 {
+		return
+	}
+	rows := make([][]string, len(items))
+	for i, item := range items {
+		slog.InfoContext(cmd.Context(), item.Logged)
+		rows[i] = item.Row
+	}
+	show(cmd.ErrOrStderr(), message)
+	WriteRows(cmd.ErrOrStderr(), rows) // fails if stderr is closed, like for other messages
 }
 
 // Warn tells something that the user may need to act on.
@@ -54,6 +75,14 @@ func Count(n int, noun string) string {
 		noun += "s"
 	}
 	return fmt.Sprintf("%d %s", n, noun)
+}
+
+func showSuccess(w io.Writer, message string) {
+	show(w, "✓", func(t theme.Tokens) color.Color { return t.Success }, message)
+}
+
+func showInfo(w io.Writer, message string) {
+	show(w, "𝑖", func(t theme.Tokens) color.Color { return t.Muted }, message)
 }
 
 func show(w io.Writer, symbol string, pick func(theme.Tokens) color.Color, message string) {

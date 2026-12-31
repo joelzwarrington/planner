@@ -88,6 +88,30 @@ func TestChanges(t *testing.T) {
 	}
 }
 
+func TestMessages(t *testing.T) {
+	const content = "2027-01-05 10:30 Sync every:tue\n2027-01-01 Rent\n"
+	for _, tt := range []struct{ args, want string }{
+		{"add Trip -s 2027-02-01", "✓ Added 1 event\n3  2027-02-01 Trip\n"},
+		{"edit 1 --every wed", "✓ Edited 1 event\n1  2027-01-05 10:30 Sync every:wed\n"},
+		{"rm 1 2", "✓ Removed 2 events\n1  2027-01-05 10:30 Sync every:tue\n2  2027-01-01 Rent\n"},
+		{"rm 1 --date 2027-01-12", "✓ Skipped 2027-01-12 of 1 event\n1  2027-01-05 10:30 Sync every:tue except:2027-01-12\n"},
+	} {
+		t.Run(tt.args, func(t *testing.T) {
+			setup(t, content)
+			var got bytes.Buffer
+			cmd := NewCommand()
+			cmd.SetArgs(strings.Fields(tt.args))
+			cmd.SetErr(&got)
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got.String(), tt.want)
+			}
+		})
+	}
+}
+
 func TestErrorsLeaveFileUnchanged(t *testing.T) {
 	const content = "2027-01-05 10:30 Sync every:tue\n\n2027-01-01 Rent\n"
 	for _, args := range [][]string{

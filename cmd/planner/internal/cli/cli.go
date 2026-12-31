@@ -55,8 +55,9 @@ func FindItems[T any](args []string, items []T, noun string, search func([]T, st
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "multiple %ss match %q:", noun, query)
+	width := len(strconv.Itoa(slices.Max(found) + 1))
 	for _, i := range found {
-		fmt.Fprintf(&b, "\n%d: %s", i+1, text(items[i]))
+		fmt.Fprintf(&b, "\n%-*d  %s", width, i+1, text(items[i]))
 	}
 	fmt.Fprintf(&b, "\nuse the number of one, such as %d", found[0]+1)
 	return nil, errors.New(b.String())

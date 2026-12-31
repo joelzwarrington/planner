@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -81,7 +80,7 @@ such as remind:1d or tz:America/Toronto.`,
 			if err := planner.SaveEvents(events); err != nil {
 				return err
 			}
-			showEvent(cmd, "Added", events, len(events)-1)
+			showEvents(cmd, "Added", events, []int{len(events) - 1})
 			return nil
 		},
 	}
@@ -147,7 +146,7 @@ func newListCommand() *cobra.Command {
 			if len(found) == 0 {
 				return nil
 			}
-			styles, format := cli.NewStyles(cmd), planner.EventLine(calendartxt.Event{})
+			styles, format := cli.NewStyles(cmd.OutOrStdout()), planner.EventLine(calendartxt.Event{})
 			var rows [][]string
 			for _, o := range found {
 				date, clock := planner.FormatWhen(o.Event)
@@ -162,7 +161,7 @@ func newListCommand() *cobra.Command {
 						text += " " + styles.Muted(rest)
 					}
 				}
-				rows = append(rows, []string{styles.Muted(strconv.Itoa(o.Index + 1)), styles.Date(date), styles.Date(clock), text})
+				rows = append(rows, []string{styles.Number(o.Index), styles.Date(date), styles.Date(clock), text})
 			}
 			return cli.WriteRows(cmd.OutOrStdout(), rows)
 		},
@@ -239,7 +238,7 @@ If only the start changes, the event keeps its duration.`,
 			if err := planner.SaveEvents(events); err != nil {
 				return err
 			}
-			showEvent(cmd, "Edited", events, indexes[0])
+			showEvents(cmd, "Edited", events, indexes)
 			return nil
 		},
 	}
@@ -291,9 +290,7 @@ events match, they're listed and none are removed.`,
 			if err := planner.SaveEvents(planner.Remove(events, indexes)); err != nil {
 				return err
 			}
-			for _, i := range indexes {
-				showEvent(cmd, "Removed", events, i)
-			}
+			showEvents(cmd, "Removed", events, indexes)
 			return nil
 		},
 	}
@@ -318,13 +315,30 @@ func skipOccurrence(cmd *cobra.Command, events []calendartxt.Event, i int, date 
 	if err := planner.SaveEvents(events); err != nil {
 		return err
 	}
-	showEvent(cmd, "Skipped "+planner.FormatDate(day)+" of", events, i)
+	showEvents(cmd, "Skipped "+planner.FormatDate(day)+" of", events, []int{i})
 	return nil
 }
 
-// showEvent tells what was done to an event.
-func showEvent(cmd *cobra.Command, verb string, events []calendartxt.Event, i int) {
-	cli.SuccessAs(cmd, planner.EventLog(verb, events[i]), "%s event %d: %s", verb, i+1, planner.EventText(events[i]))
+// showEvents tells what was done to the events at indexes.
+func showEvents(cmd *cobra.Command, verb string, events []calendartxt.Event, indexes []int) {
+	cli.SuccessItems(cmd, changedEvents(cmd, verb, events, indexes), "%s %s", verb, cli.Count(len(indexes), "event"))
+}
+
+// changedEvents returns the events at indexes to show. Unlike in the list, which has
+// occurrences, they have everything that can be changed, such as how they repeat.
+func changedEvents(cmd *cobra.Command, verb string, events []calendartxt.Event, indexes []int) []cli.Changed {
+	styles := cli.NewStyles(cmd.ErrOrStderr())
+	var items []cli.Changed
+	for _, i := range indexes {
+		text := planner.EventText(events[i])
+		if events[i].Status == calendartxt.Cancelled {
+			text = styles.Muted(text)
+		} else {
+			text = styles.Line(planner.EventLine(events[i]), text)
+		}
+		items = append(items, cli.Changed{Logged: planner.EventLog(verb, events[i]), Row: []string{styles.Number(i), text}})
+	}
+	return items
 }
 
 // flagError is [cli.FlagError] with advice on which flags to use.

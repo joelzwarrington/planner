@@ -2,11 +2,10 @@ package cli
 
 import (
 	"io"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/spf13/cobra"
-
 	"joelw.dev/planner/internal/planner"
 )
 
@@ -17,14 +16,17 @@ type Styles struct {
 	line  map[planner.LineKind]lipgloss.Style
 }
 
-// NewStyles returns the styles for the output of cmd.
-func NewStyles(cmd *cobra.Command) Styles {
-	t, _ := Tokens(cmd.OutOrStdout()) // without colors, there's still bold and italic
+// NewStyles returns the styles for w, which is an output of a command.
+func NewStyles(w io.Writer) Styles {
+	t, _ := Tokens(w) // without colors, there's still bold and italic
 	return Styles{muted: lipgloss.NewStyle().Foreground(t.Muted), line: t.LineStyles()}
 }
 
 // Muted renders text that matters less, such as an item that's done.
 func (s Styles) Muted(text string) string { return s.muted.Render(clean(text)) }
+
+// Number renders the number of the item at an index.
+func (s Styles) Number(i int) string { return s.Muted(strconv.Itoa(i + 1)) }
 
 // Date renders a date or time.
 func (s Styles) Date(text string) string { return s.line[planner.LineDate].Render(text) }

@@ -60,17 +60,14 @@ file.`,
 			}
 			if dryRun {
 				would := func(verb string, events []calendartxt.Event, indexes []int) {
-					for _, i := range indexes {
-						cli.InfoAs(cmd, planner.EventLog("Would "+verb, events[i]), "Would %s event %d: %s", verb, i+1, planner.EventText(events[i]))
-					}
+					verb = "Would " + verb
+					cli.InfoItems(cmd, changedEvents(cmd, verb, events, indexes), "%s %s", verb, cli.Count(len(indexes), "event"))
 				}
 				would("add", result.Events, result.Added)
 				would("update", result.Events, result.Updated)
 				would("remove", existing, result.Removed)
 			} else {
-				for _, i := range result.Removed {
-					showEvent(cmd, "Removed", existing, i)
-				}
+				showEvents(cmd, "Removed", existing, result.Removed)
 			}
 			counts := fmt.Sprintf("%d added, %d updated, %d removed, %d skipped",
 				len(result.Added), len(result.Updated), len(result.Removed), result.Skipped)

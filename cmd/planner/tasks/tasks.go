@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
@@ -92,9 +91,11 @@ lines are skipped and flags apply to every task.`,
 			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
+			var indexes []int
 			for i := first; i < len(tasks); i++ {
-				showTask(cmd, "Added", tasks, i)
+				indexes = append(indexes, i)
 			}
+			showTasks(cmd, "Added", tasks, indexes)
 			return nil
 		},
 	}
@@ -171,16 +172,10 @@ func newListCommand() *cobra.Command {
 				}
 				return cli.WriteJSON(cmd.OutOrStdout(), items)
 			}
-			styles, format := cli.NewStyles(cmd), planner.TaskLine()
+			styles := cli.NewStyles(cmd.OutOrStdout())
 			var rows [][]string
 			for _, i := range found {
-				text := planner.TaskText(tasks[i])
-				if tasks[i].Done {
-					text = styles.Muted(text)
-				} else {
-					text = styles.Line(format, text)
-				}
-				rows = append(rows, []string{styles.Muted(strconv.Itoa(i + 1)), text})
+				rows = append(rows, taskRow(styles, tasks, i))
 			}
 			if err := cli.WriteRows(cmd.OutOrStdout(), rows); err != nil {
 				return err
@@ -251,7 +246,7 @@ func newEditCommand() *cobra.Command {
 			if err := planner.SaveTasks(tasks); err != nil {
 				return err
 			}
-			showTask(cmd, "Edited", tasks, indexes[0])
+			showTasks(cmd, "Edited", tasks, indexes)
 			return nil
 		},
 	}
@@ -295,28 +290,36 @@ func setDone(cmd *cobra.Command, args []string, done bool) error {
 	if err != nil {
 		return err
 	}
-	verb, unchanged := "Completed", "already done"
+	verb, state := "Completed", "already done"
 	if !done {
-		verb, unchanged = "Reopened", "not done"
+		verb, state = "Reopened", "not done"
 	}
 	var changed []int
+	var unchanged []cli.Changed
+	styles := cli.NewStyles(cmd.ErrOrStderr())
 	for _, i := range indexes {
 		if !planner.SetDone(&tasks[i], done, planner.Today()) {
 			title, _ := planner.TaskTitle(tasks[i])
-			cli.InfoAs(cmd, fmt.Sprintf("Task '%s' is %s", title, unchanged), "Task %d is %s: %s", i+1, unchanged, planner.TaskText(tasks[i]))
+			unchanged = append(unchanged, cli.Changed{
+				Logged: fmt.Sprintf("Task '%s' is %s", title, state),
+				Row:    taskRow(styles, tasks, i),
+			})
 			continue
 		}
 		changed = append(changed, i)
 	}
+	are := "are"
+	if len(unchanged) == 1 {
+		are = "is"
+	}
+	cli.InfoItems(cmd, unchanged, "%s %s %s", cli.Count(len(unchanged), "task"), are, state)
 	if len(changed) == 0 {
 		return nil
 	}
 	if err := planner.SaveTasks(tasks); err != nil {
 		return err
 	}
-	for _, i := range changed {
-		showTask(cmd, verb, tasks, i)
-	}
+	showTasks(cmd, verb, tasks, changed)
 	return nil
 }
 
@@ -344,17 +347,31 @@ tasks match, they're listed and none are removed.`,
 			if err := planner.SaveTasks(planner.Remove(tasks, indexes)); err != nil {
 				return err
 			}
-			for _, i := range indexes {
-				showTask(cmd, "Removed", tasks, i)
-			}
+			showTasks(cmd, "Removed", tasks, indexes)
 			return nil
 		},
 	}
 }
 
-// showTask tells what was done to a task.
-func showTask(cmd *cobra.Command, verb string, tasks []todotxt.Task, i int) {
-	cli.SuccessAs(cmd, planner.TaskLog(verb, tasks[i]), "%s task %d: %s", verb, i+1, planner.TaskText(tasks[i]))
+// showTasks tells what was done to the tasks at indexes.
+func showTasks(cmd *cobra.Command, verb string, tasks []todotxt.Task, indexes []int) {
+	styles := cli.NewStyles(cmd.ErrOrStderr())
+	var items []cli.Changed
+	for _, i := range indexes {
+		items = append(items, cli.Changed{Logged: planner.TaskLog(verb, tasks[i]), Row: taskRow(styles, tasks, i)})
+	}
+	cli.SuccessItems(cmd, items, "%s %s", verb, cli.Count(len(items), "task"))
+}
+
+// taskRow returns the row of a list for the task at index i.
+func taskRow(styles cli.Styles, tasks []todotxt.Task, i int) []string {
+	text := planner.TaskText(tasks[i])
+	if tasks[i].Done {
+		text = styles.Muted(text)
+	} else {
+		text = styles.Line(planner.TaskLine(), text)
+	}
+	return []string{styles.Number(i), text}
 }
 
 type taskJSON struct {

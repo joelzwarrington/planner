@@ -166,8 +166,8 @@ func TestRemoveMultipleMatches(t *testing.T) {
 	setup(t, "Call Mom id:a\nBuy milk\nx Call Dad\n")
 	_, err := run(t, "rm", "call")
 	const want = `multiple tasks match "call":
-1: Call Mom
-3: x Call Dad
+1  Call Mom
+3  x Call Dad
 use the number of one, such as 1`
 	if err == nil || err.Error() != want {
 		t.Errorf("got error %v, want %s", err, want)
@@ -204,6 +204,43 @@ func TestList(t *testing.T) {
 			}
 			if got := strings.Join(numbers, " "); got != tt.want {
 				t.Errorf("listed %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMessages(t *testing.T) {
+	today := planner.FormatDate(planner.Today())
+	const (
+		water = "3  x 2026-12-19 2026-12-01 Water the plants @home\n"
+		call  = "2  Call Mom +Family @phone\n"
+	)
+	tests := []struct {
+		name, in, args, want string
+	}{
+		{"add", "", "add Buy milk", "✓ Added 1 task\n4  " + today + " Buy milk\n"},
+		{"add several", strings.Repeat("a\n", 7), "add -", "✓ Added 7 tasks\n" +
+			"4   " + today + " a\n5   " + today + " a\n6   " + today + " a\n7   " + today + " a\n" +
+			"8   " + today + " a\n9   " + today + " a\n10  " + today + " a\n"},
+		{"edit", "", "edit 2 -p b", "✓ Edited 1 task\n2  (B) Call Mom +Family @phone\n"},
+		{"done", "", "done 2 3", "𝑖 1 task is already done\n" + water + "✓ Completed 1 task\n2  x " + today + " Call Mom +Family @phone\n"},
+		{"undo", "", "undo 1 2", "𝑖 2 tasks are not done\n1  (A) 2026-12-01 Email @bob about +Launch plans due:2026-12-24\n" + call},
+		{"remove", "", "rm 3 2", "✓ Removed 2 tasks\n" + call + water},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t, sample)
+			var got bytes.Buffer
+			cmd := NewCommand()
+			cmd.SetArgs(strings.Fields(tt.args))
+			cmd.SetIn(strings.NewReader(tt.in))
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(&got)
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got.String() != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got.String(), tt.want)
 			}
 		})
 	}
