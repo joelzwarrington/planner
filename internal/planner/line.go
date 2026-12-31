@@ -82,6 +82,8 @@ type LineSlot struct {
 type LineFormat struct {
 	Example string
 	Fields  []LineField
+	// Today is the date for a field that starts with it, or zero for [Today].
+	Today time.Time
 	// Parts splits a line into its words.
 	Parts func(line string) []LinePart
 
@@ -270,16 +272,16 @@ func describeEvent(editing calendartxt.Event, line string) ([]string, error) {
 	date, clock := FormatWhen(e)
 	words := []string{date, clock}
 	if e.Repeat != nil {
-		in := InputOf(e)
-		rule := "every " + in.Every
+		every := RepeatRule(e)
+		rule := "every " + every
 		for _, c := range RepeatChoices {
-			if c.Every == in.Every {
+			if c.Every == every {
 				rule = strings.ToLower(c.Name)
 			}
 		}
 		words = append(words, rule)
-		if in.Until != "" {
-			words = append(words, "until "+in.Until)
+		if !e.Repeat.Until.IsZero() {
+			words = append(words, "until "+FormatDate(e.Repeat.Until))
 		}
 	}
 	return append(words, describeNames(e.Projects, e.Contexts)...), nil
@@ -384,7 +386,11 @@ func (f LineFormat) Add(line string, start, end int, field LineField) (string, i
 	}
 	switch field.Key {
 	case KeyStart:
-		return insert(0, FormatDate(Today()), "")
+		today := f.Today
+		if today.IsZero() {
+			today = Today()
+		}
+		return insert(0, FormatDate(today), "")
 	case KeyPriority:
 		if parts := f.Parts(line); len(parts) > 0 && parts[0].Kind == LineDone {
 			return insert(parts[0].End+1, "(", ")")

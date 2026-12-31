@@ -83,7 +83,13 @@ function addMonths(date, n) {
 // calendar, items are links.
 items.addEventListener("click", (e) => {
   const row = e.target.closest("li");
-  if (row && !inCalendar && !e.target.closest("a, button")) select(row);
+  if (!row || inCalendar) return;
+  if (!e.target.closest("a, button")) select(row);
+  else if (e.target.closest(".edit") && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    select(row, false);
+    edit();
+  }
 });
 
 // Tabbing to something in a row selects it too.
@@ -181,9 +187,10 @@ items.addEventListener("submit", (e) => {
 const deletion = document.querySelector("#delete");
 let deleting = null; // the data of an item
 
-function askToDelete(row) {
-  deleting = { ...row.dataset };
-  const title = row.querySelector(".title").textContent.trim();
+// askToDelete is given what a row has in its dataset. With leave, the page is for
+// that item, so it goes to the list afterwards.
+function askToDelete(item, title, leave = false) {
+  deleting = { ...item, leave };
   deletion.querySelector("p").textContent = `Delete ${"repeats" in deleting ? "all repeats of " : ""}“${title}”?`;
   deletion.returnValue = "";
   deletion.showModal();
@@ -191,8 +198,12 @@ function askToDelete(row) {
 
 deletion.addEventListener("close", async () => {
   if (deletion.returnValue !== "delete") return;
-  const { kind, id, replaces, revision } = deleting;
-  await send(`${path}/${kind}/delete`, { id, replaces, revision });
+  const { kind, id, replaces, revision, leave } = deleting;
+  const deleted = await send(`${path}/${kind}/delete`, { id, replaces, revision });
+  if (deleted && leave) {
+    location.assign(path);
+    return;
+  }
   await refresh(); // even if it failed, as it may have changed
 });
 
@@ -244,15 +255,12 @@ if (search) {
 
 const help = document.querySelector("#help");
 
-const focusText = (kind) => document.querySelector(`.add.${kind} [name=text]`).focus();
-
 function newItem() {
   if (inCalendar) {
     location.assign(`${path}?date=${day ?? today}`);
     return;
   }
-  document.querySelector("[name=add][value=tasks]").checked = true;
-  focusText("tasks");
+  lineForm.focus();
 }
 
 function goToSearch() {
@@ -261,7 +269,9 @@ function goToSearch() {
 }
 
 function edit() {
-  if (selected?.dataset.edit) location.assign(selected.dataset.edit);
+  const href = selected?.dataset.edit;
+  if (href && inCalendar) location.assign(href);
+  else if (href) lineForm.open(href);
 }
 
 const keys = {
@@ -270,7 +280,7 @@ const keys = {
   Enter: edit,
   x: () => selected?.dataset.kind === "tasks" && setDone(selected.dataset.id, !("done" in selected.dataset)),
   z: () => undo.length > 0 && setDone(undo.at(-1), false),
-  d: () => selected && askToDelete(selected),
+  d: () => selected && askToDelete(selected.dataset, selected.querySelector(".title").textContent.trim()),
   m: () => location.assign(inCalendar ? path : `${path}/calendar`),
   "/": goToSearch,
   "?": () => help.showModal(),
@@ -296,17 +306,15 @@ if (inCalendar) {
 } else {
   keys.ArrowUp = keys.k = () => move(-1);
   keys.ArrowDown = keys.j = () => move(1);
-  keys.Tab = () => focusText(document.querySelector("[name=add]:checked").value);
+  keys.Tab = () => lineForm.focus();
 }
 
 // Tab goes from the end of the form to the list.
-for (const button of document.querySelectorAll(".add > button")) {
-  button.addEventListener("keydown", (e) => {
-    if (e.key !== "Tab" || e.shiftKey || rows().length === 0) return;
-    e.preventDefault();
-    select(rows().includes(selected) ? selected : rows()[0]);
-  });
-}
+document.querySelector(".adds")?.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.shiftKey || !e.target.matches("[data-last]") || rows().length === 0) return;
+  e.preventDefault();
+  select(rows().includes(selected) ? selected : rows()[0]);
+});
 
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -336,7 +344,7 @@ onSwipe((by, target) => {
     return;
   }
   // Leaving would lose an item that's being written.
-  if (target.closest(".adds") || [...document.querySelectorAll(".add [name=text]")].some((field) => field.value)) return;
+  if (target.closest(".adds") || document.querySelector(".add [name=line]")?.value) return;
   const views = [...document.querySelectorAll(".switch a")];
   views[views.findIndex((a) => a.ariaCurrent) + by]?.click();
 });

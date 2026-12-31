@@ -27,16 +27,8 @@ type listPage struct {
 	Kind   string // "list", to share the navigation with calendarPage
 	Groups []itemGroup
 	Done   []itemRow // tasks
-	Add    addForm
+	Form   lineForm
 	Notice string
-}
-
-// addForm has the forms to add a task and an event, of which one is shown.
-type addForm struct {
-	Kind  string // of the one that's shown
-	Task  taskForm
-	Event eventForm
-	Focus bool // on the one that's shown
 }
 
 type itemGroup struct {
@@ -95,15 +87,15 @@ func (r itemRef) in(spaceID string) itemRef {
 func spacePath(spaceID string) string { return "/spaces/" + url.PathEscape(spaceID) }
 
 func (s *Server) listPage(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-	add := addForm{Kind: planner.KindTasks}
+	var form lineForm
 	if date, err := time.Parse(time.DateOnly, r.FormValue("date")); err == nil { // chosen in the calendar
-		add = addForm{Kind: planner.KindEvents, Event: eventForm{Date: planner.FormatDate(date)}, Focus: true}
+		form.Line, form.Focus = planner.FormatDate(date)+" ", true
+		form.Original = form.Line
 	}
-	return s.renderList(w, r, userID, spaceID, http.StatusOK, add, "")
+	return s.renderList(w, r, userID, spaceID, http.StatusOK, form, "")
 }
 
-// oldListPage is for links to the lists that only had tasks or events, and for
-// loading the page again after an error with a new item.
+// oldListPage is for links to the lists that only had tasks or events.
 func (s *Server) oldListPage(w http.ResponseWriter, r *http.Request, _, spaceID string) error {
 	redirectToList(w, r, spaceID, "")
 	return nil
@@ -118,9 +110,9 @@ func redirectToList(w http.ResponseWriter, r *http.Request, spaceID, saved strin
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
-// renderList shows the items of a space. If there's an error with a new one,
-// message says what it is.
-func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spaceID string, status int, add addForm, message string) error {
+// renderList shows the items of a space. If there's an error with what's in the
+// form, message says what it is.
+func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spaceID string, status int, form lineForm, message string) error {
 	space, spaces, err := s.space(r.Context(), userID, spaceID)
 	if err != nil {
 		return err
@@ -130,10 +122,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spac
 		return err
 	}
 	now := s.now(r)
-	if add.Kind == planner.KindTasks {
-		add.Event.Date = planner.FormatDate(now)
-	}
-	data := listPage{Space: space, Kind: "list", Add: add}
+	data := listPage{Space: space, Kind: "list", Form: form}
 	if err := data.fill(items.events, items.tasks, now, r.FormValue("saved")); err != nil {
 		return err
 	}

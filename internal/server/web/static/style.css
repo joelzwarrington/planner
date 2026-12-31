@@ -37,7 +37,7 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; color: var(--ink); background: var(--paper); font: 14.5px/1.5 var(--sans); }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
-code, input, select, .code, .codes { font-family: var(--mono); font-variant-ligatures: none; }
+code, input, .code, .codes { font-family: var(--mono); font-variant-ligatures: none; }
 code { font-size: .9em; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
@@ -120,52 +120,60 @@ summary { font-size: 13.5px; font-weight: 600; text-decoration: underline; text-
 summary + .rows { margin-top: 12px; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
 
-/* Changing tasks and events */
-.fields { display: flex; flex-wrap: wrap; gap: 0 14px; }
-.fields label { flex: 0 0 auto; }
-.fields label:first-child { flex: 1 1 260px; }
-.fields .letter { width: 72px; text-transform: uppercase; }
-.fields [type=date] { width: 170px; }
-.fields [type=time] { width: 160px; }
+/* Adding and changing items as their line. The text field is see-through, on top of
+   the same text in colors, which also makes it as tall as the text. */
+.add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; margin: 0; }
+.line { position: relative; flex: 1 1 260px; min-width: 0; border: 2px solid var(--ink); }
+.line:focus-within { outline: 3px solid var(--primary); outline-offset: 2px; }
+.line textarea, .colors { display: block; width: 100%; min-height: 40px; margin: 0; padding: 8px 10px; border: 0; font: 16px/24px var(--mono); font-variant-ligatures: none; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.line textarea { position: absolute; inset: 0; height: 100%; border-radius: 0; outline: none; color: transparent; background: transparent; caret-color: var(--ink); overflow: hidden; resize: none; }
+.line textarea::placeholder { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@supports (-webkit-touch-callout: none) { .colors { padding: 8px 13px; } } /* iOS adds 3px to text fields */
+@media (scripting: none) { .line textarea { color: inherit; } .more { display: none; } }
+.colors .done, .colors .tag { color: var(--muted); }
+.colors .priority { color: var(--priority); font-weight: 700; }
+.colors .date { color: var(--date); }
+.colors .project { color: var(--project); font-style: italic; }
+.colors .context { color: var(--context); font-style: italic; }
+.colors .attribute { color: var(--primary); }
+.colors span { text-decoration: underline 1px; text-underline-offset: 4px; }
+.buttons { display: flex; gap: 10px; }
+.buttons button, .buttons .button { height: 44px; }
+.heading { font-weight: 700; }
+.more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; min-height: 30px; }
+#says { margin: 0; color: var(--muted); font: 13px/20px var(--mono); overflow-wrap: anywhere; }
+#says.failed { color: var(--destructive); font-weight: 700; }
+.add-fields { display: flex; gap: 6px; max-width: 100%; overflow-x: auto; }
+.add-fields button { flex: none; height: 30px; padding: 0 10px; border-width: 1px; font-size: 12.5px; }
 
-/* Adding one, in a row. Phones zoom in on fields with text smaller than 16px. */
-.add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 28px; }
-.add > .fields { display: contents; }
-.add > .fields label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; }
-.add > .fields label:first-child { flex: 1 1 200px; }
-.add > .fields span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.add input, .add select, .add button { height: 40px; }
-.add > .fields input { margin: 0; padding: 0 10px; }
-.add > .fields .letter { width: 52px; }
-.add > .fields [type=date] { width: 160px; }
-.add > .fields [type=time] { width: 136px; }
-.add details { flex: 0 0 100%; order: 2; }
-.add summary { margin-bottom: 0; }
-.add details[open] summary { margin-bottom: 12px; }
+/* Chooses what a word of the line is */
+.picker { align-self: flex-start; width: fit-content; max-width: 100%; border: 2px solid var(--ink); background: var(--paper); }
+.picker ul { max-height: 216px; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+.picker li { display: flex; justify-content: space-between; gap: 24px; padding: 6px 12px; font: 14px/24px var(--mono); cursor: pointer; }
+.picker li small { color: var(--muted); font-size: 12.5px; line-height: 24px; }
+.picker li[aria-selected=true] { background: var(--surface-strong); font-weight: 700; }
+.picker .dates { padding: 8px; }
+.picker .title { display: flex; align-items: center; justify-content: space-between; font-weight: 700; }
+.picker .days { display: grid; grid-template-columns: repeat(7, 38px); }
+.picker .days b { padding: 4px 0; color: var(--muted); font-size: 12px; text-align: center; }
+.picker .dates button { justify-content: center; height: 32px; padding: 0 8px; border: 0; color: inherit; background: none; font: 14px var(--mono); }
+.picker .dates .outside { color: var(--muted); }
+.picker .dates .today { text-decoration: underline 2px; text-underline-offset: 4px; }
+.picker .dates .on { color: var(--on-primary); background: var(--primary); font-weight: 700; }
+.picker .quick { display: flex; gap: 4px; margin-top: 6px; border-top: 1px solid var(--ink); padding-top: 6px; }
+.picker .quick button { font-size: 12.5px; text-decoration: underline 1px; text-underline-offset: 3px; }
 .rows li .check { justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--primary); background: transparent; font: 700 13px/1 var(--mono); }
 .rows li .check:hover { box-shadow: inset 0 0 0 2px var(--primary); }
 .edit { font-size: 13px; }
-.delete { margin-top: 28px; }
-.delete form { margin-top: 12px; }
-
-/* Chooses between the forms to add a task or an event, which works without scripts */
-.kinds { display: flex; width: fit-content; padding: 2px; border: 2px solid var(--ink); }
-.kinds label { margin: 0; padding: 6px 14px; font-size: 13.5px; cursor: pointer; }
-.kinds input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; }
-.kinds label:has(:checked) { color: var(--on-primary); background: var(--primary); }
-.kinds label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 4px; }
-.adds:has([value=tasks]:checked) .add.events, .adds:has([value=events]:checked) .add.tasks { display: none; }
-
 /* They stay at the bottom, below the list, and above the keyboard of a phone. See
-   add.js. */
+   line.js. */
 body:has(.adds) { display: flex; flex-direction: column; min-height: 100dvh; }
 body:has(.adds) .layout { flex: 1; width: 100%; }
 body:has(.adds) .toast { bottom: 130px; }
 .adds { position: sticky; z-index: 1; bottom: var(--covered, 0px); max-height: min(80dvh, var(--visible, 80dvh)); border-top: 3px solid var(--ink); background: var(--paper); overflow-y: auto; }
-.bar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; max-width: 1200px; margin: 0 auto; padding: 14px 32px; }
-.bar .add { flex: 1; min-width: 0; margin: 0; }
+.bar { display: flex; flex-direction: column; gap: 10px; max-width: 1200px; margin: 0 auto; padding: 14px 32px; }
+.bar > p { margin: 0; }
 #search { width: 260px; height: 40px; margin: 0; padding: 0 10px; }
-form > details + .actions { margin-top: 20px; }
 
 /* Keys */
 kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid var(--ink); font: 500 11.5px/18px var(--mono); text-align: center; }
@@ -214,7 +222,7 @@ dialog dt { font-size: 13px; font-weight: 400; white-space: nowrap; }
 
 /* Forms */
 label { display: block; margin-bottom: 16px; font-weight: 500; }
-input, select { display: block; width: 100%; height: 46px; margin: 6px 0; padding: 0 14px; border: 2px solid var(--ink); border-radius: 0; color: inherit; background: transparent; font-size: 16px; }
+input { display: block; width: 100%; height: 46px; margin: 6px 0; padding: 0 14px; border: 2px solid var(--ink); border-radius: 0; color: inherit; background: transparent; font-size: 16px; }
 button, .button {
   display: inline-flex;
   align-items: center;
@@ -289,16 +297,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .items li > div { display: block; }
   .items .priority { display: inline-block; width: 22px; margin-right: 6px; }
   .items .details { display: block; margin-top: 3px; }
-  .fields label:first-child { flex-basis: 100%; }
-  .add { gap: 10px; margin-bottom: 20px; }
   .bar { padding: 10px 16px; }
-  .bar .add { flex: 1 0 100%; }
   #search { flex: 1 0 100%; }
-  .add > .fields label:first-child { flex-basis: calc(100% - 120px); } /* only the button fits next to it */
-  .add > .fields label { gap: 6px; }
-  .add > .fields [type=time] { width: 122px; padding: 0 6px; }
-  .add > .fields [type=time]::-webkit-calendar-picker-indicator { margin-left: 0; }
-  .add > .fields label:not(:first-child) { order: 1; }
   .views { flex: 1 0 100%; margin: 6px 0 0; }
   .switch a { flex: 1 0 auto; padding: 6px 4px; text-align: center; }
   .calendar { margin-bottom: 16px; }
@@ -319,9 +319,11 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .day .details { display: inline; }
 }
 
-/* Until it's used, only the text is shown. See add.js. */
-@media (max-width: 720px) and (scripting: enabled) {
-  .add:not(.used) > .fields label:not(:first-child), .add:not(.used) details { display: none; }
+/* Until it's used, only the line is shown. See line.js. */
+@media (max-width: 720px) {
+  .bar:not(.used) .more { display: none; }
+  .line { flex-basis: 200px; }
+  .add-fields { flex-wrap: nowrap; }
 }
 
 /* Home */

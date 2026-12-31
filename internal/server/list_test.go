@@ -47,7 +47,7 @@ func TestListPage(t *testing.T) {
 			t.Errorf("%s: got %s", kind, res.Path)
 		}
 	}
-	if res := get(t, b, path+"?date=2030-02-03"); !strings.Contains(res.Body, `value="2030-02-03"`) || !strings.Contains(res.Body, `value="events" autocomplete="off" checked`) {
+	if res := get(t, b, path+"?date=2030-02-03"); lineIn(t, res) != "2030-02-03 " || !strings.Contains(res.Body, "Add event") {
 		t.Errorf("a new event on a date: got %+v", res)
 	}
 

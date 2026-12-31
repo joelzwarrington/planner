@@ -255,7 +255,7 @@ func (m model) renderEventDetails(e, series calendartxt.Event, width int) []stri
 	d.add("ends", format(e.End))
 	// Only the event that it's an occurrence of has the rule.
 	if series.Repeat != nil {
-		d.add("repeats", "every "+planner.InputOf(series).Every)
+		d.add("repeats", "every "+planner.RepeatRule(series))
 	}
 	d.add("location", e.Location)
 	d.add("status", string(e.Status))

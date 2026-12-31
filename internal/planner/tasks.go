@@ -96,59 +96,6 @@ func setTaskFields(t *todotxt.Task, fields TaskFields, mergeNames func(old, give
 	return nil
 }
 
-// TaskWords returns a task's text for the user to edit, without what has a field
-// of its own in [RewriteTask] and without the ID.
-func TaskWords(t todotxt.Task) string {
-	_, hasDue := Due(t)
-	tags := make(map[string]string)
-	for key, value := range t.Tags {
-		if key != "id" && !(key == "due" && hasDue) {
-			tags[key] = value
-		}
-	}
-	t.Done, t.Priority, t.CreatedOn, t.Tags = false, todotxt.NoPriority, time.Time{}, tags
-	return t.Raw()
-}
-
-// RewriteTask replaces the text of a task, along with its priority and due date,
-// which are removed if they're empty. A due date in the text is only used if due
-// is empty. The task is unchanged if there is an error, or if they're all the same
-// as before.
-func RewriteTask(t *todotxt.Task, text, priority, due string) error {
-	text = strings.Join(strings.Fields(text), " ")
-	oldPriority, oldDue := "", ""
-	if t.Priority != todotxt.NoPriority {
-		oldPriority = string(rune(t.Priority))
-	}
-	if date, ok := Due(*t); ok {
-		oldDue = FormatDate(date)
-	}
-	if text != "" && text == TaskWords(*t) && priority == oldPriority && due == oldDue {
-		return nil // it keeps its wording
-	}
-	if text == "" {
-		return &FieldError{"text", ErrEmpty}
-	}
-	words := todotxt.ParseTask(text)
-	if words.Done || words.Priority != todotxt.NoPriority || !words.CreatedOn.IsZero() {
-		return &FieldError{"text", errors.New("can't start with a completion mark, priority or date")}
-	}
-	fields := TaskFields{Priority: &priority}
-	if due != "" {
-		fields.Due = &due
-	}
-	if err := EditTask(&words, fields); err != nil {
-		return err
-	}
-	delete(words.Tags, "id")
-	if id, exists := t.Tags["id"]; exists {
-		words.Tags["id"] = id
-	}
-	words.Done, words.CompletedOn, words.CreatedOn = t.Done, t.CompletedOn, t.CreatedOn
-	*t = words
-	return nil
-}
-
 // SetTaskText replaces all of a task with text like that of [TaskText], except for
 // its ID. Its due date can also be today or tomorrow. The task is unchanged if there
 // is an error.

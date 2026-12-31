@@ -25,27 +25,47 @@
 {{- end}}
 </div>
 {{template "keys" .Data}}
-<script src="/static/add.js" defer></script>
+<script src="/static/line.js" defer></script>
 {{end}}
 {{define "foot"}}
 {{- $path := printf "/spaces/%s" .Data.Space.ID}}
-{{- $event := eq .Data.Add.Kind "events"}}
-  <footer class="adds">
+{{- with .Data.Form}}
+  <footer class="adds" data-path="{{$path}}">
     <div class="bar">
-      <div class="kinds" role="radiogroup" aria-label="What to add">
-        <label><input type="radio" name="add" value="tasks" autocomplete="off"{{if not $event}} checked{{end}}>Task</label>
-        <label><input type="radio" name="add" value="events" autocomplete="off"{{if $event}} checked{{end}}>Event</label>
+      {{- with .Heading}}
+      <p class="heading">{{.}}</p>
+      {{- end}}
+      {{- with .Current}}
+      <p>It's now: <strong>{{.}}</strong></p>
+      {{- end}}
+      <div class="picker" id="picker" hidden></div>
+      <form class="add" method="post" action="{{$path}}{{with .Kind}}/{{.}}/edit{{end}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-replaces="{{.Replaces}}" data-revision="{{.Revision}}" data-original="{{.Original}}" data-name="{{.Name}}"{{if .Repeats}} data-repeats{{end}}{{if .Current}} data-conflict{{end}}{{if .Focus}} data-focus{{end}}>
+        {{- if .Kind}}
+        <input type="hidden" name="id" value="{{.ID}}">
+        <input type="hidden" name="replaces" value="{{.Replaces}}">
+        <input type="hidden" name="revision" value="{{.Revision}}">
+        {{- end}}
+        <div class="line">
+          <div class="colors" aria-hidden="true"></div>
+          <textarea name="line" rows="1" required aria-label="{{or .Heading "Task or event"}}" aria-describedby="says" aria-autocomplete="list" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Write a task, or start with a date for an event">{{.Line}}</textarea>
+        </div>
+        <div class="buttons">
+          <button{{if not .Kind}} data-last{{end}}>{{if .Kind}}Save{{else if .IsEvent}}Add event{{else}}Add task{{end}}</button>
+          {{- if .Kind}}
+          <button type="button" class="secondary" data-delete>Delete</button>
+          <a class="button secondary" href="{{$path}}" data-cancel data-last>Cancel</a>
+          {{- end}}
+        </div>
+      </form>
+      <div class="more">
+        <p id="says" role="status"></p>
+        <div class="add-fields" role="group" aria-label="Add to the line">
+          {{- range .Fields}}<button type="button" class="secondary" tabindex="-1" data-field="{{.Key}}">{{.Name}}</button>{{end -}}
+        </div>
       </div>
-      <form class="add tasks" method="post" action="{{$path}}/tasks">
-        {{- template "taskfields" .Data.Add.Task}}
-        <button>Add task</button>
-      </form>
-      <form class="add events" method="post" action="{{$path}}/events"{{if .Data.Add.Focus}} data-focus{{end}}>
-        {{- template "eventfields" .Data.Add.Event}}
-        <button>Add event</button>
-      </form>
     </div>
   </footer>
+{{- end}}
 {{- end}}
 {{define "rows"}}
   <ul class="rows items">

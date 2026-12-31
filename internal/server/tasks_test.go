@@ -44,20 +44,14 @@ func TestChangeTasks(t *testing.T) {
 	}
 
 	// What the user wrote is kept if there's something wrong with it.
-	for _, fields := range [][]string{
-		{"text", " "},
-		{"text", "Call <Mom>", "priority", "1"},
-		{"text", "Call <Mom>", "due", "soon"},
-		{"text", strings.Repeat("long ", maxText/5)},
-	} {
-		res := post(t, b, path, fields...)
-		if res.Status != http.StatusBadRequest || !strings.Contains(res.Body, `action="`+path+`"`) ||
-			strings.Contains(fields[1], "Mom") && !strings.Contains(res.Body, `value="Call &lt;Mom&gt;"`) {
-			t.Errorf("adding %.40q: got %d %.2000s", fields, res.Status, res.Body)
+	for _, line := range []string{" ", "(A)", "Call <Mom> due:", "Call <Mom> due:soon", strings.Repeat("long ", maxText/5)} {
+		res := post(t, b, list, "line", line)
+		if res.Status != http.StatusBadRequest || !strings.Contains(res.Body, `action="`+list+`"`) || lineIn(t, res) != strings.TrimSpace(line) {
+			t.Errorf("adding %.40q: got %d %.2000s", line, res.Status, res.Body)
 		}
 	}
 
-	res := post(t, b, path, "text", "Call\r\nMom  @phone id:mine", "priority", "b", "due", "2027-01-05")
+	res := post(t, b, list, "line", "(B) Call\r\nMom @phone id:mine due:2027-01-05")
 	if res.Status != http.StatusOK || !strings.HasPrefix(res.Path, list+"?saved=") || !strings.Contains(res.Body, "Call Mom") {
 		t.Errorf("got %+v", res)
 	}
@@ -69,28 +63,27 @@ func TestChangeTasks(t *testing.T) {
 	edit := path + "/edit"
 	editPage := edit + "?" + neturl.Values{"id": {item.ID}}.Encode()
 	res = get(t, b, editPage)
-	for _, want := range []string{`value="Call Mom @phone"`, `value="B"`, `value="2027-01-05"`, item.Revision} {
-		if !strings.Contains(res.Body, want) {
-			t.Errorf("%s isn't on the page: %+v", want, res)
-		}
+	if want := "(B) " + today + " Call Mom @phone due:2027-01-05"; lineIn(t, res) != want || !strings.Contains(res.Body, item.Revision) {
+		t.Errorf("got line %q, want %q: %+v", lineIn(t, res), want, res)
 	}
 	if res := get(t, b, edit); res.Path != list {
 		t.Errorf("editing nothing: got %s", res.Path)
 	}
-	for _, text := range []string{"", "x Call Dad", "(A) Call Dad"} {
-		if res := post(t, b, edit, "id", item.ID, "revision", item.Revision, "text", text); res.Status != http.StatusBadRequest {
-			t.Errorf("changing the text to %q: got %+v", text, res)
+	for _, line := range []string{"", "(A)", "Call Dad due:soon"} {
+		res := post(t, b, edit, "id", item.ID, "revision", item.Revision, "line", line)
+		if res.Status != http.StatusBadRequest || lineIn(t, res) != line || !strings.Contains(res.Body, "Edit task") {
+			t.Errorf("changing it to %q: got %+v", line, res)
 		}
 	}
-	res = post(t, b, edit, "id", item.ID, "revision", item.Revision, "text", "Call Dad +Family", "priority", "", "due", "")
+	res = post(t, b, edit, "id", item.ID, "revision", item.Revision, "line", today+" Call Dad +Family id:mine")
 	if res.Status != http.StatusOK || res.Path != list+"?saved="+item.ID {
 		t.Errorf("got %+v", res)
 	}
 	changed := wantText(today + " Call Dad +Family")
 
 	// The page was open since before the last change.
-	res = post(t, b, edit, "id", item.ID, "revision", item.Revision, "text", "Call Grandma")
-	if res.Status != http.StatusConflict || !strings.Contains(res.Body, "Call Dad") || !strings.Contains(res.Body, `value="Call Grandma"`) ||
+	res = post(t, b, edit, "id", item.ID, "revision", item.Revision, "line", "Call Grandma")
+	if res.Status != http.StatusConflict || !strings.Contains(res.Body, "Call Dad") || lineIn(t, res) != "Call Grandma" ||
 		!strings.Contains(res.Body, changed.Revision) {
 		t.Errorf("got %+v", res)
 	}
@@ -114,8 +107,8 @@ func TestChangeTasks(t *testing.T) {
 	before := only()
 	allowMore(s)
 	other := signedUp(t, url)
-	for _, p := range []string{path, edit, path + "/done", path + "/delete"} {
-		fields := []string{"id", before.ID, "revision", before.Revision, "text", "Stolen", "done", "true"}
+	for _, p := range []string{list, edit, path + "/done", path + "/delete"} {
+		fields := []string{"id", before.ID, "revision", before.Revision, "line", "Stolen", "done", "true"}
 		if res := post(t, other, p, fields...); res.Status != http.StatusNotFound {
 			t.Errorf("%s as another user: got %+v", p, res)
 		}
@@ -144,7 +137,7 @@ func TestChangeTasks(t *testing.T) {
 
 	// An edit must not bring back a task that was deleted.
 	for _, revision := range []string{"", before.Revision} {
-		if res := post(t, b, edit, "id", before.ID, "revision", revision, "text", "Back"); res.Status != http.StatusNotFound {
+		if res := post(t, b, edit, "id", before.ID, "revision", revision, "line", "Back"); res.Status != http.StatusNotFound {
 			t.Errorf("editing a deleted task: got %+v", res)
 		}
 	}

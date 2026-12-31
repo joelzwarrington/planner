@@ -22,10 +22,11 @@
     <div><dt><kbd>/</kbd></dt><dd>Search the list</dd></div>
     {{- if not $calendar}}
     <div><dt><kbd>Tab</kbd></dt><dd>Go from an item to the form, and from its button back</dd></div>
+    <div><dt><kbd>/</kbd> in the form</dt><dd>Add something, such as a due date</dd></div>
     {{- end}}
     <div><dt><kbd>m</kbd></dt><dd>Switch to the {{if $calendar}}list{{else}}calendar{{end}}</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>Show these keys</dd></div>
-    <div><dt><kbd>Esc</kbd></dt><dd>Leave a field, or close this</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Leave a field, cancel editing, or close this</dd></div>
   </dl>
   <form method="dialog"><button class="secondary">Close</button></form>
 </dialog>

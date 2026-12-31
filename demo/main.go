@@ -222,10 +222,8 @@ func (b *browser) open(space string) error {
 func (b *browser) tour() error {
 	return chromedp.Do(b.ctx,
 		chromedp.Sleep(1500*time.Millisecond),
-		b.click(`//form[contains(@class, "tasks")]//input[@name="text"]`),
-		typeText("Buy a birthday present +Family"),
-		b.click(field("priority")),
-		typeText("A"),
+		b.click(`//textarea[@name="line"]`),
+		typeText("(A) Buy a birthday present +Family"),
 		b.click(button("Add task")),
 		chromedp.WaitVisible(`//li[contains(., "Buy a birthday present")]`),
 		chromedp.Sleep(1500*time.Millisecond),

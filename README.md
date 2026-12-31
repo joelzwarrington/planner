@@ -46,7 +46,7 @@ Remove a task or event by its number in the list, or by some of its text, such a
 
 Run `planner` by itself to see your tasks and upcoming events, and to add, edit and delete them or complete tasks. Press `/` to search tasks and events, which you can filter with `type:`, `project:`, `context:` and `priority:`, or `>` to run a command. It updates when the files change, and syncs automatically once you've pressed `ctrl+s` to set that up.
 
-You add and edit an item as its line in the file. Type `/` to add something to it, such as a due date, or `+`, `@`, `due:` or `every:` to pick from your projects, contexts, a calendar or common repeats.
+You add and edit an item as its line in the file. Type `/` to add something to it, such as a due date, or `+`, `@`, `due:` or `every:` to pick from your projects, contexts, a calendar or common repeats. The website works the same way.
 
 ## Themes
 
