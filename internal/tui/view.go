@@ -414,6 +414,7 @@ func (m *model) layout() {
 	item, ok := m.selectedItem()
 	m.keys.Edit.SetEnabled(ok)
 	m.keys.Delete.SetEnabled(ok)
+	m.keys.Copy.SetEnabled(ok)
 	m.keys.Done.SetEnabled(ok && item.Task != nil)
 	m.keys.Done.SetHelp("x", "done")
 	if ok && isDone(item) {

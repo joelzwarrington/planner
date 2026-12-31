@@ -383,6 +383,8 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Delete):
 		m.askToDelete()
 		return m, nil
+	case key.Matches(msg, m.keys.Copy):
+		return m, m.copySelected()
 	case key.Matches(msg, m.keys.Sync):
 		if !m.files.linked || errors.Is(m.syncErr, planner.ErrNotLoggedIn) {
 			m.openConnection()

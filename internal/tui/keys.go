@@ -25,6 +25,7 @@ type keyMap struct {
 	Done     key.Binding
 	Undo     key.Binding
 	Delete   key.Binding
+	Copy     key.Binding
 	Switch   key.Binding // to the editor
 	Mode     key.Binding
 	Search   key.Binding
@@ -47,6 +48,7 @@ func newKeyMap() keyMap {
 		Done:         key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "done")),
 		Undo:         key.NewBinding(key.WithKeys("z"), key.WithHelp("z", "undo")),
 		Delete:       key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete")),
+		Copy:         key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "copy")),
 		Switch:       key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "focus editor")),
 		Mode:         key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "mode")),
 		Search:       key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "search")),
@@ -60,13 +62,13 @@ func newKeyMap() keyMap {
 // ShortHelp has the keys that matter most first, as those before Help are left out if
 // there is no room for them. Those to sync and quit are only in FullHelp.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Switch, k.Mode, k.New, k.Edit, k.Done, k.Undo, k.Delete, k.NextItem, k.Commands, k.Search, k.Help}
+	return []key.Binding{k.Switch, k.Mode, k.New, k.Edit, k.Done, k.Undo, k.Delete, k.Copy, k.NextItem, k.Commands, k.Search, k.Help}
 }
 
 func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Switch, k.Mode, k.Commands, k.Search, k.Sync, k.Help, k.Quit},
-		{k.New, k.Edit, k.Done, k.Delete, k.Undo},
+		{k.New, k.Edit, k.Done, k.Delete, k.Copy, k.Undo},
 		{k.Left, k.Right, k.Up, k.Down, k.PageUp, k.PageDown, k.Today},
 		{k.PreviousItem, k.NextItem},
 	}
