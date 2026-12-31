@@ -134,17 +134,7 @@ func (m model) isLoaded(saved savedMsg) bool {
 
 // itemNames returns the projects and contexts to choose from, by their prefix.
 func (m model) itemNames() map[string][]planner.NameCount {
-	var projects, contexts [][]string
-	for _, t := range m.tasks {
-		projects, contexts = append(projects, t.Projects), append(contexts, t.Contexts)
-	}
-	for _, e := range m.calendar {
-		projects, contexts = append(projects, e.Projects), append(contexts, e.Contexts)
-	}
-	return map[string][]planner.NameCount{
-		planner.KeyProject: planner.CountNames(projects),
-		planner.KeyContext: planner.CountNames(contexts),
-	}
+	return planner.ItemNames(m.tasks, m.calendar)
 }
 
 // goTo selects an item in the list, unless it's gone.

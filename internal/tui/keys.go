@@ -3,6 +3,8 @@ package tui
 import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
+
+	"joelw.dev/planner/internal/planner"
 )
 
 // helpKey shows all keys, or only those that fit on a line again. It works wherever
@@ -89,7 +91,7 @@ type formKeyMap struct {
 func newFormKeyMap() formKeyMap {
 	return formKeyMap{
 		Save:   key.NewBinding(key.WithKeys("enter", "ctrl+s"), key.WithHelp("enter", "save")),
-		Add:    key.NewBinding(key.WithKeys(menuPrefix), key.WithHelp(menuPrefix, "add")),
+		Add:    key.NewBinding(key.WithKeys(planner.MenuPrefix), key.WithHelp(planner.MenuPrefix, "add")),
 		Cancel: key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "discard")),
 		Switch: key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "focus list")),
 		Mode:   key.NewBinding(key.WithKeys("shift+tab"), key.WithHelp("shift+tab", "mode")),

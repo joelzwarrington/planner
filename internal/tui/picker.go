@@ -1,9 +1,7 @@
 package tui
 
 import (
-	"cmp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,11 +13,7 @@ import (
 	"joelw.dev/planner/internal/planner"
 )
 
-const (
-	pickerChoices = 6 // shown at once, at most
-	// menuPrefix starts a word that searches what can be added to a line.
-	menuPrefix = "/"
-)
+const pickerChoices = 6 // shown at once, at most
 
 var (
 	pickUp    = key.NewBinding(key.WithKeys("up", "ctrl+p"))
@@ -34,7 +28,7 @@ type picker struct {
 	slot       planner.LineSlot // what's picked, unless it's the menu
 	value      string           // that the slot has
 	dates      *datePicker
-	choices    []pickerChoice
+	choices    []planner.Suggestion
 	selected   int
 
 	// fromMenu is whether the user asked for it, instead of writing a value. Then
@@ -44,12 +38,6 @@ type picker struct {
 	// without is the line from before it was added to by the menu.
 	without       string
 	withoutCursor int
-}
-
-type pickerChoice struct {
-	name, about string
-	value       string
-	field       *planner.LineField // to add, for the menu
 }
 
 // showPicker updates the picker after the cursor moved or the line was edited. It's
@@ -67,8 +55,8 @@ func (f *form) showPicker(edited bool) {
 	if !edited || !ok || start == f.closedAt {
 		return
 	}
-	if query, ok := strings.CutPrefix(line[start:end], menuPrefix); ok {
-		if choices := f.menuChoices(query); len(choices) > 0 {
+	if query, ok := strings.CutPrefix(line[start:end], planner.MenuPrefix); ok {
+		if choices := f.format.Menu(query); len(choices) > 0 {
 			f.picker = &picker{start: start, end: end, choices: choices}
 		}
 		return
@@ -95,67 +83,19 @@ func (f *form) newPicker(slot planner.LineSlot, fromMenu bool) *picker {
 		return p
 	}
 
-	if slot.Field.Kind == planner.FieldName {
-		for _, n := range f.names[slot.Field.Key] {
-			about := strconv.Itoa(n.Count) + " items"
-			if n.Count == 1 {
-				about = "1 item"
-			}
-			p.choices = append(p.choices, pickerChoice{name: n.Name, about: about, value: n.Name})
-		}
-	} else {
-		for _, c := range slot.Field.Choices {
-			choice := pickerChoice{name: c.Name, value: c.Value}
-			if c.Value != c.Name {
-				choice.about = c.Value
-			}
-			p.choices = append(p.choices, choice)
-		}
-	}
+	p.choices = slot.Field.Suggestions(f.names)
 	if !fromMenu {
-		p.choices = filterChoices(p.choices, p.value)
+		p.choices = planner.FilterSuggestions(p.choices, p.value)
 	}
 	if len(p.choices) == 0 {
 		return nil
 	}
 	// Start with the current value, or one that doesn't remove the field.
-	p.selected = slices.IndexFunc(p.choices, func(c pickerChoice) bool { return p.value != "" && c.value == p.value })
+	p.selected = slices.IndexFunc(p.choices, func(c planner.Suggestion) bool { return p.value != "" && c.Value == p.value })
 	if p.selected < 0 {
-		p.selected = max(0, slices.IndexFunc(p.choices, func(c pickerChoice) bool { return c.value != "" }))
+		p.selected = max(0, slices.IndexFunc(p.choices, func(c planner.Suggestion) bool { return c.Value != "" }))
 	}
 	return p
-}
-
-func (f *form) menuChoices(query string) []pickerChoice {
-	var choices []pickerChoice
-	for _, field := range f.format.Fields {
-		choices = append(choices, pickerChoice{name: field.Name, about: field.About, value: field.Key, field: &field})
-	}
-	return filterChoices(choices, query)
-}
-
-// filterChoices returns the choices that have the text, with those that start with
-// it first.
-func filterChoices(choices []pickerChoice, text string) []pickerChoice {
-	text = strings.ToLower(text)
-	rank := func(c pickerChoice) int {
-		name, value := strings.ToLower(c.name), strings.ToLower(c.value)
-		switch {
-		case strings.HasPrefix(name, text), value != "" && strings.HasPrefix(value, text):
-			return 0
-		case strings.Contains(name, text):
-			return 1
-		}
-		return 2
-	}
-	var found []pickerChoice
-	for _, c := range choices {
-		if rank(c) < 2 {
-			found = append(found, c)
-		}
-	}
-	slices.SortStableFunc(found, func(a, b pickerChoice) int { return cmp.Compare(rank(a), rank(b)) })
-	return found
 }
 
 // updatePicker handles a key that's for the picker. It reports false if it's for
@@ -200,16 +140,16 @@ func (f *form) pick(always bool) bool {
 		return true
 	}
 	choice := p.choices[p.selected]
-	if choice.field == nil {
-		if choice.value == p.value && !p.fromMenu && !always {
+	if choice.Field == nil {
+		if choice.Value == p.value && !p.fromMenu && !always {
 			return false
 		}
-		f.setLine(f.format.Set(line, p.slot, choice.value))
+		f.setLine(f.format.Set(line, p.slot, choice.Value))
 		return true
 	}
 
-	f.setLine(f.format.Add(line, p.start, p.end, *choice.field))
-	if slot, ok := f.format.SlotAt(f.input.Value(), f.input.Position()); ok && slot.Field.Key == choice.field.Key {
+	f.setLine(f.format.Add(line, p.start, p.end, *choice.Field))
+	if slot, ok := f.format.SlotAt(f.input.Value(), f.input.Position()); ok && slot.Field.Key == choice.Field.Key {
 		if f.picker = f.newPicker(slot, true); f.picker != nil {
 			f.picker.without = line[:p.start] + strings.TrimLeft(line[p.end:], " ")
 			f.picker.withoutCursor = p.start
@@ -256,7 +196,7 @@ func (p *picker) view(width, height int, styles styles) string {
 	first := max(0, min(p.selected-rows/2, len(p.choices)-rows))
 	names, abouts := 0, 0
 	for _, c := range p.choices { // all of them, so that the box stays the same
-		names, abouts = max(names, ansi.StringWidth(clean(c.name))), max(abouts, ansi.StringWidth(c.about))
+		names, abouts = max(names, ansi.StringWidth(clean(c.Name))), max(abouts, ansi.StringWidth(c.About))
 	}
 	inner = min(inner, len("  ")+names+len("  ")+abouts)
 	lines := make([]string, rows)
@@ -272,9 +212,9 @@ func (p *picker) viewChoice(i, nameWidth, width int, styles styles) string {
 	if i == p.selected {
 		marker, style = "› ", styles.label.Bold(true)
 	}
-	name := clean(c.name)
+	name := clean(c.Name)
 	pad := strings.Repeat(" ", max(0, nameWidth-ansi.StringWidth(name))+2)
-	return ansi.Truncate(style.Render(marker+name)+pad+styles.muted.Render(c.about), width, "…")
+	return ansi.Truncate(style.Render(marker+name)+pad+styles.muted.Render(c.About), width, "…")
 }
 
 // viewDates returns the calendar, with its keys next to it if they fit.

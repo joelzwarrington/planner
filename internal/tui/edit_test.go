@@ -168,7 +168,7 @@ func TestPickName(t *testing.T) {
 
 	// It has those that start with it before those that contain it.
 	m = typeText(t, m, "f")
-	if c := m.form.picker.choices; len(c) != 3 || c[2].name != "Offices" {
+	if c := m.form.picker.choices; len(c) != 3 || c[2].Name != "Offices" {
 		t.Errorf("got %+v", c)
 	}
 	checkLine(t, run(t, m, press("tab")), "Call +Family |")
@@ -244,7 +244,7 @@ func TestMenu(t *testing.T) {
 	checkLine(t, run(t, m, right, enter), "(C) Call due:2027-02-04 |")
 	checkLine(t, typeText(t, m, "2028"), "(C) Call due:2028| ")
 	m = run(t, typeText(t, update(t, m, esc), "/pri"), enter)
-	if c := m.form.picker; c == nil || c.choices[c.selected].name != "C" {
+	if c := m.form.picker; c == nil || c.choices[c.selected].Name != "C" {
 		t.Fatalf("got picker %+v", c)
 	}
 	checkLine(t, run(t, m, press("a"), enter), "(A) |Call due:2027-02-03 ")
