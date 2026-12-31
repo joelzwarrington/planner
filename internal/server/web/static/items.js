@@ -132,7 +132,8 @@ const keyOf = (row) => JSON.stringify([row.dataset.kind, row.dataset.id, row.dat
 // took its place.
 async function refresh(key = selected && keyOf(selected)) {
   const request = ++latest;
-  const next = await fetch(location.href)
+  // The address can be of an item that was deleted.
+  const next = await fetch(inCalendar ? location.href : path)
     .then(async (res) => res.ok && new DOMParser().parseFromString(await res.text(), "text/html"))
     .catch(() => null);
   if (request !== latest) return; // a later one shows this change too
@@ -204,7 +205,7 @@ deletion.addEventListener("close", async () => {
   const { kind, id, replaces, revision, leave } = deleting;
   const deleted = await send(`${pathOf(kind, id)}/delete`, { replaces, revision });
   if (deleted && leave) {
-    location.assign(path);
+    location.replace(path);
     return;
   }
   if (deleted && !inCalendar) lineForm.changed(id, true);

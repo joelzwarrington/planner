@@ -339,11 +339,19 @@ const lineForm = (() => {
     field.setSelectionRange(field.value.length, field.value.length);
   }
 
+  // visit changes the address to that of what's in the form.
+  function visit(href, replace = false) {
+    if (location.pathname + location.search === href) return;
+    history[replace ? "replaceState" : "pushState"](null, "", href);
+  }
+
+  const finishFirst = () => say(isEdit() ? "Save or cancel this first" : "Add or clear this first", true);
+
   // open puts an item in the form, given the address of the page that does the same.
   async function open(href, withFocus = true) {
     if (isDraft()) {
       if (withFocus) focus();
-      if (href !== opened) say(isEdit() ? "Save or cancel this first" : "Add or clear this first", true);
+      if (href !== opened) finishFirst();
       return;
     }
     const request = ++opening;
@@ -356,11 +364,15 @@ const lineForm = (() => {
       location.assign(href); // shows what's wrong
       return;
     }
-    if (isDraft()) return; // the user was faster
+    if (isDraft()) { // the user was faster
+      visit(opened ?? path);
+      return;
+    }
     if (!isEdit()) blank = [...bar.childNodes];
     bar.replaceChildren(...content.childNodes);
     bar.classList.add("used");
     opened = href;
+    visit(href);
     bind();
     if (withFocus) focus();
     else if (selected) {
@@ -370,12 +382,14 @@ const lineForm = (() => {
     }
   }
 
-  // close goes back to the form for a new item, if the page had it.
-  function close() {
+  // close goes back to the form for a new item, if the page had it. If the item was
+  // deleted, its address is replaced as there's nothing to go back to.
+  function close(deleted = false) {
     opening++;
     if (!blank) return false;
     bar.replaceChildren(...blank);
     blank = opened = null;
+    visit(path, deleted);
     bind();
     return true;
   }
@@ -389,7 +403,7 @@ const lineForm = (() => {
   // changed updates the form after its item was changed or deleted in the list.
   function changed(id, deleted = false) {
     if (form.dataset.id !== id || isDraft()) return;
-    if (deleted) close();
+    if (deleted) close(true);
     else if (opened) open(opened, false);
   }
 
@@ -401,6 +415,22 @@ const lineForm = (() => {
     if (selected) select(selected);
     else document.activeElement?.blur();
   }
+
+  // Going back or forward opens the item of that address, or closes the form.
+  window.addEventListener("popstate", () => {
+    const href = location.pathname === path ? null : location.pathname + location.search;
+    opening++; // what was being opened is for another address
+    if (href === opened) return; // only the part after # changed
+    if (isDraft()) {
+      visit(opened ?? path);
+      finishFirst();
+    } else if (href) {
+      if (selected?.dataset.edit !== href) select(rows().find((row) => row.dataset.edit === href), false);
+      open(href, false);
+    } else if (!close()) {
+      location.reload();
+    }
+  });
 
   // Events, which are of the bar as what's in it can be replaced
 
