@@ -223,7 +223,7 @@ func (b *browser) tour() error {
 	return chromedp.Do(b.ctx,
 		chromedp.Sleep(1500*time.Millisecond),
 		b.click(`//textarea[@name="line"]`),
-		typeText("(A) Buy a birthday present +Family"),
+		typeText("(A) Buy a birthday present +Family due:"+planner.FormatDate(planner.Today())), // so that it stays in view
 		b.click(button("Add task")),
 		chromedp.WaitVisible(`//li[contains(., "Buy a birthday present")]`),
 		chromedp.Sleep(1500*time.Millisecond),
@@ -271,7 +271,7 @@ const showPointer = `addEventListener("DOMContentLoaded", () => {
 	const dot = document.createElement("div");
 	Object.assign(dot.style, {
 		position: "fixed", zIndex: 9999, width: "18px", height: "18px", margin: "-9px 0 0 -9px",
-		borderRadius: "50%", background: "rgb(90 63 192 / 45%)", pointerEvents: "none",
+		borderRadius: "50%", background: "rgb(133 133 143 / 60%)", pointerEvents: "none",
 	});
 	const move = ([x, y]) => Object.assign(dot.style, { left: x + "px", top: y + "px" });
 	move(JSON.parse(sessionStorage.getItem("pointer") ?? "[-50,-50]"));
@@ -338,7 +338,7 @@ func writeGIF(frames []frame, dir, output string) error {
 		return err
 	}
 	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "concat", "-i", listFile,
-		"-vf", fmt.Sprintf("fps=%d,", fps)+"split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+		"-vf", fmt.Sprintf("fps=%d,", fps)+"split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
 		output)
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
