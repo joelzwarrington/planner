@@ -476,7 +476,7 @@ func (m *model) layout() {
 }
 
 // renderMain updates the content of the main view. It's only needed when that, its
-// size, the selection or the styles change.
+// size, the selection, the focus or the styles change.
 func (m *model) renderMain() {
 	if m.today.IsZero() {
 		return // nothing is loaded yet
@@ -540,7 +540,7 @@ func (m model) groupTitle(g planner.AgendaGroup) string {
 }
 
 // renderList returns the tasks and events in their groups. It also sets the lines
-// that they're on.
+// that they're on. The selected one is only marked while keys are for the list.
 func (m *model) renderList(width int) string {
 	m.lines = []int{0}
 	if len(m.items) == 0 {
@@ -568,7 +568,7 @@ func (m *model) renderList(width int) string {
 			widest = max(widest, ansi.StringWidth(labels[n]))
 		}
 		for n, item := range g.Items {
-			add(m.renderItem(marker(i == m.selected), fit(labels[n], widest), item, g.Kind, width))
+			add(m.renderItem(marker(i == m.selected && m.focus == focusMain), fit(labels[n], widest), item, g.Kind, width))
 			m.lines = append(m.lines, end)
 			i++
 		}

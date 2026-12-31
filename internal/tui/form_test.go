@@ -228,6 +228,19 @@ func TestSelection(t *testing.T) {
 	}
 }
 
+func TestSelectionInEditor(t *testing.T) {
+	const marked = "› ☐  Two"
+	m := update(t, idle(t), loaded("One", "Two"), down)
+	shows(t, m, marked)
+	for _, k := range []string{"tab", "n", "e"} {
+		editing := update(t, m, press(k))
+		if s := screen(editing); strings.Contains(s, "›") || !strings.Contains(s, "☐  Two") {
+			t.Errorf("after %s, the selected task is marked or missing:\n%s", k, s)
+		}
+		shows(t, update(t, editing, esc), marked)
+	}
+}
+
 func TestDone(t *testing.T) {
 	const before = "One id:1\nTwo id:2\nThree id:3\n"
 	inDir(t, before, "")
