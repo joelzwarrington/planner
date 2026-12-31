@@ -311,7 +311,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .items .details { display: block; margin-top: 3px; }
   .bar { padding: 10px 16px; }
   #search { flex: 1 0 100%; }
-  .views { flex: 1 0 100%; margin: 6px 0 0; }
+  .views { flex: 1 0 100%; order: -1; margin: 0 0 6px; } /* in the same place in each view */
   .switch a { flex: 1 0 auto; padding: 6px 4px; text-align: center; }
   .calendar { margin-bottom: 16px; }
   .calendar th { padding: 0 0 4px; font-size: 10.5px; letter-spacing: 0; text-align: center; }
