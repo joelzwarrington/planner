@@ -186,7 +186,11 @@ func newListCommand() *cobra.Command {
 			}
 			if hidden > 0 {
 				// This isn't a task, so keep it out of what scripts read.
-				_, err = lipgloss.Fprintln(cmd.ErrOrStderr(), styles.Muted(cli.Count(hidden, "completed task")))
+				line := styles.Muted("☑ " + cli.Count(hidden, "completed task"))
+				if len(found) > 0 {
+					line = "\n" + line
+				}
+				_, err = lipgloss.Fprintln(cmd.ErrOrStderr(), line)
 			}
 			return err
 		},
