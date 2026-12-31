@@ -43,6 +43,7 @@ func TestChanges(t *testing.T) {
 		want string
 	}{
 		{"add all day", sync, []string{"add", "Trip", "-s", "2027-02-01", "-e", "2027-02-03"}, sync + "2027-02-01..2027-02-03 Trip\n"},
+		{"new", sync, []string{"new", "Trip", "-s", "2027-02-01"}, sync + "2027-02-01 Trip\n"},
 		{
 			"add with flags", "",
 			[]string{"add", "Review +Launch remind:1d", "-s", "2027-02-01 09:00", "-e", "12:00", "-l", "Room 4", "-c", "office", "--every", "2weeks", "--until", "2027-06-30", "--notes", "a\nb"},

@@ -43,8 +43,9 @@ func newAddCommand() *cobra.Command {
 	var start, end, location, every, until, notes string
 	var projects, contexts []string
 	cmd := &cobra.Command{
-		Use:   "add <text>...",
-		Short: "Add an event",
+		Use:     "add <text>...",
+		Aliases: []string{"new"},
+		Short:   "Add an event",
 		Long: `Add an event.
 
 The text can include +projects, @contexts and any other calendar.txt attributes,
