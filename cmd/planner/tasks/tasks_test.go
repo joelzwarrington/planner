@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"joelw.dev/planner/cmd/planner/internal/cli"
 	"joelw.dev/planner/internal/planner"
+	"joelw.dev/planner/todotxt"
 )
 
 func run(t *testing.T, args ...string) (string, error) {
@@ -243,6 +245,18 @@ func TestMessages(t *testing.T) {
 				t.Errorf("got\n%s\nwant\n%s", got.String(), tt.want)
 			}
 		})
+	}
+}
+
+// Completed tasks have the same styles as others, after their x.
+func TestTaskRowDone(t *testing.T) {
+	styles := cli.NewStyles(io.Discard)
+	open := todotxt.ParseTask("(A) Call Mom +Family @phone due:2026-12-24")
+	done := open
+	done.Done = true
+	rest := taskRow(styles, []todotxt.Task{open}, 0)[1]
+	if got := taskRow(styles, []todotxt.Task{done}, 0)[1]; !strings.HasSuffix(got, rest) || !strings.Contains(rest, "\x1b[") {
+		t.Errorf("got %q, want it to end with %q", got, rest)
 	}
 }
 

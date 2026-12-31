@@ -22,7 +22,7 @@ func NewStyles(w io.Writer) Styles {
 	return Styles{muted: lipgloss.NewStyle().Foreground(t.Muted), line: t.LineStyles()}
 }
 
-// Muted renders text that matters less, such as an item that's done.
+// Muted renders text that matters less, such as an item's number.
 func (s Styles) Muted(text string) string { return s.muted.Render(clean(text)) }
 
 // Number renders the number of the item at an index.

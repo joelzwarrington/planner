@@ -365,13 +365,7 @@ func showTasks(cmd *cobra.Command, verb string, tasks []todotxt.Task, indexes []
 
 // taskRow returns the row of a list for the task at index i.
 func taskRow(styles cli.Styles, tasks []todotxt.Task, i int) []string {
-	text := planner.TaskText(tasks[i])
-	if tasks[i].Done {
-		text = styles.Muted(text)
-	} else {
-		text = styles.Line(planner.TaskLine(), text)
-	}
-	return []string{styles.Number(i), text}
+	return []string{styles.Number(i), styles.Line(planner.TaskLine(), planner.TaskText(tasks[i]))}
 }
 
 type taskJSON struct {
