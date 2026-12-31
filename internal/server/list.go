@@ -30,6 +30,7 @@ type listPage struct {
 	Names  []string  // projects and contexts in Groups, to filter by
 	Form   lineForm
 	Notice string
+	Sort   preferenceRow // by date if there's no value
 
 	// WeekStart is the day that weeks start on when choosing a date, from 0 for
 	// Sunday.
@@ -131,8 +132,15 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spac
 	if err != nil {
 		return err
 	}
+	sort, err := s.db.Preference(r.Context(), userID, listSortPreference)
+	if err != nil {
+		return err
+	}
+	if !listSort.has(sort) {
+		sort = listSort.Choices[0].Value
+	}
 	now := s.now(r)
-	data := listPage{Space: space, Kind: "list", Form: form, WeekStart: int(prefs.weekStart)}
+	data := listPage{Space: space, Kind: "list", Form: form, Sort: preferenceRow{listSort, sort}, WeekStart: int(prefs.weekStart)}
 	if err := data.fill(items.events, items.tasks, now, prefs.clock, r.FormValue("saved")); err != nil {
 		return err
 	}
@@ -152,7 +160,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spac
 }
 
 // fill groups the tasks and upcoming events by when they matter, in the time zone
-// of now. If the event with the ID saved isn't shown, there's a notice about it.
+// of now, or by priority if that's how they're sorted. If the event with the ID saved isn't shown, there's a notice about it.
 func (p *listPage) fill(eventsText, tasksText string, now time.Time, clock planner.Clock, saved string) error {
 	events, tasks, err := parseItems(eventsText, tasksText, now.Location())
 	if err != nil {
@@ -169,11 +177,21 @@ func (p *listPage) fill(eventsText, tasksText string, now time.Time, clock plann
 		p.Notice = fmt.Sprintf("Saved %s on %s, which isn't in the next %d days.", events[i].Summary(), events[i].Start.Format(fullDate), eventDays)
 	}
 
-	for _, g := range planner.Agenda(tasks, occurrences, today, now.Location()) {
+	var agenda []planner.AgendaGroup
+	if p.Sort.Value == sortByPriority {
+		agenda = planner.AgendaByPriority(tasks, occurrences)
+	} else {
+		agenda = planner.Agenda(tasks, occurrences, today, now.Location())
+	}
+	for _, g := range agenda {
 		var rows []itemRow
 		for _, item := range g.Items {
 			if item.Task == nil {
-				rows = append(rows, eventRow(*item.Event, events, p.Space.ID, now, clock))
+				row := eventRow(*item.Event, events, p.Space.ID, now, clock)
+				if g.Kind == planner.AgendaEvents {
+					row.When = eventDay(*item.Event, now) + " · " + row.When
+				}
+				rows = append(rows, row)
 				continue
 			}
 			task := *item.Task
@@ -188,9 +206,10 @@ func (p *listPage) fill(eventsText, tasksText string, now time.Time, clock plann
 				if on := item.Task.CompletedOn; !on.IsZero() {
 					row.When += " " + formatDate(on, now)
 				}
-			case planner.AgendaOverdue:
-				due, _ := planner.Due(*item.Task)
-				row.When, row.Late = planner.DueLabel(due, now)
+			case planner.AgendaOverdue, planner.AgendaPriority:
+				if due, ok := planner.Due(*item.Task); ok {
+					row.When, row.Late = planner.DueLabel(due, now)
+				}
 			}
 			rows = append(rows, row)
 		}
@@ -216,6 +235,13 @@ func groupTitle(g planner.AgendaGroup, today time.Time) string {
 		return fmt.Sprintf("Overdue · %d", len(g.Items))
 	case planner.AgendaNoDate:
 		return fmt.Sprintf("No date · %d", len(g.Items))
+	case planner.AgendaPriority:
+		if g.Priority == todotxt.NoPriority {
+			return fmt.Sprintf("No priority · %d", len(g.Items))
+		}
+		return fmt.Sprintf("Priority %c · %d", rune(g.Priority), len(g.Items))
+	case planner.AgendaEvents:
+		return fmt.Sprintf("Events · %d", len(g.Items))
 	}
 	title := g.Date.Format(dayDate)
 	switch planner.DaysBetween(today, g.Date) {
@@ -225,6 +251,19 @@ func groupTitle(g planner.AgendaGroup, today time.Time) string {
 		return "Tomorrow · " + title
 	}
 	return title
+}
+
+// eventDay returns the day that an event is listed under, for lists that aren't
+// grouped by it.
+func eventDay(o calendartxt.Occurrence, now time.Time) string {
+	start := o.Start
+	if !o.AllDay {
+		start = start.In(now.Location())
+	}
+	if planner.DaysBetween(now, start) <= 0 {
+		return "Today"
+	}
+	return start.Format(dayDate)
 }
 
 // prefixed returns projects and contexts as they're written in a line.

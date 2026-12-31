@@ -12,6 +12,7 @@ const { view, path, today } = items.dataset;
 const inCalendar = view === "calendar";
 const search = document.querySelector("#search");
 const filters = document.querySelector("#filters"); // only in the list, like the search
+const sort = document.querySelector("#sort"); // the same
 const error = document.querySelector("#error");
 const undo = []; // IDs of tasks that were marked as done here
 
@@ -159,6 +160,10 @@ async function refresh(key = selected && keyOf(selected), focus = false, scroll 
     filters.replaceChildren(...next.querySelector("#filters").childNodes);
     showFilters();
     filter();
+    // It can be changed elsewhere too. The buttons stay, to keep the focus.
+    for (const button of sort.querySelectorAll("button")) {
+      button.ariaPressed = next.querySelector(`#sort [value="${button.value}"]`).ariaPressed;
+    }
   }
   if (day) cell(day)?.classList.add("selected");
 
@@ -268,6 +273,11 @@ if (filters) {
     filter();
   });
 }
+
+sort?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (await send(sort.action, { [e.submitter.name]: e.submitter.value })) await refresh();
+});
 
 if (search) {
   search.hidden = false;

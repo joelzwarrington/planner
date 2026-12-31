@@ -18,13 +18,16 @@ const (
 	AgendaDay                // they're on the group's date
 	AgendaNoDate
 	AgendaCompleted
+	AgendaPriority // they're tasks with the group's priority, which can be none
+	AgendaEvents
 )
 
 // An AgendaGroup has some of the items of an agenda, of which there's at least one.
 type AgendaGroup struct {
-	Kind  AgendaKind
-	Date  time.Time // for AgendaDay
-	Items []DayItem // without their Time
+	Kind     AgendaKind
+	Date     time.Time        // for AgendaDay
+	Priority todotxt.Priority // for AgendaPriority
+	Items    []DayItem        // without their Time
 }
 
 // Agenda groups tasks and events by when they matter in the time zone loc, given
@@ -83,5 +86,33 @@ func Agenda(tasks []todotxt.Task, events []calendartxt.Occurrence, today time.Ti
 	}
 	add(AgendaGroup{Kind: AgendaNoDate, Items: noDate})
 	add(AgendaGroup{Kind: AgendaCompleted, Items: completed})
+	return groups
+}
+
+// AgendaByPriority groups tasks by their priority, followed by those without one, all
+// events and completed tasks. Tasks have to be in the order of [CompareTasks]. Events
+// keep theirs, as they don't have a priority.
+func AgendaByPriority(tasks []todotxt.Task, events []calendartxt.Occurrence) []AgendaGroup {
+	var groups []AgendaGroup
+	add := func(kind AgendaKind, priority todotxt.Priority, item DayItem) {
+		if n := len(groups); n == 0 || groups[n-1].Kind != kind || groups[n-1].Priority != priority {
+			groups = append(groups, AgendaGroup{Kind: kind, Priority: priority})
+		}
+		last := &groups[len(groups)-1]
+		last.Items = append(last.Items, item)
+	}
+	open := slices.IndexFunc(tasks, func(t todotxt.Task) bool { return t.Done })
+	if open < 0 {
+		open = len(tasks)
+	}
+	for i := range tasks[:open] {
+		add(AgendaPriority, tasks[i].Priority, DayItem{Task: &tasks[i]})
+	}
+	for i := range events {
+		add(AgendaEvents, todotxt.NoPriority, DayItem{Event: &events[i]})
+	}
+	for i := range tasks[open:] {
+		add(AgendaCompleted, todotxt.NoPriority, DayItem{Task: &tasks[open+i]})
+	}
 	return groups
 }

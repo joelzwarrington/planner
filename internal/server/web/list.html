@@ -5,6 +5,19 @@
 {{define "head"}}
         <h1 class="unseen">{{.Title}}</h1>
         <input id="search" type="search" aria-label="Search the list" placeholder="Search" autocomplete="off" spellcheck="false" hidden>
+        {{- with .Data.Sort}}
+        {{- $current := .Value}}
+        {{- $name := .Name}}
+        <form id="sort" method="post" action="/settings/preferences" role="group" aria-label="{{.Title}}">
+          <input type="hidden" name="next" value="/spaces/{{$.Data.Space.ID}}">
+          <span aria-hidden="true">Sort</span>
+          <div class="choices">
+            {{- range .Choices}}
+            <button name="{{$name}}" value="{{.Value}}" class="secondary" aria-pressed="{{eq .Value $current}}">{{.Label}}</button>
+            {{- end}}
+          </div>
+        </form>
+        {{- end}}
         {{- template "spaceviews" .Data}}
 {{- end}}
 {{define "content"}}

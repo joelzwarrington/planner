@@ -54,6 +54,14 @@ func TestSetPreferences(t *testing.T) {
 	wantIn(path+"/calendar", "1:30–2:00 PM", `<tr><th scope="col">Sun</th>`)
 	wantIn(path+"/dashboard", "1:30–2:00 PM", "<b>Sun</b>")
 
+	// The list has its own buttons for how it's sorted, which go back to it.
+	wantIn(path, `value="date" class="secondary" aria-pressed="true"`, "Today · ")
+	if res := post(t, b, "/settings/preferences", "list-sort", "priority", "next", path); res.Path != path {
+		t.Errorf("sorting by priority: got %+v", res)
+	}
+	wantIn(path, `value="priority" class="secondary" aria-pressed="true"`, "Events · 30")
+	wantIn("/settings", `value="priority" aria-pressed="true"`)
+
 	other, _ := signedUpAs(t, url, "bob")
 	if res := get(t, other, "/settings"); !strings.Contains(res.Body, `value="monday" aria-pressed="true"`) {
 		t.Errorf("another user: got %+v", res)

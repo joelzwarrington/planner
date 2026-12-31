@@ -16,9 +16,11 @@ const (
 	themePreference      = "theme"
 	weekStartPreference  = "week-start"
 	timeFormatPreference = "time-format"
+	listSortPreference   = "list-sort"
 
 	weekStartSunday = "sunday"
 	timeFormat12    = "12h"
+	sortByPriority  = "priority"
 )
 
 // preference is something that users can choose in their settings.
@@ -31,6 +33,9 @@ type preference struct {
 
 type preferenceChoice struct{ Value, Label string }
 
+// listSort can also be chosen in the list.
+var listSort = preference{listSortPreference, "Sort list by", "Events don't have a priority, so they're after tasks", []preferenceChoice{{"date", "Date"}, {sortByPriority, "Priority"}}}
+
 var preferences = func() []preference {
 	var themes []preferenceChoice
 	for _, t := range theme.All() {
@@ -40,6 +45,7 @@ var preferences = func() []preference {
 		{themePreference, "Theme", "Light or dark like the rest of your device", themes},
 		{weekStartPreference, "Week starts on", "In calendars and the dashboard", []preferenceChoice{{"monday", "Monday"}, {weekStartSunday, "Sunday"}}},
 		{timeFormatPreference, "Time format", "You still write times like 14:30", []preferenceChoice{{"24h", "24-hour"}, {timeFormat12, "12-hour"}}},
+		listSort,
 	}
 }()
 

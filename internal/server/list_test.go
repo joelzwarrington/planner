@@ -149,3 +149,46 @@ func TestListFill(t *testing.T) {
 		t.Errorf("got %+v, want %+v", p.Groups, want)
 	}
 }
+
+func TestListFillByPriority(t *testing.T) {
+	events := strings.Join([]string{
+		"2026-12-19..2026-12-23 Trip",
+		"2026-12-21 23:30 Party @bar",
+		"2026-12-28 Holiday",
+	}, "\n")
+	tasks := strings.Join([]string{
+		"No date",
+		"(B) Now due:2026-12-21",
+		"(A) Undated",
+		"(A) Overdue due:2026-12-20",
+		"Far due:2027-06-01",
+		"x 2026-12-02 Done",
+	}, "\n")
+	p := listPage{Sort: preferenceRow{Value: sortByPriority}}
+	if err := p.fill(events, tasks, time.Date(2026, 12, 21, 23, 0, 0, 0, time.UTC), planner.Clock24, ""); err != nil {
+		t.Fatal(err)
+	}
+	event, task := itemRef{Kind: "events"}, itemRef{Kind: "tasks"}
+	want := []itemGroup{
+		{"Priority A · 2", []itemRow{
+			{itemRef: task, Priority: "A", Title: "Overdue", When: "Late · Dec 20", Late: true},
+			{itemRef: task, Priority: "A", Title: "Undated"},
+		}},
+		{"Priority B · 1", []itemRow{{itemRef: task, Priority: "B", Title: "Now", When: "Today"}}},
+		{"No priority · 2", []itemRow{
+			{itemRef: task, Title: "Far", When: "Jun 1, 2027"},
+			{itemRef: task, Title: "No date"},
+		}},
+		{"Events · 3", []itemRow{
+			{itemRef: event, Title: "Trip", When: "Today · Until Dec 23"},
+			{itemRef: event, Title: "Party", Details: "@bar", Names: []string{"@bar"}, When: "Today · 23:30"},
+			{itemRef: event, Title: "Holiday", When: "Mon, Dec 28 · All day"},
+		}},
+	}
+	if !reflect.DeepEqual(p.Groups, want) {
+		t.Errorf("got  %+v\nwant %+v", p.Groups, want)
+	}
+	if len(p.Done) != 1 || p.Done[0].When != "Done Dec 2" {
+		t.Errorf("got done %+v", p.Done)
+	}
+}

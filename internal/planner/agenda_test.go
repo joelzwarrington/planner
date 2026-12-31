@@ -2,6 +2,7 @@ package planner
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,49 @@ func TestAgenda(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	if groups := Agenda(nil, nil, today, time.Local); len(groups) != 0 {
+		t.Errorf("got groups %v of nothing", groups)
+	}
+}
+
+func TestAgendaByPriority(t *testing.T) {
+	var tasks []todotxt.Task
+	for _, line := range []string{
+		"Undated", "x (A) 2026-12-01 Old", "(C) Low", "(A) Undated first", "Late due:2026-12-20", "(A) Far due:2027-06-01",
+	} {
+		tasks = append(tasks, todotxt.ParseTask(line))
+	}
+	slices.SortStableFunc(tasks, CompareTasks)
+	today := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	events, err := calendartxt.Parse(strings.NewReader("2026-12-21 09:00 Standup every:day count:2\n"), time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, g := range AgendaByPriority(tasks, Occurrences(events, today, today.AddDate(0, 0, 29))) {
+		var names []string
+		for _, item := range g.Items {
+			if item.Task != nil {
+				names = append(names, item.Task.Description)
+			} else {
+				names = append(names, item.Event.Description)
+			}
+		}
+		priority := ""
+		if g.Priority != todotxt.NoPriority {
+			priority = " " + string(rune(g.Priority))
+		}
+		got = append(got, fmt.Sprintf("%d%s: %s", g.Kind, priority, strings.Join(names, ", ")))
+	}
+	want := `4 A: Far, Undated first
+4 C: Low
+4: Late, Undated
+5: Standup, Standup
+3: Old`
+	if got := strings.Join(got, "\n"); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if groups := AgendaByPriority(nil, nil); len(groups) != 0 {
 		t.Errorf("got groups %v of nothing", groups)
 	}
 }
