@@ -54,6 +54,7 @@ func TestChanges(t *testing.T) {
 		want string
 	}{
 		{"add", []string{"add", "Buy", "milk"}, email + call + water + today + " Buy milk\n"},
+		{"new", []string{"new", "Buy", "milk"}, email + call + water + today + " Buy milk\n"},
 		{
 			"add with flags",
 			[]string{"add", "Ask @bob for +Launch notes", "-p", "b", "-P", "Launch", "-P", "+Work", "-c", "desk", "-d", "2026-12-30"},

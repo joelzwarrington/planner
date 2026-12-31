@@ -44,8 +44,9 @@ func newAddCommand() *cobra.Command {
 	var priority, due string
 	var projects, contexts []string
 	cmd := &cobra.Command{
-		Use:   "add <text>...",
-		Short: "Add tasks",
+		Use:     "add <text>...",
+		Aliases: []string{"new"},
+		Short:   "Add tasks",
 		Long: `Add a task, or one for each line of stdin if the text is "-".
 
 The text can include +projects, @contexts and key:value tags. With "-", blank
