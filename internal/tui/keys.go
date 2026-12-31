@@ -148,47 +148,29 @@ func (k connectKeyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{{k.Choose, k.Confirm, k.Cancel}, {k.Help, k.Quit}}
 }
 
-// quitKeyMap has the keys that work when asking to confirm quitting.
-type quitKeyMap struct {
+// confirmKeyMap has the keys that work when asking to confirm something.
+type confirmKeyMap struct {
 	Switch  key.Binding
 	Confirm key.Binding // what's selected
 	Yes     key.Binding
 	No      key.Binding
-	Quit    key.Binding
 }
 
-func newQuitKeyMap() quitKeyMap {
-	return quitKeyMap{
+// newConfirmKeyMap returns the keys to confirm what the verb says, such as "quit".
+func newConfirmKeyMap(verb string) confirmKeyMap {
+	return confirmKeyMap{
 		Switch:  key.NewBinding(key.WithKeys("left", "right", "tab", "shift+tab"), key.WithHelp("←/→", "choose")),
 		Confirm: key.NewBinding(key.WithKeys("enter", "space"), key.WithHelp("enter", "confirm")),
-		Yes:     key.NewBinding(key.WithKeys("y", "Y"), key.WithHelp("y", "quit")),
+		Yes:     key.NewBinding(key.WithKeys("y", "Y"), key.WithHelp("y", verb)),
 		No:      key.NewBinding(key.WithKeys("n", "N", "esc"), key.WithHelp("esc", "cancel")),
-		Quit:    quitKey,
 	}
 }
 
-func (k quitKeyMap) ShortHelp() []key.Binding {
+func (k confirmKeyMap) ShortHelp() []key.Binding {
 	return []key.Binding{k.Confirm, k.No, k.Switch, k.Yes}
 }
 
-func (k quitKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
-
-// deleteKeyMap has the keys that work when asking to confirm a deletion.
-type deleteKeyMap struct {
-	Confirm key.Binding
-	Cancel  key.Binding
-}
-
-func newDeleteKeyMap() deleteKeyMap {
-	return deleteKeyMap{
-		Confirm: key.NewBinding(key.WithKeys("y"), key.WithHelp("y", "delete")),
-		Cancel:  key.NewBinding(key.WithKeys("esc", "n", "q"), key.WithHelp("esc", "cancel")),
-	}
-}
-
-func (k deleteKeyMap) ShortHelp() []key.Binding { return []key.Binding{k.Confirm, k.Cancel} }
-
-func (k deleteKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
+func (k confirmKeyMap) FullHelp() [][]key.Binding { return [][]key.Binding{k.ShortHelp()} }
 
 // aboutKeyMap has the keys that work in the about page.
 type aboutKeyMap struct {

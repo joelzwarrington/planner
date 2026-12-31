@@ -129,10 +129,10 @@ type model struct {
 	keys          keyMap
 	formKeys      formKeyMap
 	createKeys    createKeyMap
-	deleteKeys    deleteKeyMap
+	deleteKeys    confirmKeyMap
 	connectKeys   connectKeyMap
 	aboutKeys     aboutKeyMap
-	quitKeys      quitKeyMap
+	quitKeys      confirmKeyMap
 	help          help.Model
 	theme         theme.Theme
 	isDark        bool   // the background of the terminal
@@ -151,10 +151,10 @@ func newModel(ctx context.Context, now time.Time) model {
 		keys:        newKeyMap(),
 		formKeys:    newFormKeyMap(),
 		createKeys:  newCreateKeyMap(),
-		deleteKeys:  newDeleteKeyMap(),
+		deleteKeys:  newConfirmKeyMap("delete"),
 		connectKeys: newConnectKeyMap(),
 		aboutKeys:   newAboutKeyMap(),
-		quitKeys:    newQuitKeyMap(),
+		quitKeys:    newConfirmKeyMap("quit"),
 		help:        help.New(),
 		theme:       theme.Default(),
 		isDark:      true,

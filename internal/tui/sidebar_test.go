@@ -110,14 +110,11 @@ func TestHelpBar(t *testing.T) {
 	}
 
 	// Messages take all of it, so the background has no gaps.
-	asking := update(t, m, press("d"))
 	m.showMessage("Synced", false)
-	for _, m := range []model{m, asking} {
-		canvas := lipgloss.NewCanvas(m.width, 1).Compose(lipgloss.NewLayer(m.viewBar(m.width)))
-		for x := range m.width {
-			if cell := canvas.CellAt(x, 0); cell == nil || cell.Style.Bg == nil {
-				t.Errorf("column %d of %q has no background", x, last(m))
-			}
+	canvas := lipgloss.NewCanvas(m.width, 1).Compose(lipgloss.NewLayer(m.viewBar(m.width)))
+	for x := range m.width {
+		if cell := canvas.CellAt(x, 0); cell == nil || cell.Style.Bg == nil {
+			t.Errorf("column %d of %q has no background", x, last(m))
 		}
 	}
 	if got := last(m); got != " OKAY!  Synced" {

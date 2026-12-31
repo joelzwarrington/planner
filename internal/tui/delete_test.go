@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"joelw.dev/planner/internal/planner"
 )
@@ -22,15 +23,19 @@ func TestDeleteTask(t *testing.T) {
 
 	m = run(t, m, press("d"))
 	shows(t, m, "Delete “One”?")
-	shows(t, m, "y delete • esc cancel")
-	for _, k := range []tea.KeyPressMsg{press("d"), press("x"), enter, esc} { // only y confirms
-		m = run(t, m, k)
+	shows(t, m, "enter confirm • esc cancel • ←/→ choose • y delete")
+	if m = run(t, m, press("d"), press("x")); m.deleting == nil {
+		t.Error("another key closed it")
 	}
-	if got := readTasks(t); m.deleting != nil || got != before {
-		t.Errorf("got %q after canceling", got)
+	for _, keys := range [][]tea.Msg{{enter}, {esc}, {press("n")}, {press("tab"), right, enter}} {
+		canceled := run(t, m, keys...)
+		if got := readTasks(t); canceled.deleting != nil || got != before {
+			t.Errorf("got %q after %v", got, keys)
+		}
 	}
+	m = update(t, m, esc)
 
-	// The status bar still asks if there's a message.
+	// It still asks if there's a message.
 	m = update(t, m, press("d"))
 	m.showMessage("Synced", false)
 	shows(t, m, "Delete “One”?")
@@ -46,7 +51,7 @@ func TestDeleteTask(t *testing.T) {
 	msg.files.linked = true
 	m = run(t, update(t, m, msg), press("x")) // the first one, which goes last
 	m = update(t, m, load(), down)
-	m = run(t, m, press("d"), press("y"))
+	m = run(t, m, press("d"), press("tab"), enter)
 	shows(t, m, "Task deleted")
 	if got := readTasks(t); got != "Two id:2\n" || !m.syncing {
 		t.Errorf("got %q, syncing %v", got, m.syncing)
@@ -56,6 +61,20 @@ func TestDeleteTask(t *testing.T) {
 	}
 	if m = update(t, m, load()); len(m.tasks) != 1 || m.selected != 0 {
 		t.Errorf("got tasks %v, selected %d", m.tasks, m.selected)
+	}
+}
+
+func TestDeleteLongTitle(t *testing.T) {
+	inDir(t, strings.Repeat("Very long ", 50)+"\n", "")
+	m := update(t, idle(t), load(), press("d"))
+	for _, size := range []tea.WindowSizeMsg{{Width: 200, Height: 50}, {Width: 40, Height: 14}, {Width: 20, Height: 6}, {Width: 1, Height: 1}} {
+		m := update(t, m, size)
+		if w, h := lipgloss.Size(m.View().Content); w > size.Width || h > size.Height {
+			t.Errorf("terminal is %dx%d, but the view is %dx%d", size.Width, size.Height, w, h)
+		}
+		if size.Width >= 40 {
+			shows(t, m, "Nope")
+		}
 	}
 }
 

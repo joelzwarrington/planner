@@ -5,6 +5,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"joelw.dev/planner/calendartxt"
 	"joelw.dev/planner/internal/planner"
@@ -16,6 +17,7 @@ import (
 type deletion struct {
 	task  *todotxt.Task
 	event *calendartxt.Event
+	yes   bool // is the selected answer, which it isn't at first as this can't be undone
 }
 
 type deletedMsg struct {
@@ -23,18 +25,22 @@ type deletedMsg struct {
 	err error
 }
 
-// question asks to confirm it in the help bar.
+// question asks to confirm it.
 func (d deletion) question() string {
 	if d.task != nil {
 		title, _ := planner.TaskTitle(*d.task)
-		return fmt.Sprintf("Delete “%s”?", title)
+		return fmt.Sprintf("Delete “%s”?", shorten(title))
 	}
 	title, _ := planner.EventTitle(*d.event)
+	title = shorten(title)
 	if d.event.Repeat != nil || len(d.event.Also) > 0 {
 		return fmt.Sprintf("Delete all repeats of “%s”?", title)
 	}
 	return fmt.Sprintf("Delete “%s”?", title)
 }
+
+// shorten cuts off a title that would leave no room for the buttons.
+func shorten(title string) string { return ansi.Truncate(clean(title), 80, "…") }
 
 // log returns what to log about it, given what was done.
 func (d deletion) log(verb string) string {
@@ -68,9 +74,15 @@ func (m *model) askToDelete() {
 func (m model) handleDeleteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch {
-	case key.Matches(msg, m.deleteKeys.Confirm):
+	case key.Matches(msg, m.deleteKeys.Yes),
+		key.Matches(msg, m.deleteKeys.Confirm) && m.deleting.yes:
 		cmd = m.deleting.run
-	case !key.Matches(msg, m.deleteKeys.Cancel):
+	case key.Matches(msg, m.deleteKeys.Switch):
+		d := *m.deleting
+		d.yes = !d.yes
+		m.deleting = &d
+		return m, nil
+	case !key.Matches(msg, m.deleteKeys.No, m.deleteKeys.Confirm):
 		return m, nil
 	}
 	m.deleting = nil

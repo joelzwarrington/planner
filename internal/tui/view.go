@@ -165,8 +165,15 @@ func (m model) View() tea.View {
 	if m.about != nil {
 		layers = append(layers, m.modalLayer(m.viewAbout(), a.bar))
 	}
-	if m.quitting != nil { // over the others, and in the middle
-		view := lipgloss.NewStyle().MaxHeight(max(1, a.bar)).Render(m.viewQuit())
+	var question string
+	switch {
+	case m.quitting != nil:
+		question = m.viewQuit()
+	case m.deleting != nil:
+		question = m.viewQuestion(m.deleting.question(), "", "", m.deleting.yes)
+	}
+	if question != "" { // over the others, and in the middle
+		view := lipgloss.NewStyle().MaxHeight(max(1, a.bar)).Render(question)
 		x, y := (m.width-lipgloss.Width(view))/2, (a.bar-lipgloss.Height(view))/2
 		layers = append(layers, lipgloss.NewLayer(view).X(max(0, x)).Y(max(0, y)).Z(2))
 	}
@@ -206,6 +213,8 @@ func (m model) currentKeys() help.KeyMap {
 		return m.createKeys
 	case m.connection != nil:
 		return m.connectKeys
+	case m.deleting != nil:
+		return m.deleteKeys
 	case m.palette != nil:
 		return searchKeyMap{m.palette}
 	case m.about != nil:
@@ -235,7 +244,7 @@ func (m model) shownFormKeys() formKeyMap {
 }
 
 // viewBar returns the help bar, which has the mode and the keys that work now. A
-// message or question takes its place.
+// message takes its place.
 func (m model) viewBar(width int) string {
 	badge := strings.ToUpper(m.mode.String())
 	if m.asksToCreate() || m.connection != nil {
@@ -265,15 +274,13 @@ func (m model) viewBar(width int) string {
 
 	line := badge + first
 	switch {
-	case m.quitting != nil: // whose keys matter more
-	case m.deleting != nil: // which hides any message
-		line = m.viewBanner("DELETE", m.deleting.question(), m.styles.bar, m.deleteKeys.ShortHelp(), width)
+	case m.quitting != nil || m.deleting != nil: // whose keys matter more
 	case m.message.text != "" && m.message.failed:
-		line = m.viewBanner("ERROR", m.message.text, m.styles.failedBar, nil, width)
+		line = m.viewBanner("ERROR", m.message.text, m.styles.failedBar, width)
 	case m.message.text != "":
-		line = m.viewBanner("OKAY!", m.message.text, m.styles.successBar, nil, width)
+		line = m.viewBanner("OKAY!", m.message.text, m.styles.successBar, width)
 	case m.notice != "":
-		line = m.viewBanner("NOTE", m.notice, m.styles.bar, nil, width)
+		line = m.viewBanner("NOTE", m.notice, m.styles.bar, width)
 	}
 	return ansi.Truncate(line, width, "") + more
 }
@@ -293,19 +300,11 @@ func (m model) hasMoreKeys() bool {
 	return !inEditor || m.form.picker == nil
 }
 
-// viewBanner returns text on a line in one color, with a label before it and maybe
-// some keys after it.
-func (m model) viewBanner(label, text string, style lipgloss.Style, keys []key.Binding, width int) string {
+// viewBanner returns text on a line in one color, with a label before it.
+func (m model) viewBanner(label, text string, style lipgloss.Style, width int) string {
 	label = m.styles.barLabel.Render(label)
 	room := max(0, width-lipgloss.Width(label)-2) // for the spaces around the text
-	var end string
-	if len(keys) > 0 {
-		bold := style.Bold(true)
-		end = shortHelp(keys, room, help.Styles{ShortKey: bold, ShortDesc: style, ShortSeparator: style, Ellipsis: style})
-		room = max(0, room-lipgloss.Width(end)-2)
-		end = style.Render("  ") + end
-	}
-	line := label + style.Render(" "+ansi.Truncate(clean(text), room, "…")) + end
+	line := label + style.Render(" "+ansi.Truncate(clean(text), room, "…"))
 	return line + style.Render(strings.Repeat(" ", max(0, width-lipgloss.Width(line))))
 }
 
