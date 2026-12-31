@@ -46,11 +46,14 @@ func (t Theme) Tokens(isDark bool) Tokens {
 }
 
 // All returns the themes to choose from, starting with the default.
-func All() []Theme { return []Theme{Default(), vivid()} }
+func All() []Theme { return []Theme{Default(), Mono()} }
 
-// Default is black, white and grays, like the website. Styles don't rely on color
-// alone, so that what matters still stands out.
-func Default() Theme {
+// Default is the theme for users who haven't chosen one.
+func Default() Theme { return vivid() }
+
+// Mono is black, white and grays. Styles don't rely on color alone, so that what
+// matters still stands out.
+func Mono() Theme {
 	return Theme{
 		Name:  "mono",
 		About: "Black, white and grays",

@@ -36,7 +36,7 @@ func TestSetPreferences(t *testing.T) {
 		}
 	}
 
-	wantIn("/settings", `value="mono" aria-pressed="true"`, `value="monday" aria-pressed="true"`, `value="24h" aria-pressed="true"`)
+	wantIn("/settings", `value="vivid" aria-pressed="true"`, `value="monday" aria-pressed="true"`, `value="24h" aria-pressed="true"`)
 	wantIn(path, "13:30–14:00", `data-week-start="1"`)
 	wantIn(path+"/calendar", "13:30–14:00", `<tr><th scope="col">Mon</th>`)
 

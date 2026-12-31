@@ -68,9 +68,9 @@ func (s *Server) themeCSS(w http.ResponseWriter, r *http.Request) {
 }
 
 // stylesheet returns the variables of style.css with the colors of a theme. The
-// default theme has none, as it's what style.css looks like by itself.
+// mono theme has none, as it's what style.css looks like by itself.
 func stylesheet(t theme.Theme) string {
-	if t.Name == theme.Default().Name {
+	if t.Name == theme.Mono().Name {
 		return ""
 	}
 	var b strings.Builder
@@ -88,6 +88,7 @@ func stylesheet(t theme.Theme) string {
 		{"project", t.Light.ListProject, t.Dark.ListProject},
 		{"context", t.Light.ListContext, t.Dark.ListContext},
 		{"priority", t.Light.ListPriority, t.Dark.ListPriority},
+		{"priority-low", t.Light.Success, t.Dark.Success},
 		{"date", t.Light.Info, t.Dark.Info},
 		{"destructive", t.Light.Destructive, t.Dark.Destructive},
 		{"on-destructive", t.Light.OnDestructive, t.Dark.OnDestructive},

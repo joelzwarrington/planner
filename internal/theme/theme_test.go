@@ -77,7 +77,7 @@ func TestLoad(t *testing.T) {
 	for _, test := range []struct {
 		saved, want string
 		fails       bool
-	}{{"", "mono", false}, {"vivid", "vivid", false}, {"gone", "mono", true}} {
+	}{{"", "vivid", false}, {"mono", "mono", false}, {"gone", "vivid", true}} {
 		if err := planner.SaveThemeName(test.saved, false); err != nil {
 			t.Fatal(err)
 		}

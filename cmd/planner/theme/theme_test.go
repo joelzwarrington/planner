@@ -11,17 +11,17 @@ func TestTheme(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Chdir(t.TempDir())
 	for _, step := range []struct{ args, want, wantErr string }{
-		{"", "*  mono", ""},
-		{"vivid", "Theme set to vivid", ""},
 		{"", "*  vivid", ""},
-		{"mono --here", "Theme set to mono in this directory", ""},
+		{"mono", "Theme set to mono", ""},
 		{"", "*  mono", ""},
-		{"vivid", "has its own theme, mono", ""},
+		{"vivid --here", "Theme set to vivid in this directory", ""},
+		{"", "*  vivid", ""},
+		{"mono", "has its own theme, vivid", ""},
 		{"--reset --here", "no longer has its own", ""},
-		{"", "*  vivid", ""},
-		{"--reset", "Theme reset to mono", ""},
 		{"", "*  mono", ""},
-		{"loud", "", "use mono or vivid"},
+		{"--reset", "Theme reset to vivid", ""},
+		{"", "*  vivid", ""},
+		{"loud", "", "use vivid or mono"},
 		{"--here", "", "--here"},
 		{"vivid --reset", "", "--reset"},
 	} {

@@ -16,33 +16,32 @@ func TestChooseTheme(t *testing.T) {
 	wantColors := func(when string, want bool) {
 		t.Helper()
 		res := get(t, b, "/theme.css")
-		if got := strings.Contains(res.Body, "--primary: light-dark(#6b3fd4, #b79cff);"); got != want || res.Status != http.StatusOK ||
+		if got := strings.Contains(res.Body, "--primary: light-dark(#18181b, #f4f4f5);"); got != want || res.Status != http.StatusOK ||
 			!strings.HasPrefix(res.Header.Get("Content-Type"), "text/css") {
 			t.Errorf("%s: got %+v", when, res)
 		}
 	}
-	wantColors("by default", false)
+	wantColors("by default", true)
 
 	if res := post(t, b, "/settings/preferences", "theme", "gone"); res.Status != http.StatusBadRequest || !strings.Contains(res.Body, "a choice for theme") {
 		t.Errorf("unknown theme: got %+v", res)
 	}
-	res := post(t, b, "/settings/preferences", "theme", "vivid")
-	if res.Path != "/settings" || !strings.Contains(res.Body, `value="vivid" aria-pressed="true"`) || !strings.Contains(res.Body, `value="mono" aria-pressed="false"`) {
-		t.Errorf("choosing vivid: got %+v", res)
+	res := post(t, b, "/settings/preferences", "theme", "mono")
+	if res.Path != "/settings" || !strings.Contains(res.Body, `value="mono" aria-pressed="true"`) || !strings.Contains(res.Body, `value="vivid" aria-pressed="false"`) {
+		t.Errorf("choosing mono: got %+v", res)
 	}
-	wantColors("vivid", true)
+	wantColors("mono", false)
 
 	post(t, b, "/signout")
-	wantColors("signed out", true)
-	if res := get(t, newBrowser(t, url), "/theme.css"); res.Body != "" {
-		t.Errorf("another browser: got %q", res.Body)
-	}
+	wantColors("signed out", false)
+	b = newBrowser(t, url)
+	wantColors("another browser", true)
 }
 
 // The theme that a user chose is for all of their browsers.
 func TestThemeInOtherBrowsers(t *testing.T) {
 	_, url := start(t, Config{})
-	const vivid = "--primary: light-dark(#6b3fd4, #b79cff);"
+	const vivid = "--primary: light-dark(#18181b, #f4f4f5);"
 	wantVivid := func(when string, b *servertest.Browser, want bool) {
 		t.Helper()
 		if res := get(t, b, "/theme.css"); strings.Contains(res.Body, vivid) != want {
@@ -55,36 +54,36 @@ func TestThemeInOtherBrowsers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	post(t, laptop, "/settings/preferences", "theme", "vivid")
-	wantVivid("chosen on the laptop", phone, true)
-	if res := get(t, phone, "/settings"); !strings.Contains(res.Body, `value="vivid" aria-pressed="true"`) {
+	post(t, laptop, "/settings/preferences", "theme", "mono")
+	wantVivid("chosen on the laptop", phone, false)
+	if res := get(t, phone, "/settings"); !strings.Contains(res.Body, `value="mono" aria-pressed="true"`) {
 		t.Errorf("settings: got %+v", res)
 	}
 	post(t, phone, "/signout")
-	wantVivid("signed out", phone, true)
+	wantVivid("signed out", phone, false)
 
 	// The default is a choice too, rather than the lack of one.
-	post(t, laptop, "/settings/preferences", "theme", "mono")
-	wantVivid("signed out of an account that changed", phone, true)
+	post(t, laptop, "/settings/preferences", "theme", "vivid")
+	wantVivid("signed out of an account that changed", phone, false)
 	if err := phone.Use(t.Context(), "/login", laptop.Passkeys[0]); err != nil {
 		t.Fatal(err)
 	}
-	wantVivid("signed in again", phone, false)
+	wantVivid("signed in again", phone, true)
 
 	other, _ := signedUpAs(t, url, "bob")
-	wantVivid("another user", other, false)
+	wantVivid("another user", other, true)
 }
 
 // Users who chose a theme when only the browser knew it keep it.
 func TestThemeOnlyInBrowser(t *testing.T) {
 	s, url := start(t, Config{})
 	b := signedUp(t, url)
-	post(t, b, "/settings/preferences", "theme", "vivid")
+	post(t, b, "/settings/preferences", "theme", "mono")
 	exec(t, s, "DELETE FROM preferences")
-	if res := get(t, b, "/theme.css"); res.Body == "" {
+	if res := get(t, b, "/theme.css"); res.Body != "" {
 		t.Error("got the default theme")
 	}
-	if res := get(t, b, "/settings"); !strings.Contains(res.Body, `value="vivid" aria-pressed="true"`) {
+	if res := get(t, b, "/settings"); !strings.Contains(res.Body, `value="mono" aria-pressed="true"`) {
 		t.Errorf("settings: got %+v", res)
 	}
 }

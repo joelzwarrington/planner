@@ -25,6 +25,7 @@
   --project: var(--ink);
   --context: var(--ink);
   --priority: var(--ink);
+  --priority-low: var(--ink);
   --date: var(--ink);
   --destructive: var(--ink);
   --on-destructive: var(--paper);
@@ -116,7 +117,7 @@ s { color: var(--muted); }
 .priority { --level: var(--muted); color: var(--level); }
 .priority.A { --level: var(--destructive); }
 .priority.B { --level: var(--priority); }
-.priority.C { --level: var(--date); }
+.priority.C { --level: var(--priority-low); }
 .boxed.priority { display: inline-flex; align-items: center; justify-content: center; border: 1px dashed; font-family: var(--mono); font-weight: 700; }
 .boxed.priority.A { border: 0; color: var(--on-destructive); background: var(--level); }
 .boxed.priority.B { border: 2px solid; }

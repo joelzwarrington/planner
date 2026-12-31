@@ -27,8 +27,8 @@ func NewCommand() *cobra.Command {
 Your choice is for all directories, unless you pass --here. A directory's own theme
 is used instead of the one for all directories.`,
 		Example: `  planner theme
-  planner theme vivid
-  planner theme mono --here
+  planner theme mono
+  planner theme vivid --here
   planner theme --reset --here`,
 		Args:              command.MaxArgs(1),
 		ValidArgsFunction: cobra.FixedCompletions(names, cobra.ShellCompDirectiveNoFileComp),

@@ -50,11 +50,11 @@ You add and edit an item as its line in the file. Type `/` to add something to i
 
 ## Themes
 
-`planner theme` lists the themes for commands and the terminal UI: `mono`, the default, and `vivid`, which has more colors.
+`planner theme` lists the themes for commands and the terminal UI: `vivid`, the default, which has colors for priorities, projects and contexts, and `mono`, which only has black, white and grays.
 
 ```sh
-planner theme vivid        # for all directories
-planner theme mono --here  # only for this one
+planner theme mono          # for all directories
+planner theme vivid --here  # only for this one
 planner theme --reset --here
 ```
 

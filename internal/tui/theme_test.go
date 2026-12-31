@@ -30,15 +30,15 @@ func TestSwitchTheme(t *testing.T) {
 	newHome(t)
 	t.Chdir(t.TempDir())
 	m := update(t, idle(t), tea.BackgroundColorMsg{Color: lipgloss.Color("#FFFFFF")}, press(">"))
-	m = typeText(t, m, "vivid")
+	m = typeText(t, m, "mono")
 	chosen, cmd := m.Update(enter)
 	m = chosen.(model)
-	if want := "48;2;107;63;212"; m.palette != nil || !strings.Contains(m.View().Content, want) {
+	if want := "48;2;0;0;0"; m.palette != nil || !strings.Contains(m.View().Content, want) {
 		t.Errorf("%q isn't in %q", want, m.View().Content)
 	}
 	m = update(t, m, cmd())
-	shows(t, m, "Theme set to vivid")
-	if got, err := theme.Load(); err != nil || got.Name != "vivid" {
+	shows(t, m, "Theme set to mono")
+	if got, err := theme.Load(); err != nil || got.Name != "mono" {
 		t.Errorf("saved %q, error %v", got.Name, err)
 	}
 }
@@ -47,7 +47,7 @@ func TestListColors(t *testing.T) {
 	m := update(t, idle(t), loaded("(A) Call Mom +Family @phone"))
 	m.theme, _ = theme.Find("vivid")
 	view := update(t, m, tea.BackgroundColorMsg{Color: lipgloss.Color("#FFFFFF")}).View().Content
-	for word, want := range map[string]string{"(A)": "38;2;148;82;0;1m(A)", "+Family": "38;2;0;117;106m+Family", "@phone": "38;2;179;32;122m@phone"} {
+	for word, want := range map[string]string{"(A)": "38;2;179;71;0;1m(A)", "+Family": "38;2;0;98;224m+Family", "@phone": "38;2;163;31;214m@phone"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("%s isn't in its own color: %q", word, view)
 		}
