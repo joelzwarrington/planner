@@ -17,9 +17,8 @@ import (
 // The cookie is for pages that are shown before signing in, and for users who
 // chose a theme when it was only kept there.
 const (
-	themePreference = "theme"
-	themeCookie     = "plannerd-theme"
-	themeLifetime   = 365 * 24 * time.Hour
+	themeCookie   = "plannerd-theme"
+	themeLifetime = 365 * 24 * time.Hour
 )
 
 // browserTheme returns the theme that was last used in the browser, or the default
@@ -119,17 +118,4 @@ func markNames(details string) template.HTML {
 		words[i] = text
 	}
 	return template.HTML(strings.Join(words, " "))
-}
-
-func (s *Server) chooseTheme(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
-	t, err := theme.Find(r.PostFormValue("theme"))
-	if err != nil {
-		return badRequest("%v", err)
-	}
-	if err := s.db.SetPreference(r.Context(), sess.UserID, themePreference, t.Name); err != nil {
-		return err
-	}
-	s.setCookie(w, themeCookie, t.Name, themeLifetime)
-	http.Redirect(w, r, "/settings#theme", http.StatusSeeOther)
-	return nil
 }

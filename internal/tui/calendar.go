@@ -24,8 +24,8 @@ const minDayWidth = 7
 func (m *model) renderCalendar(width, height int) string {
 	m.lines = nil
 	y, month, _ := m.day.Date()
-	start, n := planner.MonthWeeks(time.Date(y, month, 1, 0, 0, 0, 0, time.Local))
-	days := planner.Days(m.calendar, m.tasks, start, n)
+	start, n := planner.MonthWeeks(time.Date(y, month, 1, 0, 0, 0, 0, time.Local), time.Monday)
+	days := planner.Days(m.calendar, m.tasks, start, n, planner.Clock24)
 	// There's a space between days, and the last ones get what's left over.
 	dayWidth, extraWidth := (width-6)/7, (width-6)%7
 	if dayWidth < minDayWidth {

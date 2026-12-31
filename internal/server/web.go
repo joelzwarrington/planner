@@ -17,7 +17,6 @@ import (
 	"joelw.dev/planner/internal/api"
 	"joelw.dev/planner/internal/db"
 	"joelw.dev/planner/internal/planner"
-	"joelw.dev/planner/internal/theme"
 )
 
 //go:embed web
@@ -129,7 +128,7 @@ func (s *Server) handleWeb() {
 	page("GET /settings", s.signedIn(s.settingsPage))
 	page("POST /settings/passkeys/remove", s.signedIn(verified(s.removePasskey)))
 	page("POST /settings/computers/remove", s.signedIn(s.removeComputer))
-	page("POST /settings/theme", s.signedIn(s.chooseTheme))
+	page("POST /settings/preferences", s.signedIn(s.setPreferences))
 	page("POST /settings/recovery-codes", s.signedIn(verified(s.newRecoveryCodes)))
 	page("POST /signout", s.signOut)
 
@@ -534,7 +533,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.S
 	if err != nil {
 		return err
 	}
-	current, err := s.userTheme(r, sess.UserID)
+	preferences, err := s.preferenceRows(r, sess.UserID)
 	if err != nil {
 		return err
 	}
@@ -553,9 +552,8 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.S
 			Passkeys      []row
 			Computers     []db.Computer
 			RecoveryCodes int
-			Theme         string // the name of the current one
-			Themes        []theme.Theme
-		}{u.Name, passkeys, computers, codes, current.Name, theme.All()},
+			Preferences   []preferenceRow
+		}{u.Name, passkeys, computers, codes, preferences},
 	})
 }
 

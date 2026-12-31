@@ -33,7 +33,7 @@ func TestDashboardFill(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 23, 8, 0, 0, 0, loc) // a Wednesday
 	p := dashboardPage{Space: api.Space{ID: "s"}}
-	if err := p.fill(events, tasks, now); err != nil {
+	if err := p.fill(events, tasks, now, defaultPreferences); err != nil {
 		t.Fatal(err)
 	}
 

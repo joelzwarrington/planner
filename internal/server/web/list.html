@@ -29,8 +29,9 @@
 {{end}}
 {{define "foot"}}
 {{- $path := printf "/spaces/%s" .Data.Space.ID}}
+{{- $weekStart := .Data.WeekStart}}
 {{- with .Data.Form}}
-  <footer class="adds" data-path="{{$path}}">
+  <footer class="adds" data-path="{{$path}}" data-week-start="{{$weekStart}}">
     <div class="bar">
       {{- with .Heading}}
       <p class="heading">{{.}}</p>

@@ -28,19 +28,38 @@ type DayItem struct {
 	rank int
 }
 
-const clockTime = "15:04"
+// Clock is how times of day are shown, as a layout for [time.Time.Format].
+type Clock string
 
-// WeekStart returns the Monday on or before a date, at midnight.
-func WeekStart(date time.Time) time.Time {
-	y, m, d := date.Date()
-	return time.Date(y, m, d-(int(date.Weekday())+6)%7, 0, 0, 0, 0, date.Location())
+const (
+	Clock24 Clock = "15:04"
+	Clock12 Clock = "3:04 PM"
+)
+
+func (c Clock) format(t time.Time) string { return t.Format(string(c)) }
+
+// span formats the times that something begins and ends on the same day. AM or PM
+// is only there once if it's the same for both.
+func (c Clock) span(begin, end time.Time) string {
+	first := c.format(begin)
+	if c == Clock12 && begin.Format("PM") == end.Format("PM") {
+		first = begin.Format("3:04")
+	}
+	return first + "–" + c.format(end)
 }
 
-// MonthWeeks returns the Monday that the weeks with the days of a month start
-// on, and how many days there are in those weeks.
-func MonthWeeks(month time.Time) (start time.Time, days int) {
+// WeekStart returns the last day on or before a date that weeks start on, at
+// midnight.
+func WeekStart(date time.Time, first time.Weekday) time.Time {
+	y, m, d := date.Date()
+	return time.Date(y, m, d-(int(date.Weekday()-first)+7)%7, 0, 0, 0, 0, date.Location())
+}
+
+// MonthWeeks returns the day that the weeks with the days of a month start on, and
+// how many days there are in those weeks.
+func MonthWeeks(month time.Time, weekStart time.Weekday) (start time.Time, days int) {
 	first := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, month.Location())
-	start = WeekStart(first)
+	start = WeekStart(first, weekStart)
 	n := DaysBetween(start, first.AddDate(0, 1, -1)) + 1
 	return start, (n + 6) / 7 * 7
 }
@@ -69,8 +88,8 @@ func OccurrenceSpan(o calendartxt.Occurrence, loc *time.Location) (begin, end, l
 
 // Days returns n days from the date of start, with the events on each of them and
 // the tasks due on them, in the time zone of start. An event that lasts more than
-// a day is on each of its days.
-func Days(events []calendartxt.Event, tasks []todotxt.Task, start time.Time, n int) []Day {
+// a day is on each of its days. Their times are shown as clock says.
+func Days(events []calendartxt.Event, tasks []todotxt.Task, start time.Time, n int, clock Clock) []Day {
 	loc := start.Location()
 	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, loc)
 	days := make([]Day, n)
@@ -91,11 +110,11 @@ func Days(events []calendartxt.Event, tasks []todotxt.Task, start time.Time, n i
 			switch {
 			case o.AllDay:
 			case i == from && from == to && !end.Equal(begin):
-				item.Time, item.rank = begin.Format(clockTime)+"–"+end.Format(clockTime), 2
+				item.Time, item.rank = clock.span(begin, end), 2
 			case i == from:
-				item.Time, item.rank = begin.Format(clockTime), 2
+				item.Time, item.rank = clock.format(begin), 2
 			case i == to:
-				item.Time = "until " + end.Format(clockTime)
+				item.Time = "until " + clock.format(end)
 			}
 			add(i, item)
 		}
@@ -136,7 +155,7 @@ func ShortDate(date, now time.Time) string {
 
 // EventLabel says when an event is, on the day that it's listed under, as of
 // now. Those that began earlier are listed under today.
-func EventLabel(start, end time.Time, allDay bool, today, now time.Time) string {
+func EventLabel(start, end time.Time, allDay bool, today, now time.Time, clock Clock) string {
 	began := DaysBetween(start, today) > 0
 	lasts := !end.IsZero() && DaysBetween(start, end) > 0
 	switch {
@@ -145,13 +164,13 @@ func EventLabel(start, end time.Time, allDay bool, today, now time.Time) string 
 	case allDay:
 		return "All day"
 	case began:
-		return "Until " + ShortDate(end, now) + " " + end.Format(clockTime)
+		return "Until " + ShortDate(end, now) + " " + clock.format(end)
 	case lasts:
-		return start.Format(clockTime) + " – " + ShortDate(end, now) + " " + end.Format(clockTime)
+		return clock.format(start) + " – " + ShortDate(end, now) + " " + clock.format(end)
 	case end.IsZero():
-		return start.Format(clockTime)
+		return clock.format(start)
 	}
-	return start.Format(clockTime) + "–" + end.Format(clockTime)
+	return clock.span(start, end)
 }
 
 // TaskTitle returns what to call a task, and its projects and contexts.

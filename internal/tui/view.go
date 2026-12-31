@@ -679,7 +679,7 @@ func (m model) eventLabel(e calendartxt.Event) string {
 			end = end.Local()
 		}
 	}
-	return planner.EventLabel(start, end, e.AllDay, m.today, m.today)
+	return planner.EventLabel(start, end, e.AllDay, m.today, m.today, planner.Clock24)
 }
 
 func formatDay(today, day time.Time) string {

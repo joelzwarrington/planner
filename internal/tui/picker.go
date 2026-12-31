@@ -78,7 +78,7 @@ func (f *form) newPicker(slot planner.LineSlot, fromMenu bool) *picker {
 			date = planner.Today()
 		}
 		dates := newDatePicker(date, planner.Today())
-		dates.FirstWeekday = planner.WeekStart(date).Weekday()
+		dates.FirstWeekday = time.Monday
 		p.dates = &dates
 		return p
 	}

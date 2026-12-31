@@ -64,7 +64,7 @@ func (m model) dayItems() []planner.DayItem {
 		return nil
 	}
 	y, month, d := m.day.Date()
-	return planner.Days(m.calendar, m.tasks, time.Date(y, month, d, 0, 0, 0, 0, time.Local), 1)[0].Items
+	return planner.Days(m.calendar, m.tasks, time.Date(y, month, d, 0, 0, 0, 0, time.Local), 1, planner.Clock24)[0].Items
 }
 
 // selectedItem returns the item that keys are for. In the calendar there may be

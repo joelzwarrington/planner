@@ -84,7 +84,7 @@ func TestListFill(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := listPage{Space: api.Space{ID: "s"}}
-		if err := p.fill(events, tasks, time.Date(2026, 12, 21, 23, 0, 0, 0, loc), "late"); err != nil {
+		if err := p.fill(events, tasks, time.Date(2026, 12, 21, 23, 0, 0, 0, loc), planner.Clock24, "late"); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.HasPrefix(p.Notice, "Saved Too late on Jan 20, 2027") {
@@ -127,7 +127,7 @@ func TestListFill(t *testing.T) {
 		t.Fatal(err)
 	}
 	var p listPage
-	if err := p.fill("2026-12-22 01:00 Call tz:Europe/Paris", "", time.Date(2026, 12, 21, 9, 0, 0, 0, loc), ""); err != nil {
+	if err := p.fill("2026-12-22 01:00 Call tz:Europe/Paris", "", time.Date(2026, 12, 21, 9, 0, 0, 0, loc), planner.Clock24, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []itemGroup{{"Today · Mon, Dec 21", []itemRow{{itemRef: itemRef{Kind: "events"}, Title: "Call", When: "19:00"}}}}

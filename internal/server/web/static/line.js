@@ -7,6 +7,7 @@ const lineForm = (() => {
   const adds = document.querySelector(".adds");
   const bar = adds.querySelector(".bar");
   const { path } = adds.dataset;
+  const weekStart = Number(adds.dataset.weekStart); // the first day of the week, from 0 for Sunday
 
   let form, field, colors, says, box; // replaced when another item is edited
   let parts = []; // of the line, as {kind, start, end}
@@ -254,7 +255,7 @@ const lineForm = (() => {
 
     const days = element("div", { className: "days" });
     const first = `${date.slice(0, 8)}01`;
-    let day = addDays(first, -((parse(first).getUTCDay() + 6) % 7)); // weeks start on Monday
+    let day = addDays(first, -((parse(first).getUTCDay() - weekStart + 7) % 7));
     for (let i = 0; i < 7; i++) days.append(element("b", {}, name(addDays(day, i), { weekday: "short" }).slice(0, 2)));
     for (let i = 0; i < 42; i++) {
       const value = day;

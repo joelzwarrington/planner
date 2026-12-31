@@ -67,13 +67,17 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, userID, sp
 			return &statusError{status: http.StatusBadRequest, message: fmt.Sprintf("invalid month %q, want YYYY-MM", v)}
 		}
 	}
+	prefs, err := s.calendarPreferences(r.Context(), userID)
+	if err != nil {
+		return err
+	}
 	items, err := s.spaceItems(r.Context(), spaceID)
 	if err != nil {
 		return err
 	}
 
 	data := calendarPage{Space: space, Kind: "calendar"}
-	if err := data.fill(items.events, items.tasks, month, now); err != nil {
+	if err := data.fill(items.events, items.tasks, month, now, prefs); err != nil {
 		return err
 	}
 	for _, week := range data.Weeks {
@@ -94,7 +98,7 @@ func (s *Server) calendarPage(w http.ResponseWriter, r *http.Request, userID, sp
 
 // fill lays out the weeks of the month that has the date month, with the events
 // and tasks in them, in the time zone of now.
-func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time) error {
+func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time, prefs calendarPreferences) error {
 	events, tasks, err := parseItems(eventsText, tasksText, now.Location())
 	if err != nil {
 		return err
@@ -107,9 +111,9 @@ func (p *calendarPage) fill(eventsText, tasksText string, month, now time.Time) 
 	p.Next = first.AddDate(0, 1, 0).Format(monthParam)
 	p.ThisMonth = first.Year() == now.Year() && first.Month() == now.Month()
 
-	start, n := planner.MonthWeeks(first)
+	start, n := planner.MonthWeeks(first, prefs.weekStart)
 	last := first.AddDate(0, 1, -1)
-	days := layoutDays(events, tasks, p.Space.ID, start, n, now)
+	days := layoutDays(events, tasks, p.Space.ID, start, n, now, prefs.clock)
 	for i := range days {
 		days[i].Outside = days[i].Date < planner.FormatDate(first) || days[i].Date > planner.FormatDate(last)
 	}
@@ -140,9 +144,9 @@ func parseItems(eventsText, tasksText string, loc *time.Location) ([]calendartxt
 
 // layoutDays returns n days from start, with the events on them and the tasks due
 // on them, in the time zone of now.
-func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string, start time.Time, n int, now time.Time) []calendarDay {
+func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string, start time.Time, n int, now time.Time, clock planner.Clock) []calendarDay {
 	var days []calendarDay
-	for _, d := range planner.Days(events, tasks, start.In(now.Location()), n) {
+	for _, d := range planner.Days(events, tasks, start.In(now.Location()), n, clock) {
 		day := calendarDay{
 			Date:   d.Date.Format(time.DateOnly),
 			Number: d.Date.Day(),

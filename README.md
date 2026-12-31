@@ -60,7 +60,7 @@ planner theme --reset --here
 
 You can also press `>` in the terminal UI and choose one, which changes this directory's own theme if it has one. Your choice for all directories is kept in `planner/settings.json` in your user configuration directory, such as `~/.config` on Linux or `~/Library/Application Support` on macOS.
 
-The website has the same themes. Choose one in its settings, for all browsers that you sign in with. It's separate from the theme of commands and the terminal UI.
+The website has the same themes. Choose one under Preferences in its settings, where you can also choose if weeks start on Monday or Sunday, and 24-hour or 12-hour times. Those are for all browsers that you sign in with, but not for commands and the terminal UI.
 
 ## Syncing
 

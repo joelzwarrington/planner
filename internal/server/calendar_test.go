@@ -37,7 +37,7 @@ func TestCalendarFill(t *testing.T) {
 		}
 		now := time.Date(2026, 12, 21, 23, 0, 0, 0, loc)
 		p := calendarPage{Space: api.Space{ID: "s"}}
-		if err := p.fill(events, tasks, now, now); err != nil {
+		if err := p.fill(events, tasks, now, now, defaultPreferences); err != nil {
 			t.Fatal(err)
 		}
 

@@ -97,7 +97,7 @@ func (m model) renderFiles() string {
 // renderMonthDots draws the current month as a calendar with a dot for each day,
 // where today stands out and the days before it are quieter.
 func (m model) renderMonthDots() string {
-	start, n := planner.MonthWeeks(m.today)
+	start, n := planner.MonthWeeks(m.today, time.Monday)
 	var rows []string
 	for week := range n / 7 {
 		dots := make([]string, 7)

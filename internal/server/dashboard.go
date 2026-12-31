@@ -27,6 +27,7 @@ type dashboardPage struct {
 	Interval int // seconds for each page
 	Date     string
 	Summary  string // of the open tasks
+	Hour12   bool   // times have AM or PM, which need more room
 
 	// Today
 	Now          []agendaRow // late tasks, and today's tasks and events
@@ -55,6 +56,10 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, userID, s
 	if err != nil {
 		return err
 	}
+	prefs, err := s.calendarPreferences(r.Context(), userID)
+	if err != nil {
+		return err
+	}
 	items, err := s.spaceItems(r.Context(), spaceID)
 	if err != nil {
 		return err
@@ -63,29 +68,30 @@ func (s *Server) dashboardPage(w http.ResponseWriter, r *http.Request, userID, s
 	if v, err := strconv.Atoi(r.FormValue("interval")); err == nil {
 		data.Interval = min(max(v, minDashboardInterval), maxDashboardInterval)
 	}
-	if err := data.fill(items.events, items.tasks, s.now(r)); err != nil {
+	if err := data.fill(items.events, items.tasks, s.now(r), prefs); err != nil {
 		return err
 	}
 	return render(w, http.StatusOK, "dashboard", page{Title: space.Name, SignedIn: true, Data: data})
 }
 
-func (p *dashboardPage) fill(eventsText, tasksText string, now time.Time) error {
+func (p *dashboardPage) fill(eventsText, tasksText string, now time.Time, prefs calendarPreferences) error {
 	events, tasks, err := parseItems(eventsText, tasksText, now.Location())
 	if err != nil {
 		return err
 	}
 	p.Date = now.Format("Monday, January 2")
+	p.Hour12 = prefs.clock == planner.Clock12
 
 	p.addTasks(tasks, now)
 
 	p.Month.Space = p.Space
-	if err := p.Month.fill(eventsText, tasksText, now, now); err != nil {
+	if err := p.Month.fill(eventsText, tasksText, now, now, prefs); err != nil {
 		return err
 	}
 
-	// Two weeks from Monday, which has today and the 7 days after it.
-	start := planner.WeekStart(now)
-	p.Days = layoutDays(events, tasks, p.Space.ID, start, 14, now)
+	// Two weeks from the start of this one, which has today and the 7 days after it.
+	start := planner.WeekStart(now, prefs.weekStart)
+	p.Days = layoutDays(events, tasks, p.Space.ID, start, 14, now, prefs.clock)
 	for _, d := range p.Days[:7] {
 		p.Weekdays = append(p.Weekdays, d.Label[:3])
 	}

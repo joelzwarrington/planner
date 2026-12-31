@@ -18,7 +18,7 @@
   <script src="/static/dashboard.js" defer></script>
 </head>
 {{- with .Data}}
-<body data-interval="{{.Interval}}">
+<body data-interval="{{.Interval}}"{{if .Hour12}} class="hour12"{{end}}>
   <a class="exit" href="/spaces/{{.Space.ID}}" aria-label="Exit the dashboard"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></a>
   <div class="progress" role="progressbar" aria-label="Time until the next page"><div></div></div>
 

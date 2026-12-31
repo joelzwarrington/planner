@@ -4,7 +4,7 @@
       <a href="#passkeys">Passkeys <span>{{len .Data.Passkeys}}</span></a>
       <a href="#computers">Computers <span>{{len .Data.Computers}}</span></a>
       <a href="#recovery-codes">Recovery codes <span>{{.Data.RecoveryCodes}}</span></a>
-      <a href="#theme">Theme <span>{{.Data.Theme}}</span></a>
+      <a href="#preferences">Preferences</a>
     </nav>
 {{- end}}
 {{define "summary"}}
@@ -60,23 +60,22 @@
   </div>
 </section>
 
-<section id="theme">
-  <h2>Theme</h2>
+<section id="preferences">
+  <h2>Preferences</h2>
   <ul class="rows">
-    {{- range .Data.Themes}}
+    {{- range .Data.Preferences}}
+    {{- $current := .Value}}
     <li>
-      <div>{{.Name}}<small>{{.About}}</small></div>
-      {{- if eq .Name $.Data.Theme}}
-      <strong>In use</strong>
-      {{- else}}
-      <form method="post" action="/settings/theme">
-        <input type="hidden" name="theme" value="{{.Name}}">
-        <button class="secondary" aria-label="Use the theme {{.Name}}">Use</button>
+      <div>{{.Title}}<small>{{.About}}</small></div>
+      <form method="post" action="/settings/preferences" class="choices" role="group" aria-label="{{.Title}}">
+        {{- $name := .Name}}
+        {{- range .Choices}}
+        <button name="{{$name}}" value="{{.Value}}" aria-pressed="{{eq .Value $current}}"{{if ne .Value $current}} class="secondary"{{end}}>{{.Label}}</button>
+        {{- end}}
       </form>
-      {{- end}}
     </li>
     {{- end}}
   </ul>
-  <p>This is for all browsers that you sign in with. It's light or dark like the rest of your device.</p>
+  <p>These are for all browsers that you sign in with, but not for planner on your computers.</p>
 </section>
 {{end}}

@@ -29,6 +29,10 @@ type listPage struct {
 	Done   []itemRow // tasks
 	Form   lineForm
 	Notice string
+
+	// WeekStart is the day that weeks start on when choosing a date, from 0 for
+	// Sunday.
+	WeekStart int
 }
 
 type itemGroup struct {
@@ -117,13 +121,17 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spac
 	if err != nil {
 		return err
 	}
+	prefs, err := s.calendarPreferences(r.Context(), userID)
+	if err != nil {
+		return err
+	}
 	items, err := s.spaceItems(r.Context(), spaceID)
 	if err != nil {
 		return err
 	}
 	now := s.now(r)
-	data := listPage{Space: space, Kind: "list", Form: form}
-	if err := data.fill(items.events, items.tasks, now, r.FormValue("saved")); err != nil {
+	data := listPage{Space: space, Kind: "list", Form: form, WeekStart: int(prefs.weekStart)}
+	if err := data.fill(items.events, items.tasks, now, prefs.clock, r.FormValue("saved")); err != nil {
 		return err
 	}
 	for _, rows := range append([]itemGroup{{Rows: data.Done}}, data.Groups...) {
@@ -143,7 +151,7 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, userID, spac
 
 // fill groups the tasks and upcoming events by when they matter, in the time zone
 // of now. If the event with the ID saved isn't shown, there's a notice about it.
-func (p *listPage) fill(eventsText, tasksText string, now time.Time, saved string) error {
+func (p *listPage) fill(eventsText, tasksText string, now time.Time, clock planner.Clock, saved string) error {
 	events, tasks, err := parseItems(eventsText, tasksText, now.Location())
 	if err != nil {
 		return err
@@ -163,7 +171,7 @@ func (p *listPage) fill(eventsText, tasksText string, now time.Time, saved strin
 		var rows []itemRow
 		for _, item := range g.Items {
 			if item.Task == nil {
-				rows = append(rows, eventRow(*item.Event, events, p.Space.ID, now))
+				rows = append(rows, eventRow(*item.Event, events, p.Space.ID, now, clock))
 				continue
 			}
 			row := taskRow(*item.Task)
@@ -217,7 +225,7 @@ func taskRow(t todotxt.Task) itemRow {
 }
 
 // eventRow returns an occurrence of one of events.
-func eventRow(o calendartxt.Occurrence, events []calendartxt.Event, spaceID string, now time.Time) itemRow {
+func eventRow(o calendartxt.Occurrence, events []calendartxt.Event, spaceID string, now time.Time, clock planner.Clock) itemRow {
 	start, end := o.Start, o.End
 	if !o.AllDay {
 		start = start.In(now.Location())
@@ -227,7 +235,7 @@ func eventRow(o calendartxt.Occurrence, events []calendartxt.Event, spaceID stri
 	}
 	row := itemRow{
 		itemRef: eventRef(events[o.Index], spaceID),
-		When:    planner.EventLabel(start, end, o.AllDay, now, now),
+		When:    planner.EventLabel(start, end, o.AllDay, now, now, clock),
 		Struck:  o.Status == calendartxt.Cancelled,
 	}
 	row.Title, row.Details = planner.EventTitle(o.Event)

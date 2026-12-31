@@ -23,11 +23,11 @@ func TestChooseTheme(t *testing.T) {
 	}
 	wantColors("by default", false)
 
-	if res := post(t, b, "/settings/theme", "theme", "gone"); res.Status != http.StatusBadRequest || !strings.Contains(res.Body, "there is no theme") {
+	if res := post(t, b, "/settings/preferences", "theme", "gone"); res.Status != http.StatusBadRequest || !strings.Contains(res.Body, "a choice for theme") {
 		t.Errorf("unknown theme: got %+v", res)
 	}
-	res := post(t, b, "/settings/theme", "theme", "vivid")
-	if res.Path != "/settings" || strings.Contains(res.Body, `value="vivid"`) || !strings.Contains(res.Body, `value="mono"`) {
+	res := post(t, b, "/settings/preferences", "theme", "vivid")
+	if res.Path != "/settings" || !strings.Contains(res.Body, `value="vivid" aria-pressed="true"`) || !strings.Contains(res.Body, `value="mono" aria-pressed="false"`) {
 		t.Errorf("choosing vivid: got %+v", res)
 	}
 	wantColors("vivid", true)
@@ -55,16 +55,16 @@ func TestThemeInOtherBrowsers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	post(t, laptop, "/settings/theme", "theme", "vivid")
+	post(t, laptop, "/settings/preferences", "theme", "vivid")
 	wantVivid("chosen on the laptop", phone, true)
-	if res := get(t, phone, "/settings"); strings.Contains(res.Body, `value="vivid"`) {
+	if res := get(t, phone, "/settings"); !strings.Contains(res.Body, `value="vivid" aria-pressed="true"`) {
 		t.Errorf("settings: got %+v", res)
 	}
 	post(t, phone, "/signout")
 	wantVivid("signed out", phone, true)
 
 	// The default is a choice too, rather than the lack of one.
-	post(t, laptop, "/settings/theme", "theme", "mono")
+	post(t, laptop, "/settings/preferences", "theme", "mono")
 	wantVivid("signed out of an account that changed", phone, true)
 	if err := phone.Use(t.Context(), "/login", laptop.Passkeys[0]); err != nil {
 		t.Fatal(err)
@@ -79,12 +79,12 @@ func TestThemeInOtherBrowsers(t *testing.T) {
 func TestThemeOnlyInBrowser(t *testing.T) {
 	s, url := start(t, Config{})
 	b := signedUp(t, url)
-	post(t, b, "/settings/theme", "theme", "vivid")
+	post(t, b, "/settings/preferences", "theme", "vivid")
 	exec(t, s, "DELETE FROM preferences")
 	if res := get(t, b, "/theme.css"); res.Body == "" {
 		t.Error("got the default theme")
 	}
-	if res := get(t, b, "/settings"); strings.Contains(res.Body, `value="vivid"`) {
+	if res := get(t, b, "/settings"); !strings.Contains(res.Body, `value="vivid" aria-pressed="true"`) {
 		t.Errorf("settings: got %+v", res)
 	}
 }
