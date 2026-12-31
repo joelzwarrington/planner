@@ -213,10 +213,10 @@ func TestListCompletedCount(t *testing.T) {
 	tests := []struct {
 		name, content, args, want string
 	}{
-		{"one", sample, "list", "\n☑ 1 completed task\n"},
-		{"multiple", more, "list", "\n☑ 2 completed tasks\n"},
-		{"without subcommand", more, "", "\n☑ 2 completed tasks\n"},
-		{"only completed match", more, "list -c home", "☑ 2 completed tasks\n"},
+		{"one", sample, "list", "\n✓ 1 completed task\n"},
+		{"multiple", more, "list", "\n✓ 2 completed tasks\n"},
+		{"without subcommand", more, "", "\n✓ 2 completed tasks\n"},
+		{"only completed match", more, "list -c home", "✓ 2 completed tasks\n"},
 		{"none match", more, "list -c phone", ""},
 		{"none completed", "Call Mom\n", "list", ""},
 		{"all", more, "list --all", ""},
