@@ -66,6 +66,9 @@ func TestChangeTasks(t *testing.T) {
 	if want := "(B) " + today + " Call Mom @phone due:2027-01-05"; lineIn(t, res) != want || !strings.Contains(res.Body, item.Revision) {
 		t.Errorf("got line %q, want %q: %+v", lineIn(t, res), want, res)
 	}
+	if strings.Contains(res.Body, "data-focus") {
+		t.Error("the form takes the focus before it's used")
+	}
 	if res := get(t, b, edit); res.Path != list {
 		t.Errorf("editing nothing: got %s", res.Path)
 	}

@@ -39,6 +39,9 @@ func TestListPage(t *testing.T) {
 				t.Errorf("%s: %s isn't on the page", kind, want)
 			}
 		}
+		if strings.Contains(res.Body, ">Edit</a>") {
+			t.Errorf("%s: it has a link besides its title", kind)
+		}
 		if strings.Contains(res.Body, "id:a") {
 			t.Errorf("%s: got %+v", kind, res)
 		}

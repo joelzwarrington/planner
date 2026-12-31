@@ -79,17 +79,18 @@ function addMonths(date, n) {
   return format(d);
 }
 
-// Clicking on a line of the list selects it, except on its links and buttons. In the
-// calendar, items are links.
+// Clicking on a line of the list puts it in the form, without the focus as that would
+// open the keyboard of a phone. In the calendar, items are links to the same.
 items.addEventListener("click", (e) => {
   const row = e.target.closest("li");
   if (!row || inCalendar) return;
-  if (!e.target.closest("a, button")) select(row);
-  else if (e.target.closest(".edit") && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+  if (e.target.closest("button")) return;
+  if (e.target.closest("a")) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    select(row, false);
-    edit();
   }
+  select(row);
+  edit(e.detail === 0); // it was with a key
 });
 
 // Tabbing to something in a row selects it too.
@@ -168,6 +169,7 @@ async function refresh(key = selected && keyOf(selected)) {
 
 async function setDone(id, done) {
   if (!(await send(`${path}/tasks/done`, { id, done }))) return;
+  if (!inCalendar) lineForm.changed(id);
   if (done) undo.push(id);
   else if (undo.includes(id)) undo.splice(undo.lastIndexOf(id), 1);
   const key = keyOf({ dataset: { kind: "tasks", id, replaces: "" } });
@@ -204,6 +206,7 @@ deletion.addEventListener("close", async () => {
     location.assign(path);
     return;
   }
+  if (deleted && !inCalendar) lineForm.changed(id, true);
   await refresh(); // even if it failed, as it may have changed
 });
 
@@ -260,7 +263,7 @@ function newItem() {
     location.assign(`${path}?date=${day ?? today}`);
     return;
   }
-  lineForm.focus();
+  lineForm.add();
 }
 
 function goToSearch() {
@@ -268,10 +271,10 @@ function goToSearch() {
   else location.assign(`${path}#search`);
 }
 
-function edit() {
+function edit(focus = true) {
   const href = selected?.dataset.edit;
-  if (href && inCalendar) location.assign(href);
-  else if (href) lineForm.open(href);
+  if (href && inCalendar) location.assign(`${href}#line`); // which gives it the focus
+  else if (href) lineForm.open(href, focus);
 }
 
 const keys = {
@@ -344,7 +347,7 @@ onSwipe((by, target) => {
     return;
   }
   // Leaving would lose an item that's being written.
-  if (target.closest(".adds") || document.querySelector(".add [name=line]")?.value) return;
+  if (target.closest(".adds") || (!inCalendar && lineForm.isDraft())) return;
   const views = [...document.querySelectorAll(".switch a")];
   views[views.findIndex((a) => a.ariaCurrent) + by]?.click();
 });

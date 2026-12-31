@@ -234,7 +234,7 @@ func (s *Server) editPage(kind string) memberHandler {
 		if err != nil {
 			return err
 		}
-		form := lineForm{Focus: true, Kind: kind, ID: item.ID, Replaces: query.Get("replaces"), Revision: item.Revision}
+		form := lineForm{Kind: kind, ID: item.ID, Replaces: query.Get("replaces"), Revision: item.Revision}
 		if err := form.describe(item); err != nil {
 			return err
 		}

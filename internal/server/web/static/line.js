@@ -22,6 +22,8 @@ const lineForm = (() => {
   let help = null; // the last response
   let latest = 0;
   let timer;
+  let opened = null; // the address of the item that's edited
+  let opening = 0;
   let blank = null; // the form for a new item, while another is edited in its place
 
   const isEdit = () => form.dataset.kind !== "";
@@ -338,15 +340,17 @@ const lineForm = (() => {
   }
 
   // open puts an item in the form, given the address of the page that does the same.
-  async function open(href) {
+  async function open(href, withFocus = true) {
     if (isDraft()) {
-      focus();
-      say(isEdit() ? "Save or cancel this first" : "Add or clear this first", true);
+      if (withFocus) focus();
+      if (href !== opened) say(isEdit() ? "Save or cancel this first" : "Add or clear this first", true);
       return;
     }
+    const request = ++opening;
     const next = await fetch(href)
       .then(async (res) => res.ok && new DOMParser().parseFromString(await res.text(), "text/html"))
       .catch(() => null);
+    if (request !== opening) return; // another was opened, or this was closed
     const content = next && next.querySelector(".adds .bar");
     if (!content) {
       location.assign(href); // shows what's wrong
@@ -356,18 +360,44 @@ const lineForm = (() => {
     if (!isEdit()) blank = [...bar.childNodes];
     bar.replaceChildren(...content.childNodes);
     bar.classList.add("used");
+    opened = href;
     bind();
-    focus();
+    if (withFocus) focus();
+    else if (selected) {
+      // The form may be taller now, and cover it.
+      const covered = selected.getBoundingClientRect().bottom - adds.getBoundingClientRect().top;
+      if (covered > 0) window.scrollBy(0, covered);
+    }
+  }
+
+  // close goes back to the form for a new item, if the page had it.
+  function close() {
+    opening++;
+    if (!blank) return false;
+    bar.replaceChildren(...blank);
+    blank = opened = null;
+    bind();
+    return true;
+  }
+
+  // add starts a new item, unless there are changes to the one that's edited.
+  function add() {
+    if (isEdit() && !isDraft() && !close()) location.assign(`${path}#line`);
+    else focus();
+  }
+
+  // changed updates the form after its item was changed or deleted in the list.
+  function changed(id, deleted = false) {
+    if (form.dataset.id !== id || isDraft()) return;
+    if (deleted) close();
+    else if (opened) open(opened, false);
   }
 
   function cancel() {
-    if (!blank) {
+    if (!close()) {
       location.assign(path);
       return;
     }
-    bar.replaceChildren(...blank);
-    blank = null;
-    bind();
     if (selected) select(selected);
     else document.activeElement?.blur();
   }
@@ -460,7 +490,10 @@ const lineForm = (() => {
   }
 
   bind();
-  if (isEdit()) bar.classList.add("used");
-  if ("focus" in form.dataset) focus();
-  return { open, focus };
+  if (isEdit()) {
+    bar.classList.add("used");
+    opened = location.pathname + location.search;
+  }
+  if ("focus" in form.dataset || location.hash === "#line") focus();
+  return { open, focus, add, changed, isDraft };
 })();

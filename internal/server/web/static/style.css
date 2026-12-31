@@ -106,16 +106,15 @@ small { display: block; font-size: 12.5px; font-weight: 400; }
 .rows .priority.A { color: var(--paper); background: var(--priority); }
 .rows .priority.C { border-style: dashed; }
 /* The times of events and boxes of tasks line up in a group. */
-.items { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto auto; }
+.items { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; }
 .items li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; min-height: 0; padding: 11px 2px 11px 20px; }
 .items li > div { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .items .time { font: 500 12.5px/22px var(--mono); }
 .items .when { grid-column: 3; }
-.items .edit { grid-column: 4; }
 .items li, .day li { position: relative; outline: none; scroll-margin: 80px 0 150px; }
 .items .selected { background: var(--surface); }
 .items .selected::before { content: "›" / ""; position: absolute; left: 6px; color: var(--primary); font: 700 16px/1 var(--mono); }
-.items .title { cursor: pointer; }
+.items [data-edit] { cursor: pointer; }
 .items .selected .title { font-weight: 700; }
 .items .details { font: 400 12.5px var(--mono); }
 .time, .when { color: var(--date); }
@@ -171,7 +170,6 @@ summary + .rows { margin-top: 12px; }
 .picker .quick button { font-size: 12.5px; text-decoration: underline 1px; text-underline-offset: 3px; }
 .rows li .check { justify-content: center; width: 22px; height: 22px; padding: 0; color: var(--primary); background: transparent; font: 700 13px/1 var(--mono); }
 .rows li .check:hover { box-shadow: inset 0 0 0 2px var(--primary); }
-.edit { font-size: 13px; }
 /* They stay at the bottom, below the list, and above the keyboard of a phone. See
    line.js. */
 body:has(.adds) { display: flex; flex-direction: column; min-height: 100dvh; }
@@ -223,8 +221,8 @@ dialog dt { font-size: 13px; font-weight: 400; white-space: nowrap; }
 /* The colors are for the page's own background. */
 .day .selected :is(.time, .priority, .project, .context), .calendar .outside :is(.time, .priority, .project, .context) { color: inherit; }
 .day .late { padding: 0 4px; font-size: 10.5px; }
-.day a { text-decoration: none; }
-.day a:hover { text-decoration: underline; }
+.day a, .items a { text-decoration: none; }
+.day a:hover, .items a:hover { text-decoration: underline; }
 .marks, .agenda { display: none; }
 
 /* Forms */
@@ -299,7 +297,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .layout { padding: 16px 16px 24px; }
   .side { display: none; }
   .spaces li { flex-wrap: wrap; gap: 4px 14px; }
-  .items { grid-template-columns: fit-content(96px) minmax(0, 1fr) auto auto; }
+  .items { grid-template-columns: fit-content(96px) minmax(0, 1fr) auto; }
   .items li { align-items: start; gap: 10px; padding-left: 2px; }
   .items .selected::before { content: none; }
   .items li > div { display: block; }
