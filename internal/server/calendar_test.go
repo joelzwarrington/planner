@@ -73,12 +73,12 @@ func TestCalendarFill(t *testing.T) {
 			}
 		}
 		want := map[string][]calendarItem{
-			"2026-11-30": {{Title: "Outside the month"}},
+			"2026-11-30": {{Title: "Outside the month", Struck: true}},
 			"2026-12-20": {{itemRef: itemRef{Kind: "tasks", ID: "a", Path: "/spaces/s/tasks/a", Href: "/spaces/s/tasks/a"}, Task: true, Priority: "A", Title: "Overdue", Late: true}},
 			"2026-12-21": {
 				{Title: "Holiday"},
 				{Task: true, Title: "Due today"},
-				{Time: "10:30–11:00", Title: "Sync"},
+				{Time: "10:30–11:00", Title: "Sync", Struck: true},
 			},
 			"2026-12-22": {{Time: "23:00", Title: "Party", Details: "@bar"}},
 			"2026-12-23": {{Title: "Party", Details: "@bar"}, {Task: true, Title: "Done", Struck: true}},

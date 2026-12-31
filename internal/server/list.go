@@ -240,7 +240,7 @@ func eventRow(o calendartxt.Occurrence, events []calendartxt.Event, spaceID stri
 	row := itemRow{
 		itemRef: eventRef(events[o.Index], spaceID),
 		When:    planner.EventLabel(start, end, o.AllDay, now, now, clock),
-		Struck:  o.Status == calendartxt.Cancelled,
+		Struck:  planner.EventOver(o, now),
 	}
 	// The status and location are facts here.
 	named := o.Event

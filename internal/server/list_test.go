@@ -133,10 +133,13 @@ func TestListFill(t *testing.T) {
 		t.Fatal(err)
 	}
 	var p listPage
-	if err := p.fill("2026-12-22 01:00 Call tz:Europe/Paris", "", time.Date(2026, 12, 21, 9, 0, 0, 0, loc), planner.Clock24, ""); err != nil {
+	if err := p.fill("2026-12-21 14:00-14:30 Over tz:Europe/Paris\n2026-12-22 01:00 Call tz:Europe/Paris", "", time.Date(2026, 12, 21, 9, 0, 0, 0, loc), planner.Clock24, ""); err != nil {
 		t.Fatal(err)
 	}
-	want := []itemGroup{{"Today · Mon, Dec 21", []itemRow{{itemRef: itemRef{Kind: "events"}, Title: "Call", When: "19:00"}}}}
+	want := []itemGroup{{"Today · Mon, Dec 21", []itemRow{
+		{itemRef: itemRef{Kind: "events"}, Title: "Over", When: "08:00–08:30", Struck: true},
+		{itemRef: itemRef{Kind: "events"}, Title: "Call", When: "19:00"},
+	}}}
 	if !reflect.DeepEqual(p.Groups, want) {
 		t.Errorf("got %+v, want %+v", p.Groups, want)
 	}

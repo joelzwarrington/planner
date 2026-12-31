@@ -158,7 +158,7 @@ func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string
 				day.Items = append(day.Items, taskItem(*item.Task, d.Date, now, spaceID))
 				continue
 			}
-			c := eventItem(*item.Event, events, spaceID)
+			c := eventItem(*item.Event, events, spaceID, now)
 			c.Time = item.Time
 			day.Items = append(day.Items, c)
 		}
@@ -168,9 +168,9 @@ func layoutDays(events []calendartxt.Event, tasks []todotxt.Task, spaceID string
 }
 
 // eventItem returns an occurrence of an event, without its time.
-func eventItem(o calendartxt.Occurrence, events []calendartxt.Event, spaceID string) calendarItem {
+func eventItem(o calendartxt.Occurrence, events []calendartxt.Event, spaceID string, now time.Time) calendarItem {
 	title, details := planner.EventTitle(o.Event)
-	return calendarItem{itemRef: eventRef(events[o.Index], spaceID), Title: title, Details: details, Struck: o.Status == calendartxt.Cancelled}
+	return calendarItem{itemRef: eventRef(events[o.Index], spaceID), Title: title, Details: details, Struck: planner.EventOver(o, now)}
 }
 
 // taskItem returns a task that's due on a date.

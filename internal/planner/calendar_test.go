@@ -1,8 +1,11 @@
 package planner
 
 import (
+	"strings"
 	"testing"
 	"time"
+
+	"joelw.dev/planner/calendartxt"
 )
 
 func TestWeekStart(t *testing.T) {
@@ -51,5 +54,41 @@ func TestClockSpan(t *testing.T) {
 		if got := test.clock.span(test.begin, test.end); got != test.want {
 			t.Errorf("got %q, want %q", got, test.want)
 		}
+	}
+}
+
+func TestEventOver(t *testing.T) {
+	loc := time.FixedZone("", -5*3600)
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, loc)
+	for line, want := range map[string]bool{
+		"2026-12-21 10:00-11:00 Ended today":            true,
+		"2026-12-21 11:00-12:00 Ends now":               true,
+		"2026-12-21 11:00-13:00 Ongoing":                false,
+		"2026-12-21 13:00-14:00 Later":                  false,
+		"2026-12-21 11:00 Without an end":               true,
+		"2026-12-21 13:00 Later without an end":         false,
+		"2026-12-21 17:30-18:30 Elsewhere tz:UTC":       false,
+		"2026-12-21 15:30-16:30 Ended elsewhere tz:UTC": true,
+		"2026-12-20 All day yesterday":                  true,
+		"2026-12-21 All day":                            false,
+		"2026-12-22 13:00-14:00 Off status:cancelled":   true,
+		"2026-12-22 13:00-14:00 Maybe status:tentative": false,
+	} {
+		events, err := calendartxt.Parse(strings.NewReader(line), loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := EventOver(calendartxt.Occurrence{Event: events[0]}, now); got != want {
+			t.Errorf("%s: got %v, want %v", line, got, want)
+		}
+	}
+
+	// The last day of an all-day event is included.
+	trip := calendartxt.Occurrence{Event: calendartxt.Event{AllDay: true, Start: now.AddDate(0, 0, -3), End: DateOf(now)}}
+	if EventOver(trip, now) {
+		t.Error("a trip is over on its last day")
+	}
+	if !EventOver(trip, now.AddDate(0, 0, 1)) {
+		t.Error("a trip isn't over after its last day")
 	}
 }

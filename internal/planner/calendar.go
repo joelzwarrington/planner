@@ -86,6 +86,19 @@ func OccurrenceSpan(o calendartxt.Occurrence, loc *time.Location) (begin, end, l
 	return begin, end, lastDay
 }
 
+// EventOver reports whether an occurrence is cancelled or has ended, as of now. One
+// without an end is over once it starts, and all-day events when their last day is.
+func EventOver(o calendartxt.Occurrence, now time.Time) bool {
+	if o.Status == calendartxt.Cancelled {
+		return true
+	}
+	_, end, lastDay := OccurrenceSpan(o, now.Location())
+	if o.AllDay {
+		return DaysBetween(lastDay, now) > 0
+	}
+	return !end.After(now)
+}
+
 // Days returns n days from the date of start, with the events on each of them and
 // the tasks due on them, in the time zone of start. An event that lasts more than
 // a day is on each of its days. Their times are shown as clock says.
