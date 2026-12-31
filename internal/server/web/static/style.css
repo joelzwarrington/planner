@@ -42,6 +42,10 @@ code { font-size: .9em; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
+/* Only shown when it has the focus */
+.skip { position: absolute; z-index: 3; top: 8px; left: 8px; }
+.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+
 /* Header */
 .site-header { border-bottom: 3px solid var(--primary); }
 .hd { display: flex; align-items: center; gap: 16px; max-width: 1200px; min-height: 60px; margin: 0 auto; padding: 0 32px; }

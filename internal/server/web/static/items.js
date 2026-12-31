@@ -4,8 +4,8 @@
 // which would scroll to the top and lose an item that's being written. The keys are
 // those of the terminal UI, except that ? shows them instead of ctrl+g, and m switches
 // the mode instead of shift+tab, which browsers need to move the focus back. Tab only
-// differs from what browsers do on an item, where it goes to the form, and at the end of
-// that, where it goes back.
+// differs from what browsers do on an item, where it goes to the form, and at both ends
+// of that, where it goes back.
 
 const items = document.querySelector("#items");
 const { view, path, today } = items.dataset;
@@ -312,12 +312,52 @@ if (inCalendar) {
   keys.Tab = () => lineForm.focus();
 }
 
-// Tab goes from the end of the form to the list.
+const selectAgain = () => select(rows().includes(selected) ? selected : rows()[0]);
+
+// Tab goes from both ends of the form to the item that was selected.
 document.querySelector(".adds")?.addEventListener("keydown", (e) => {
-  if (e.key !== "Tab" || e.shiftKey || !e.target.matches("[data-last]") || rows().length === 0) return;
+  if (e.key !== "Tab" || !e.target.matches(e.shiftKey ? "[name=line]" : "[data-last]") || rows().length === 0) return;
   e.preventDefault();
-  select(rows().includes(selected) ? selected : rows()[0]);
+  selectAgain();
 });
+
+document.querySelector(".skip").addEventListener("click", (e) => {
+  if (inCalendar || rows().length === 0) return; // goes to all of them
+  e.preventDefault();
+  selectAgain();
+});
+
+// Tab stops once at the links to the views, and the arrow keys switch between them. The
+// next page gives its link the focus, to go on from there.
+const switcher = document.querySelector(".switch");
+const viewLinks = [...switcher.querySelectorAll("a")];
+
+function stopAt(link) {
+  for (const a of viewLinks) a.tabIndex = a === link ? 0 : -1;
+}
+
+const stopAtCurrent = () => stopAt(viewLinks.find((a) => a.ariaCurrent) ?? viewLinks[0]);
+stopAtCurrent();
+
+switcher.addEventListener("focusin", (e) => stopAt(e.target));
+switcher.addEventListener("focusout", (e) => {
+  if (!switcher.contains(e.relatedTarget)) stopAtCurrent();
+});
+switcher.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!by) return;
+  e.preventDefault();
+  const link = viewLinks[viewLinks.indexOf(e.target) + by];
+  if (!link || e.repeat) return;
+  link.focus();
+  // Leaving would lose an item that's being written, so that takes Enter.
+  if (inCalendar || !lineForm.isDraft()) location.assign(`${link.href}#views`);
+});
+if (location.hash === "#views") {
+  viewLinks.find((a) => a.ariaCurrent)?.focus();
+  history.replaceState(null, "", location.pathname + location.search);
+}
 
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -348,12 +388,17 @@ onSwipe((by, target) => {
   }
   // Leaving would lose an item that's being written.
   if (target.closest(".adds") || (!inCalendar && lineForm.isDraft())) return;
-  const views = [...document.querySelectorAll(".switch a")];
-  views[views.findIndex((a) => a.ariaCurrent) + by]?.click();
+  viewLinks[viewLinks.findIndex((a) => a.ariaCurrent) + by]?.click();
 });
 
-// Start with what was just saved, or the day that was chosen in another month.
+// Start with what's in the form, what was just saved, or the day that was chosen in
+// another month.
 const query = new URLSearchParams(location.search);
+if (!inCalendar) {
+  const { kind, id, replaces } = document.querySelector(".add").dataset;
+  const row = id && rows().find((li) => keyOf(li) === JSON.stringify([kind, id, replaces]));
+  if (row) select(row, false);
+}
 if (query.has("saved")) {
   const row = rows().find((li) => li.dataset.id === query.get("saved"));
   if (row) select(row);

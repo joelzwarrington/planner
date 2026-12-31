@@ -1,3 +1,6 @@
+{{define "skip"}}
+  <a class="skip button" href="#items">Skip to calendar</a>
+{{- end}}
 {{define "head"}}
         <h1 class="unseen">{{.Title}}</h1>
         <nav class="months" aria-label="Month">
@@ -11,7 +14,7 @@
         {{- template "spaceviews" .Data}}
 {{- end}}
 {{define "content"}}
-<div id="items" data-view="calendar" data-path="/spaces/{{.Data.Space.ID}}" data-today="{{.Data.Today}}">
+<div id="items" tabindex="-1" data-view="calendar" data-path="/spaces/{{.Data.Space.ID}}" data-today="{{.Data.Today}}">
 <table class="calendar">
   <thead>
     <tr>{{range .Data.Weekdays}}<th scope="col">{{.}}</th>{{end}}</tr>

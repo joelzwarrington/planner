@@ -7,7 +7,8 @@
 // → and ← go to the next and previous pages, the space bar pauses, and Escape
 // goes back to the space. So does the link that shows after a tap or when the
 // mouse moves. Swiping also goes to the next and previous pages, and from the first
-// one back to the calendar, which is the view before this one.
+// one back to the calendar, which is the view before this one. So does ← if the arrow
+// keys were used to come here, which is what #views is for. See items.js.
 
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const views = $$(".view");
@@ -146,10 +147,15 @@ function move(by) {
   show((next + pages.length) % pages.length);
 }
 
+function toCalendar(hash = "") {
+  location.assign(`${document.querySelector(".exit").href}/calendar${hash}`);
+}
+
 bar.style.animationDuration = `${seconds}s`;
 bar.addEventListener("animationend", () => move(1));
 document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowRight") move(1);
+  else if (event.key === "ArrowLeft" && current === 0 && location.hash === "#views") toCalendar("#views");
   else if (event.key === "ArrowLeft") move(-1);
   else if (event.key === " ") document.body.classList.toggle("paused");
   else if (event.key === "Escape") document.querySelector(".exit").click();
@@ -158,7 +164,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 onSwipe((by) => {
-  if (by < 0 && current === 0) location.assign(`${document.querySelector(".exit").href}/calendar`);
+  if (by < 0 && current === 0) toCalendar();
   else move(by);
 });
 

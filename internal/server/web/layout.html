@@ -18,6 +18,7 @@
   {{- end}}
 </head>
 <body>
+  {{- block "skip" .}}{{end}}
   <header class="site-header">
     <div class="hd">
       <a href="/" class="logo"{{if .Menu}} aria-label="All spaces"{{end}}>

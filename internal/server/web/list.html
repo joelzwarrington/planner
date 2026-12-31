@@ -1,3 +1,6 @@
+{{define "skip"}}
+  <a class="skip button" href="#items">Skip to list</a>
+{{- end}}
 {{define "head"}}
         <h1 class="unseen">{{.Title}}</h1>
         <input id="search" type="search" aria-label="Search the list" placeholder="Search" autocomplete="off" spellcheck="false" hidden>
@@ -5,7 +8,7 @@
 {{- end}}
 {{define "content"}}
 {{- $path := printf "/spaces/%s" .Data.Space.ID}}
-<div id="items" data-view="list" data-path="{{$path}}">
+<div id="items" tabindex="-1" data-view="list" data-path="{{$path}}">
 {{- with .Data.Notice}}
 <p role="status">{{.}}</p>
 {{- end}}
