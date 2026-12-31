@@ -27,9 +27,7 @@
         <time datetime="{{.Date}}">{{.Number}}</time>
         {{- if .Items}}
         {{template "dayitems" .Items}}
-        {{- if not .Outside}}
         <a class="marks" href="#day-{{.Date}}" aria-label="{{.Label}}, {{len .Items}} {{if eq (len .Items) 1}}item{{else}}items{{end}}">{{range .Items}}<i class="{{if .Task}}task{{else}}event{{end}}"></i>{{end}}</a>
-        {{- end}}
         {{- end}}
       </td>
       {{- end}}
@@ -41,8 +39,8 @@
 <div class="agenda">
   {{- range .Data.Weeks}}
   {{- range .}}
-  {{- if and .Items (not .Outside)}}
-  <section id="day-{{.Date}}">
+  {{- if .Items}}
+  <section id="day-{{.Date}}"{{if .Outside}} class="outside"{{end}}>
     <h3{{if .Today}} class="today"{{end}}><time datetime="{{.Date}}">{{.Label}}</time></h3>
     {{template "dayitems" .Items}}
   </section>

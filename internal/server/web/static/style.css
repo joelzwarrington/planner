@@ -207,7 +207,7 @@ dialog dt { font-size: 13px; font-weight: 400; white-space: nowrap; }
 .calendar th { padding: 0 6px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: left; text-transform: uppercase; }
 .calendar td { height: 116px; padding: 6px; border: 2px solid var(--ink); vertical-align: top; }
 .calendar thead + tbody tr:first-child td { border-top-width: 3px; }
-.calendar .outside { color: var(--muted); }
+.calendar .outside, .agenda .outside { color: var(--muted); }
 .calendar time { display: inline-block; min-width: 24px; height: 22px; font: 700 12.5px/22px var(--mono); }
 .calendar .today time { padding: 0 5px; color: var(--on-primary); background: var(--primary); text-align: center; }
 .day { margin: 4px 0 0; padding: 0; list-style: none; }
@@ -223,7 +223,7 @@ dialog dt { font-size: 13px; font-weight: 400; white-space: nowrap; }
 .day .box { flex: 0 0 11px; align-self: center; width: 11px; height: 11px; border: 2px solid currentColor; font: 700 8px/7px var(--mono); text-align: center; }
 .day .priority { color: var(--priority); font: 700 11px var(--mono); }
 /* The colors are for the page's own background. */
-.day .selected :is(.time, .priority, .project, .context), .calendar .outside :is(.time, .priority, .project, .context) { color: inherit; }
+.day .selected :is(.time, .priority, .project, .context), :is(.calendar, .agenda) .outside :is(.time, .priority, .project, .context) { color: inherit; }
 .day .late { padding: 0 4px; font-size: 10.5px; }
 .day a, .items a { text-decoration: none; }
 .day a:hover, .items a:hover { text-decoration: underline; }
@@ -318,6 +318,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .marks { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding: 0 4px 6px; overflow: hidden; }
   .marks i { flex: 0 0 7px; height: 7px; border: 2px solid var(--ink); }
   .marks .event { background: var(--ink); }
+  .outside .marks i { border-color: var(--muted); }
+  .outside .marks .event { background: var(--muted); }
   .marks i:nth-child(n+5) { display: none; }
   .agenda { display: block; border-top: 3px solid var(--ink); }
   .agenda:not(:has(section)) { display: none; }

@@ -124,6 +124,16 @@ func TestCalendarPage(t *testing.T) {
 	if res := get(t, b, path+"?month=2030-02"); res.Status != http.StatusOK || !strings.Contains(res.Body, "February 2030") || strings.Contains(res.Body, `aria-current="date"`) {
 		t.Errorf("another month: got %+v", res)
 	}
+	// Weeks start on Monday, and November on a Sunday, so its first week is mostly October.
+	if _, err := client.Provider(spaces[0].ID, planner.KindEvents).Put(t.Context(), syncer.Item{ID: "b", Text: "2026-10-31 Before id:b"}); err != nil {
+		t.Fatal(err)
+	}
+	res = get(t, b, path+"?month=2026-11")
+	for _, want := range []string{`href="#day-2026-10-31"`, `<section id="day-2026-10-31" class="outside">`} {
+		if !strings.Contains(res.Body, want) {
+			t.Errorf("phones don't have the days outside the month: missing %s", want)
+		}
+	}
 	if res := get(t, b, path+"?month=soon"); res.Status != http.StatusBadRequest {
 		t.Errorf("an invalid month: got %+v", res)
 	}
