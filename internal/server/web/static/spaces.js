@@ -9,6 +9,7 @@ if (menu) {
   const toggle = menu.querySelector("summary");
   const search = menu.querySelector("input");
   const none = menu.querySelector("[aria-live]");
+  const all = menu.querySelector(".all");
   const items = [...menu.querySelectorAll("li")];
   const matches = () => items.filter((li) => !li.hidden).map((li) => li.querySelector("a"));
 
@@ -36,7 +37,7 @@ if (menu) {
     } else if (e.key === "Enter" && e.target === search) {
       matches()[0]?.click();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const stops = [search, ...matches()];
+      const stops = [search, ...matches(), all];
       const next = stops.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
       stops[Math.min(Math.max(next, 0), stops.length - 1)].focus();
     } else {

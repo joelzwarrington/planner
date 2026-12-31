@@ -38,6 +38,9 @@ func TestSpaceMenu(t *testing.T) {
 		if res.Status != http.StatusOK || !strings.Contains(res.Body, "<span>"+test.label+"</span></summary>") {
 			t.Errorf("%s: the menu isn't labelled %s: %+v", test.path, test.label, res)
 		}
+		if !strings.Contains(res.Body, `href="/spaces">All spaces</a>`) {
+			t.Errorf("%s: the menu doesn't link to all spaces", test.path)
+		}
 		for _, space := range spaces {
 			link := `<li><a href="/spaces/` + space.ID + test.suffix + `"`
 			if space.ID == work.ID && strings.HasPrefix(test.path, path) {
