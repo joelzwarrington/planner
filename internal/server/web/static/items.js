@@ -11,6 +11,7 @@ const items = document.querySelector("#items");
 const { view, path, today } = items.dataset;
 const inCalendar = view === "calendar";
 const search = document.querySelector("#search");
+const filters = document.querySelector("#filters"); // only in the list, like the search
 const error = document.querySelector("#error");
 const undo = []; // IDs of tasks that were marked as done here
 
@@ -154,7 +155,11 @@ async function refresh(key = selected && keyOf(selected), focus = false, scroll 
 
   items.replaceChildren(...next.querySelector("#items").childNodes);
   if (open && completed()) completed().open = true;
-  if (search?.value) filter();
+  if (filters) {
+    filters.replaceChildren(...next.querySelector("#filters").childNodes);
+    showFilters();
+    filter();
+  }
   if (day) cell(day)?.classList.add("selected");
 
   if (!wasSelected && !focus) return;
@@ -217,21 +222,51 @@ deletion.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 
-// Searching
+// Searching and filtering
 
 let openedCompleted = false; // by searching
+let chosen = []; // projects and contexts to filter by, with their prefix
+
+// showFilters marks the chosen ones, and forgets those that no items have anymore.
+function showFilters() {
+  const buttons = [...filters.querySelectorAll("button")];
+  chosen = chosen.filter((name) => buttons.some((button) => button.dataset.name === name));
+  for (const button of buttons) button.ariaPressed = chosen.includes(button.dataset.name);
+  filters.hidden = buttons.length === 0;
+}
+
+// isChosen reports whether an item has any of the chosen projects and any of the chosen
+// contexts, like the flags of planner tasks.
+function isChosen(li) {
+  const names = li.dataset.names.split(" ");
+  return ["+", "@"].every((prefix) => {
+    const wanted = chosen.filter((name) => name.startsWith(prefix));
+    return wanted.length === 0 || wanted.some((name) => names.includes(name));
+  });
+}
 
 function filter() {
   const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
   for (const li of items.querySelectorAll("li")) {
     const text = li.textContent.toLowerCase();
-    li.hidden = !words.every((word) => text.includes(word));
+    li.hidden = !isChosen(li) || !words.every((word) => text.includes(word));
   }
   for (const group of items.querySelectorAll(".group, .completed")) group.hidden = !group.querySelector("li:not([hidden])");
   const done = completed();
   if (done && words.length > 0 && !done.open) done.open = openedCompleted = true;
   else if (done && words.length === 0 && openedCompleted) done.open = openedCompleted = false;
   if (selected && !rows().includes(selected)) select(null);
+}
+
+if (filters) {
+  showFilters();
+  filters.addEventListener("click", (e) => {
+    const name = e.target.closest("button")?.dataset.name;
+    if (!name) return;
+    chosen = chosen.includes(name) ? chosen.filter((other) => other !== name) : [...chosen, name];
+    showFilters();
+    filter();
+  });
 }
 
 if (search) {
@@ -388,6 +423,7 @@ onSwipe((by, target) => {
     document.querySelector(`.months [rel=${by > 0 ? "next" : "prev"}]`).click();
     return;
   }
+  if (target.closest("#filters")) return; // it scrolls
   // Leaving would lose an item that's being written.
   if (target.closest(".adds") || (!inCalendar && lineForm.isDraft())) return;
   viewLinks[viewLinks.findIndex((a) => a.ariaCurrent) + by]?.click();

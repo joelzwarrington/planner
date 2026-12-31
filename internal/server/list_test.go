@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func TestListPage(t *testing.T) {
 			t.Fatal(err)
 		}
 		res := get(t, b, path)
-		for _, want := range []string{"&lt;b&gt;", `data-revision="` + item.Revision + `"`, `href="` + path + "/" + kind + `/a"`, `<a href="https://example.com/a"`} {
+		for _, want := range []string{"&lt;b&gt;", `data-revision="` + item.Revision + `"`, `href="` + path + "/" + kind + `/a"`, `<a href="https://example.com/a"`, `data-name="&#43;Home"`, `data-names="&#43;Home"`} {
 			if !strings.Contains(res.Body, want) {
 				t.Errorf("%s: %s isn't on the page", kind, want)
 			}
@@ -79,7 +80,7 @@ func TestListFill(t *testing.T) {
 		"(A) Overdue due:2026-12-20 +House id:t",
 		"Far due:2027-06-01",
 		"x 2026-12-01 2026-11-01 Older",
-		"x 2026-12-02 Newer",
+		"x 2026-12-02 Newer +Old",
 	}, "\n")
 	for _, zone := range []string{"America/Edmonton", "Pacific/Auckland"} {
 		loc, err := time.LoadLocation(zone)
@@ -99,17 +100,17 @@ func TestListFill(t *testing.T) {
 		want := []itemGroup{
 			{"Overdue · 1", []itemRow{{
 				itemRef:  itemRef{Kind: "tasks", ID: "t", Path: "/spaces/s/tasks/t", Href: "/spaces/s/tasks/t"},
-				Priority: "A", Title: "Overdue", Details: "+House", When: "Late · Dec 20", Late: true,
+				Priority: "A", Title: "Overdue", Details: "+House", Names: []string{"+House"}, When: "Late · Dec 20", Late: true,
 			}}},
 			{"Today · Mon, Dec 21", []itemRow{
 				{itemRef: event, Title: "Trip", When: "Until Dec 23"},
 				{itemRef: task, Priority: "B", Title: "Now"},
-				{itemRef: event, Title: "Party", Details: "@bar", When: "23:30 – Dec 22 01:00"},
+				{itemRef: event, Title: "Party", Details: "@bar", Names: []string{"@bar"}, When: "23:30 – Dec 22 01:00"},
 			}},
 			{"Tomorrow · Tue, Dec 22", []itemRow{{itemRef: moved, Title: "Moved", When: "14:00"}}},
 			{"Mon, Dec 28", []itemRow{{itemRef: sync, Title: "Sync", Facts: []planner.Fact{{Kind: planner.FactRepeats, Text: "every mon"}}, When: "10:30–11:00"}}},
 			{"Tue, Jan 19", []itemRow{{
-				itemRef: event, Title: "Last day", Details: "+End", When: "All day",
+				itemRef: event, Title: "Last day", Details: "+End", Names: []string{"+End"}, When: "All day",
 				Facts: []planner.Fact{{Kind: planner.FactStatus, Text: "tentative"}, {Kind: planner.FactLocation, Text: "Here"}},
 			}}},
 			{"Tue, Jun 1", []itemRow{{itemRef: task, Title: "Far"}}},
@@ -118,9 +119,13 @@ func TestListFill(t *testing.T) {
 		if !reflect.DeepEqual(p.Groups, want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", zone, p.Groups, want)
 		}
+		// Those of completed tasks would pile up.
+		if want := []string{"+End", "+House", "@bar"}; !slices.Equal(p.Names, want) {
+			t.Errorf("%s: got names %q, want %q", zone, p.Names, want)
+		}
 		done := itemRef{Kind: "tasks", Done: true}
 		if want := []itemRow{
-			{itemRef: done, Title: "Newer", When: "Done Dec 2", Struck: true},
+			{itemRef: done, Title: "Newer", Details: "+Old", Names: []string{"+Old"}, When: "Done Dec 2", Struck: true},
 			{itemRef: done, Title: "Older", When: "Done Dec 1", Struck: true},
 		}; !reflect.DeepEqual(p.Done, want) {
 			t.Errorf("%s:\ngot  %+v\nwant %+v", zone, p.Done, want)

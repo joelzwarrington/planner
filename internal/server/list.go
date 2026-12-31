@@ -27,6 +27,7 @@ type listPage struct {
 	Kind   string // "list", to share the navigation with calendarPage
 	Groups []itemGroup
 	Done   []itemRow // tasks
+	Names  []string  // projects and contexts in Groups, to filter by
 	Form   lineForm
 	Notice string
 
@@ -45,7 +46,8 @@ type itemRow struct {
 	itemRef
 	Priority string
 	Title    string
-	Details  string // projects and contexts
+	Details  string   // projects and contexts
+	Names    []string // the same, even if they're the title
 	Facts    []planner.Fact
 	When     string
 	Late     bool
@@ -197,7 +199,14 @@ func (p *listPage) fill(eventsText, tasksText string, now time.Time, clock plann
 			continue
 		}
 		p.Groups = append(p.Groups, itemGroup{groupTitle(g, today), rows})
+		for _, row := range rows {
+			p.Names = append(p.Names, row.Names...)
+		}
 	}
+	// Projects are first, as + sorts before @. They aren't by how common they are, so
+	// that they stay in place when items change.
+	slices.Sort(p.Names)
+	p.Names = slices.Compact(p.Names)
 	return nil
 }
 
@@ -218,9 +227,21 @@ func groupTitle(g planner.AgendaGroup, today time.Time) string {
 	return title
 }
 
+// prefixed returns projects and contexts as they're written in a line.
+func prefixed(projects, contexts []string) []string {
+	var names []string
+	for _, name := range projects {
+		names = append(names, "+"+name)
+	}
+	for _, name := range contexts {
+		names = append(names, "@"+name)
+	}
+	return names
+}
+
 // taskRow returns a task, without when it's due.
 func taskRow(t todotxt.Task) itemRow {
-	row := itemRow{Struck: t.Done}
+	row := itemRow{Struck: t.Done, Names: prefixed(t.Projects, t.Contexts)}
 	row.Title, row.Details = planner.TaskTitle(t)
 	if t.Priority != todotxt.NoPriority {
 		row.Priority = string(rune(t.Priority))
@@ -241,6 +262,7 @@ func eventRow(o calendartxt.Occurrence, events []calendartxt.Event, spaceID stri
 		itemRef: eventRef(events[o.Index], spaceID),
 		When:    planner.EventLabel(start, end, o.AllDay, now, now, clock),
 		Struck:  planner.EventOver(o, now),
+		Names:   prefixed(o.Projects, o.Contexts),
 	}
 	// The status and location are facts here.
 	named := o.Event

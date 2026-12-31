@@ -88,7 +88,7 @@ func TestDashboardTasks(t *testing.T) {
 				{Priority: "A", Title: "Now", When: "Today"},
 			}},
 			{"Priority B", []itemRow{
-				{Priority: "B", Title: "Tomorrow", Details: "+House @home", When: "Tue, Dec 22"},
+				{Priority: "B", Title: "Tomorrow", Details: "+House @home", Names: []string{"+House", "@home"}, When: "Tue, Dec 22"},
 				{Priority: "B", Title: "Later", When: "Feb 1, 2027"},
 				{Priority: "B", Title: "Whenever"},
 			}},

@@ -9,6 +9,12 @@
 {{- end}}
 {{define "content"}}
 {{- $path := printf "/spaces/%s" .Data.Space.ID}}
+{{- /* Its script shows it. */}}
+<div id="filters" role="group" aria-label="Filter by project or context" hidden>
+  {{- range .Data.Names}}
+  <button type="button" class="secondary" aria-pressed="false" data-name="{{.}}">{{names .}}</button>
+  {{- end}}
+</div>
 <div id="items" tabindex="-1" data-view="list" data-path="{{$path}}">
 {{- with .Data.Notice}}
 <p role="status">{{.}}</p>
@@ -73,7 +79,7 @@
 {{define "rows"}}
   <ul class="rows items">
     {{- range .}}
-    <li tabindex="-1"{{template "ref" .}}>
+    <li tabindex="-1"{{template "ref" .}} data-names="{{range $i, $name := .Names}}{{if $i}} {{end}}{{$name}}{{end}}">
       {{- if .Task}}
       <form method="post" action="{{.Path}}/done">
         <input type="hidden" name="done" value="{{not .Done}}">
