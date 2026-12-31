@@ -125,27 +125,23 @@ func (f *form) updatePicker(msg tea.KeyPressMsg) bool {
 	return false
 }
 
-// pick writes what's selected. It reports false if the user has written a value that
-// shouldn't be replaced, so that enter saves it. With always, that's only for a date
-// that isn't finished.
-func (f *form) pick(always bool) bool {
+// pick writes what's selected and closes the picker, unless there's more to pick. A
+// date that isn't finished stays as it is, instead of being replaced by today.
+func (f *form) pick() {
 	p, line := f.picker, f.input.Value()
 	if p.dates != nil {
 		value := planner.FormatDate(p.dates.Date())
-		unfinished := p.value != "" && p.value != value && !p.moved
-		if unfinished || p.value == value && !p.fromMenu && !always {
-			return false
+		if p.value != "" && p.value != value && !p.moved {
+			f.picker, f.closedAt = nil, p.start
+			return
 		}
 		f.setLine(f.format.Set(line, p.slot, value))
-		return true
+		return
 	}
 	choice := p.choices[p.selected]
 	if choice.Field == nil {
-		if choice.Value == p.value && !p.fromMenu && !always {
-			return false
-		}
 		f.setLine(f.format.Set(line, p.slot, choice.Value))
-		return true
+		return
 	}
 
 	f.setLine(f.format.Add(line, p.start, p.end, *choice.Field))
@@ -155,7 +151,6 @@ func (f *form) pick(always bool) bool {
 			f.picker.withoutCursor = p.start
 		}
 	}
-	return true
 }
 
 // setLine replaces the line, after which there's nothing to pick.

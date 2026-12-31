@@ -173,6 +173,19 @@ func TestPickName(t *testing.T) {
 	}
 	checkLine(t, run(t, m, press("tab")), "Call +Family |")
 
+	// Enter picks a name that's typed in full, and only saves after that.
+	before := readTasks(t)
+	full := inForm(t, modeList, "Call +Family")
+	typed := run(t, full, enter)
+	checkLine(t, typed, "Call +Family |")
+	if got := readTasks(t); got != before {
+		t.Errorf("enter saved while the picker was open: %q", got)
+	}
+	// Ctrl+s is only for saving.
+	if saved := run(t, full, ctrlS); saved.form.isDraft() || !strings.Contains(readTasks(t), "Call +Family\n") {
+		t.Errorf("ctrl+s didn't save: %q", readTasks(t))
+	}
+
 	// A new name can be typed, also if it's the start of another.
 	checkLine(t, typeText(t, m, "un "), "Call +fun |")
 	m = update(t, m, esc)
@@ -216,8 +229,23 @@ func TestPickDate(t *testing.T) {
 	if m = typeText(t, m, "3"); !strings.Contains(screen(m), "February 2027") {
 		t.Errorf("got:\n%s", screen(m))
 	}
+	m = run(t, m, enter)
+	checkLine(t, m, "Call due:2027-02-03 |")
+	if got := readTasks(t); got != "" {
+		t.Errorf("enter saved while the calendar was open: %q", got)
+	}
 	if m = run(t, m, enter); m.form.isDraft() || !strings.Contains(readTasks(t), "Call due:2027-02-03\n") {
 		t.Errorf("enter didn't save a date that was typed: %q", readTasks(t))
+	}
+
+	// One that isn't finished is kept, and not replaced by today.
+	for _, k := range []tea.KeyPressMsg{enter, press("tab")} {
+		m = run(t, inForm(t, modeList, "Call due:2027-02"), k)
+		checkLine(t, m, "Call due:2027-02|")
+		if m.form.picker != nil || m.form.err != nil {
+			t.Errorf("%s didn't only close the calendar", k)
+		}
+		shows(t, m, "invalid date")
 	}
 
 	// There's never a second one.

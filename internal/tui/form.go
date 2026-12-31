@@ -295,13 +295,12 @@ func (m model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		f.closePicker()
 		m.layout()
 		return m, nil
-	case f.picker != nil && key.Matches(msg, m.formKeys.Pick) && f.pick(msg.Code == tea.KeyTab):
+	case f.picker != nil && key.Matches(msg, m.formKeys.Pick):
+		f.pick()
 		m.layout()
 		return m, nil
 	case key.Matches(msg, m.formKeys.Switch):
-		if f.picker == nil { // or else it's for that
-			m.leaveForm()
-		}
+		m.leaveForm()
 		return m, nil
 	case key.Matches(msg, m.formKeys.Save) && !f.unchanged():
 		cmd := f.save()
