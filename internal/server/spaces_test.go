@@ -30,7 +30,7 @@ func TestSpaceMenu(t *testing.T) {
 	for _, test := range []struct{ path, label, suffix string }{
 		{path, "&lt;work&gt;", ""},
 		{path + "/calendar", "&lt;work&gt;", "/calendar"},
-		{path + "/tasks/edit?id=a", "&lt;work&gt;", ""},
+		{path + "/tasks/a", "&lt;work&gt;", ""},
 		{"/spaces", "Choose a space", ""},
 		{"/settings", "Choose a space", ""},
 	} {

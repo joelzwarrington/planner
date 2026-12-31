@@ -40,8 +40,8 @@ func readLineForm(r *http.Request, kind string) lineForm {
 		Line:     strings.TrimSpace(lineBreaks.Replace(r.PostFormValue("line"))),
 		Focus:    true,
 		Kind:     kind,
-		ID:       r.PostFormValue("id"),
-		Replaces: r.PostFormValue("replaces"),
+		ID:       r.PathValue("id"),
+		Replaces: r.FormValue("replaces"),
 		Revision: r.PostFormValue("revision"),
 	}
 }
@@ -62,6 +62,14 @@ func (f *lineForm) describe(item syncer.Item) error {
 	f.Name, _ = planner.EventTitle(events[i])
 	f.Repeats = events[i].Repeat != nil || len(events[i].Also) > 0
 	return nil
+}
+
+// Action returns the path that the form is sent to.
+func (f lineForm) Action(spaceID string) string {
+	if f.Kind == "" {
+		return spacePath(spaceID)
+	}
+	return itemRef{Kind: f.Kind, ID: f.ID, Replaces: f.Replaces}.in(spaceID).Href
 }
 
 func (f lineForm) IsEvent() bool {
@@ -225,16 +233,11 @@ func (s *Server) writeItem(r *http.Request, userID, spaceID, kind, id, revision,
 // editPage shows the list with an item in the form.
 func (s *Server) editPage(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-		query := r.URL.Query()
-		if query.Get("id") == "" { // it's lost when signing in
-			redirectToList(w, r, spaceID, "")
-			return nil
-		}
-		item, err := s.db.Item(r.Context(), spaceID, kind, query.Get("id"))
+		item, err := s.db.Item(r.Context(), spaceID, kind, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		form := lineForm{Kind: kind, ID: item.ID, Replaces: query.Get("replaces"), Revision: item.Revision}
+		form := lineForm{Kind: kind, ID: item.ID, Replaces: r.FormValue("replaces"), Revision: item.Revision}
 		if err := form.describe(item); err != nil {
 			return err
 		}
@@ -330,7 +333,7 @@ func eventsText(events []calendartxt.Event) string {
 // setTaskDone changes the current revision of a task, as it doesn't matter if the
 // user saw an older one.
 func (s *Server) setTaskDone(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-	item, err := s.db.Item(r.Context(), spaceID, planner.KindTasks, r.PostFormValue("id"))
+	item, err := s.db.Item(r.Context(), spaceID, planner.KindTasks, r.PathValue("id"))
 	if err != nil {
 		return err
 	}

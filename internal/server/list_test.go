@@ -34,7 +34,7 @@ func TestListPage(t *testing.T) {
 			t.Fatal(err)
 		}
 		res := get(t, b, path)
-		for _, want := range []string{"&lt;b&gt;", `data-revision="` + item.Revision + `"`, `href="` + path + "/" + kind + `/edit?id=a"`} {
+		for _, want := range []string{"&lt;b&gt;", `data-revision="` + item.Revision + `"`, `href="` + path + "/" + kind + `/a"`} {
 			if !strings.Contains(res.Body, want) {
 				t.Errorf("%s: %s isn't on the page", kind, want)
 			}
@@ -93,12 +93,12 @@ func TestListFill(t *testing.T) {
 		if !strings.HasPrefix(p.Notice, "Saved Too late on Jan 20, 2027") {
 			t.Errorf("%s: got notice %q", zone, p.Notice)
 		}
-		sync := itemRef{Kind: "events", ID: "s", Path: "/spaces/s/events", Href: "/spaces/s/events/edit?id=s", Repeats: true}
-		moved := itemRef{Kind: "events", ID: "s", Replaces: "2026-12-21", Path: "/spaces/s/events", Href: "/spaces/s/events/edit?id=s&replaces=2026-12-21"}
+		sync := itemRef{Kind: "events", ID: "s", Path: "/spaces/s/events/s", Href: "/spaces/s/events/s", Repeats: true}
+		moved := itemRef{Kind: "events", ID: "s", Replaces: "2026-12-21", Path: "/spaces/s/events/s", Href: "/spaces/s/events/s?replaces=2026-12-21"}
 		event, task := itemRef{Kind: "events"}, itemRef{Kind: "tasks"}
 		want := []itemGroup{
 			{"Overdue · 1", []itemRow{{
-				itemRef:  itemRef{Kind: "tasks", ID: "t", Path: "/spaces/s/tasks", Href: "/spaces/s/tasks/edit?id=t"},
+				itemRef:  itemRef{Kind: "tasks", ID: "t", Path: "/spaces/s/tasks/t", Href: "/spaces/s/tasks/t"},
 				Priority: "A", Title: "Overdue", Details: "+House", When: "Late · Dec 20", Late: true,
 			}}},
 			{"Today · Mon, Dec 21", []itemRow{

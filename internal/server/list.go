@@ -79,12 +79,11 @@ func (r itemRef) in(spaceID string) itemRef {
 	if r.ID == "" {
 		return r
 	}
-	query := url.Values{"id": {r.ID}}
+	r.Path = spacePath(spaceID) + "/" + r.Kind + "/" + url.PathEscape(r.ID)
+	r.Href = r.Path
 	if r.Replaces != "" {
-		query.Set("replaces", r.Replaces)
+		r.Href += "?" + url.Values{"replaces": {r.Replaces}}.Encode()
 	}
-	r.Path = spacePath(spaceID) + "/" + r.Kind
-	r.Href = r.Path + "/edit?" + query.Encode()
 	return r
 }
 
@@ -273,7 +272,7 @@ var errChanged = &statusError{status: http.StatusConflict, message: "it was chan
 // deleteFromPage deletes a task, or an event with all of its repeats.
 func (s *Server) deleteFromPage(kind string) memberHandler {
 	return func(w http.ResponseWriter, r *http.Request, userID, spaceID string) error {
-		id, revision := r.PostFormValue("id"), r.PostFormValue("revision")
+		id, revision := r.PathValue("id"), r.PostFormValue("revision")
 		item, err := s.db.Item(r.Context(), spaceID, kind, id)
 		if err != nil {
 			return err
@@ -284,7 +283,7 @@ func (s *Server) deleteFromPage(kind string) memberHandler {
 		var rest *string // of the item
 		op := syncer.Delete
 		if kind == planner.KindEvents {
-			events, i, err := findEvent(item, r.PostFormValue("replaces"))
+			events, i, err := findEvent(item, r.FormValue("replaces"))
 			if err != nil {
 				return err
 			}

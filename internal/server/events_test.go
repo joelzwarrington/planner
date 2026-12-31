@@ -105,11 +105,11 @@ func TestChangeEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := "/spaces/" + spaces[0].ID
-	path := list + "/events"
+	edit := list + "/events/a%2Fb@c"
 	provider := client.Provider(spaces[0].ID, planner.KindEvents)
-	const series = `2030-01-07 10:00-11:00 Sync <1> +Work tz:Europe/Paris every:week count:5 url:https://example.com id:a@b
-2030-01-15 14:00 Moved tz:Europe/Paris id:a@b replaces:2030-01-14`
-	first, err := provider.Put(t.Context(), syncer.Item{ID: "a@b", Text: series})
+	const series = `2030-01-07 10:00-11:00 Sync <1> +Work tz:Europe/Paris every:week count:5 url:https://example.com id:a/b@c
+2030-01-15 14:00 Moved tz:Europe/Paris id:a/b@c replaces:2030-01-14`
+	first, err := provider.Put(t.Context(), syncer.Item{ID: "a/b@c", Text: series})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,22 +122,24 @@ func TestChangeEvents(t *testing.T) {
 		return changes.Items[0]
 	}
 
-	edit := path + "/edit"
-	res := get(t, b, edit+"?id=a%40b")
+	res := get(t, b, edit)
 	shown, _, _ := strings.Cut(series, " id:")
 	if got := lineIn(t, res); got != shown || !strings.Contains(res.Body, "all its repeats") || !strings.Contains(res.Body, first.Revision) {
 		t.Errorf("got line %q, want %q: %+v", got, shown, res)
 	}
-	res = get(t, b, edit+"?id=a%40b&replaces=2030-01-14")
+	res = get(t, b, edit+"?replaces=2030-01-14")
 	if got, want := lineIn(t, res), "2030-01-15 14:00 Moved tz:Europe/Paris replaces:2030-01-14"; got != want || strings.Contains(res.Body, `data-field="every"`) {
 		t.Errorf("the page of one that was moved: got line %q, want %q: %+v", got, want, res)
 	}
-	if res := get(t, b, edit+"?id=a%40b&replaces=2030-01-21"); res.Status != http.StatusNotFound {
+	if want := `action="` + edit + `?replaces=2030-01-14"`; !strings.Contains(res.Body, want) {
+		t.Errorf("the page of one that was moved: missing %s", want)
+	}
+	if res := get(t, b, edit+"?replaces=2030-01-21"); res.Status != http.StatusNotFound {
 		t.Errorf("one that wasn't moved: got %+v", res)
 	}
 
 	fields := func(revision, line string) []string {
-		return []string{"id", "a@b", "revision", revision, "line", line}
+		return []string{"revision", revision, "line", line}
 	}
 	res = post(t, b, edit, fields(first.Revision, "2030-01-07 10:00 Sync every:week until:2030-01-01")...)
 	if res.Status != http.StatusBadRequest || !strings.Contains(res.Body, "all its repeats") {
@@ -150,11 +152,11 @@ func TestChangeEvents(t *testing.T) {
 		}
 	}
 	res = post(t, b, edit, fields(first.Revision, "2030-01-07 10:30-11:00 Standup +Work tz:Europe/Paris every:week")...)
-	if res.Status != http.StatusOK || res.Path != list+"?saved=a%40b" {
+	if res.Status != http.StatusOK || res.Path != list+"?saved=a%2Fb%40c" {
 		t.Errorf("got %+v", res)
 	}
 	changed := current()
-	for _, want := range []string{"2030-01-07 10:30-11:00", "Standup", "tz:Europe/Paris", "every:week", " id:a@b\n2030-01-15 14:00 Moved"} {
+	for _, want := range []string{"2030-01-07 10:30-11:00", "Standup", "tz:Europe/Paris", "every:week", " id:a/b@c\n2030-01-15 14:00 Moved"} {
 		if !strings.Contains(changed.Text, want) {
 			t.Errorf("%q isn't in %s", want, changed.Text)
 		}
@@ -166,22 +168,22 @@ func TestChangeEvents(t *testing.T) {
 
 	allowMore(s)
 	other := signedUp(t, url)
-	for _, p := range []string{edit, path + "/delete"} {
+	for _, p := range []string{edit, edit + "/delete"} {
 		if res := post(t, other, p, fields(changed.Revision, "2030-01-07 Stolen")...); res.Status != http.StatusNotFound {
 			t.Errorf("%s as another user: got %+v", p, res)
 		}
 	}
 
 	// Without the one that was moved, the series must not have it on its old date.
-	if res := post(t, b, path+"/delete", "id", "a@b", "replaces", "2030-01-14", "revision", first.Revision); res.Status != http.StatusConflict {
+	if res := post(t, b, edit+"/delete", "replaces", "2030-01-14", "revision", first.Revision); res.Status != http.StatusConflict {
 		t.Errorf("deleting an older revision: got %+v", res)
 	}
-	post(t, b, path+"/delete", "id", "a@b", "replaces", "2030-01-14", "revision", changed.Revision)
+	post(t, b, edit+"/delete", "replaces", "2030-01-14", "revision", changed.Revision)
 	left := current()
 	if strings.Contains(left.Text, "Moved") || !strings.Contains(left.Text, "except:2030-01-14") {
 		t.Errorf("got %s", left.Text)
 	}
-	post(t, b, path+"/delete", "id", "a@b", "revision", left.Revision)
+	post(t, b, edit+"/delete", "revision", left.Revision)
 	if changes, err := provider.Changes(t.Context(), ""); err != nil || len(changes.Items) != 0 {
 		t.Errorf("after deleting: got %+v, %v", changes, err)
 	}

@@ -167,8 +167,10 @@ async function refresh(key = selected && keyOf(selected)) {
   select(row, hadFocus);
 }
 
+const pathOf = (kind, id) => `${path}/${kind}/${encodeURIComponent(id)}`;
+
 async function setDone(id, done) {
-  if (!(await send(`${path}/tasks/done`, { id, done }))) return;
+  if (!(await send(`${pathOf("tasks", id)}/done`, { done }))) return;
   if (!inCalendar) lineForm.changed(id);
   if (done) undo.push(id);
   else if (undo.includes(id)) undo.splice(undo.lastIndexOf(id), 1);
@@ -182,8 +184,7 @@ async function setDone(id, done) {
 items.addEventListener("submit", (e) => {
   if (!e.target.querySelector(".check")) return;
   e.preventDefault();
-  const fields = new FormData(e.target);
-  setDone(fields.get("id"), fields.get("done") === "true");
+  setDone(e.target.closest("li").dataset.id, new FormData(e.target).get("done") === "true");
 });
 
 const deletion = document.querySelector("#delete");
@@ -201,7 +202,7 @@ function askToDelete(item, title, leave = false) {
 deletion.addEventListener("close", async () => {
   if (deletion.returnValue !== "delete") return;
   const { kind, id, replaces, revision, leave } = deleting;
-  const deleted = await send(`${path}/${kind}/delete`, { id, replaces, revision });
+  const deleted = await send(`${pathOf(kind, id)}/delete`, { replaces, revision });
   if (deleted && leave) {
     location.assign(path);
     return;

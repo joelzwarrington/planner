@@ -44,10 +44,8 @@
       <p>It's now: <strong>{{.}}</strong></p>
       {{- end}}
       <div class="picker" id="picker" hidden></div>
-      <form class="add" method="post" action="{{$path}}{{with .Kind}}/{{.}}/edit{{end}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-replaces="{{.Replaces}}" data-revision="{{.Revision}}" data-original="{{.Original}}" data-name="{{.Name}}"{{if .Repeats}} data-repeats{{end}}{{if .Current}} data-conflict{{end}}{{if .Focus}} data-focus{{end}}>
+      <form class="add" method="post" action="{{.Action $.Data.Space.ID}}" data-kind="{{.Kind}}" data-id="{{.ID}}" data-replaces="{{.Replaces}}" data-revision="{{.Revision}}" data-original="{{.Original}}" data-name="{{.Name}}"{{if .Repeats}} data-repeats{{end}}{{if .Current}} data-conflict{{end}}{{if .Focus}} data-focus{{end}}>
         {{- if .Kind}}
-        <input type="hidden" name="id" value="{{.ID}}">
-        <input type="hidden" name="replaces" value="{{.Replaces}}">
         <input type="hidden" name="revision" value="{{.Revision}}">
         {{- end}}
         <div class="line">
@@ -78,7 +76,6 @@
     <li tabindex="-1"{{template "ref" .}}>
       {{- if .Task}}
       <form method="post" action="{{.Path}}/done">
-        <input type="hidden" name="id" value="{{.ID}}">
         <input type="hidden" name="done" value="{{not .Done}}">
         <button class="check" aria-label="{{if .Done}}Mark as not done{{else}}Mark as done{{end}}: {{.Title}}">{{if .Done}}✓{{end}}</button>
       </form>

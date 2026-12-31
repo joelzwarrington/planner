@@ -107,11 +107,11 @@ func (s *Server) handleWeb() {
 	page("GET /spaces/{space}/dashboard", s.inSpace(s.dashboardPage))
 	for _, kind := range []string{planner.KindTasks, planner.KindEvents} {
 		page("GET /spaces/{space}/"+kind, s.inSpace(s.oldListPage))
-		page("GET /spaces/{space}/"+kind+"/edit", s.inSpace(s.editPage(kind)))
-		page("POST /spaces/{space}/"+kind+"/edit", s.inSpace(s.editItem(kind)))
-		page("POST /spaces/{space}/"+kind+"/delete", s.inSpace(s.deleteFromPage(kind)))
+		page("GET /spaces/{space}/"+kind+"/{id}", s.inSpace(s.editPage(kind)))
+		page("POST /spaces/{space}/"+kind+"/{id}", s.inSpace(s.editItem(kind)))
+		page("POST /spaces/{space}/"+kind+"/{id}/delete", s.inSpace(s.deleteFromPage(kind)))
 	}
-	page("POST /spaces/{space}/tasks/done", s.inSpace(s.setTaskDone))
+	page("POST /spaces/{space}/tasks/{id}/done", s.inSpace(s.setTaskDone))
 	page("GET /spaces/{space}/settings", s.inSpace(s.spaceSettingsPage))
 	page("POST /spaces/{space}/members/remove", s.signedIn(s.ownSpace(s.removeMember)))
 	page("POST /spaces/{space}/leave", s.inSpace(s.leave))
@@ -302,7 +302,11 @@ func safeNext(next string) string {
 	case u.Path == "/join":
 		return "/join?" + url.Values{"code": {u.Query().Get("code")}}.Encode()
 	case u.Path == settingsPath, strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
-		return (&url.URL{Path: u.Path}).String()
+		next := u.EscapedPath() // as IDs can have slashes
+		if date := u.Query().Get("replaces"); date != "" {
+			next += "?" + url.Values{"replaces": {date}}.Encode()
+		}
+		return next
 	}
 	return spacesPath
 }
