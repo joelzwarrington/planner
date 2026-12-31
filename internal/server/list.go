@@ -45,7 +45,8 @@ type itemRow struct {
 	itemRef
 	Priority string
 	Title    string
-	Details  string // such as projects and contexts
+	Details  string // projects and contexts
+	Facts    []planner.Fact
 	When     string
 	Late     bool
 	Struck   bool
@@ -173,7 +174,11 @@ func (p *listPage) fill(eventsText, tasksText string, now time.Time, clock plann
 				rows = append(rows, eventRow(*item.Event, events, p.Space.ID, now, clock))
 				continue
 			}
-			row := taskRow(*item.Task)
+			task := *item.Task
+			description, facts := planner.TaskFacts(task)
+			task.Description = description
+			row := taskRow(task)
+			row.Facts = facts
 			row.itemRef = taskRef(*item.Task, p.Space.ID)
 			switch g.Kind {
 			case planner.AgendaCompleted:
@@ -237,7 +242,11 @@ func eventRow(o calendartxt.Occurrence, events []calendartxt.Event, spaceID stri
 		When:    planner.EventLabel(start, end, o.AllDay, now, now, clock),
 		Struck:  o.Status == calendartxt.Cancelled,
 	}
-	row.Title, row.Details = planner.EventTitle(o.Event)
+	// The status and location are facts here.
+	named := o.Event
+	named.Status, named.Location = "", ""
+	row.Title, row.Details = planner.EventTitle(named)
+	row.Facts = planner.EventFacts(o.Event, events[o.Index])
 	return row
 }
 

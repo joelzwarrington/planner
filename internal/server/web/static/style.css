@@ -131,6 +131,14 @@ small { display: block; font-size: 12.5px; font-weight: 400; }
 .items [data-edit] { cursor: pointer; }
 .items .selected .title { font-weight: 700; }
 .items .details { font: 400 12.5px var(--mono); }
+/* What else is known about an item, on a line of its own */
+.items .facts { display: flex; flex: 0 0 100%; flex-wrap: wrap; gap: 2px 16px; color: var(--muted); font: 400 12.5px/20px var(--mono); }
+.items .selected .facts { color: inherit; } /* for contrast */
+.facts > * { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(100%, 44ch); }
+.facts svg { flex: none; }
+.facts span span, .facts a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.items .facts a { color: var(--ink); }
+.facts a span { text-decoration: underline 1px; text-underline-offset: 3px; }
 .time, .when { color: var(--date); }
 .project { color: var(--project); }
 .context { color: var(--context); }
@@ -317,6 +325,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .items li > div { display: block; }
   .items .priority { width: 22px; margin-right: 6px; }
   .items .details { display: block; margin-top: 3px; }
+  .items .facts { margin-top: 3px; }
+  .items .facts a { margin: -6px 0; padding: 6px 0; } /* easier to tap */
   .bar { padding: 10px 16px; }
   #search { flex: 1 0 100%; }
   .views { flex: 1 0 100%; order: -1; margin: 0 0 6px; } /* in the same place in each view */

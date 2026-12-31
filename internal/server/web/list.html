@@ -86,9 +86,18 @@
         {{- with .Priority}}<span class="boxed priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
         <span class="title">{{if .Href}}<a href="{{.Href}}">{{end}}{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{if .Href}}</a>{{end}}</span>
         {{- with .Details}}<span class="details">{{names .}}</span>{{end}}
+        {{- with .Facts}}
+        <div class="facts">
+          {{- range .}}
+          {{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noreferrer">{{template "fact" .}}</a>{{else}}<span title="{{.Text}}">{{template "fact" .}}</span>{{end}}
+          {{- end}}
+        </div>
+        {{- end}}
       </div>
       {{- if and .Task .When}}<span class="when{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
     </li>
     {{- end}}
   </ul>
 {{- end}}
+{{define "fact"}}<svg width="12" height="12" viewBox="0 0 16 16" role="img" aria-label="{{.Kind}}"><path d="{{template "facticon" .Kind}}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square"/></svg><span>{{.Text}}</span>{{end}}
+{{define "facticon"}}{{if eq . "status"}}M5 5.5v-3h6v5H8V10M8 13v.5{{else if eq . "repeats"}}M3 7V4h10M10.5 1.5L13 4l-2.5 2.5M13 9v3H3M5.5 9.5L3 12l2.5 2.5{{else if eq . "location"}}M8 14.5L3.5 9V2h9v7zM7.5 5.5h1{{else if eq . "link"}}M6 3H3v10h10v-3M9 3h4v4M13 3L7 9{{else if eq . "people"}}M5.5 2.5h5v5h-5zM2.5 14v-3.5h11V14{{else if eq . "notes"}}M2 4h12M2 8h12M2 12h7{{else if eq . "attachment"}}M12 5v9H4V2h5v9H7V5{{else if eq . "reminder"}}M4 11V3h8v8M2 11.5h12M7 14.5h2{{else if eq . "visibility"}}M3 7h10v7H3zM5 7V2.5h6V7{{else if eq . "free"}}M2.5 2.5h11v11h-11zM13 3L3 13{{end}}{{end}}

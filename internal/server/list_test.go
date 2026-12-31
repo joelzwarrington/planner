@@ -26,15 +26,15 @@ func TestListPage(t *testing.T) {
 	}
 	today := planner.FormatDate(planner.Today())
 	for kind, text := range map[string]string{
-		planner.KindTasks:  "(A) <b>Task +Home id:a",
-		planner.KindEvents: today + " <b>Event +Home every:day id:a",
+		planner.KindTasks:  "(A) <b>Task +Home url:https://example.com/a id:a",
+		planner.KindEvents: today + " <b>Event +Home every:day url:https://example.com/a id:a",
 	} {
 		item, err := client.Provider(spaces[0].ID, kind).Put(t.Context(), syncer.Item{ID: "a", Text: text})
 		if err != nil {
 			t.Fatal(err)
 		}
 		res := get(t, b, path)
-		for _, want := range []string{"&lt;b&gt;", `data-revision="` + item.Revision + `"`, `href="` + path + "/" + kind + `/a"`} {
+		for _, want := range []string{"&lt;b&gt;", `data-revision="` + item.Revision + `"`, `href="` + path + "/" + kind + `/a"`, `<a href="https://example.com/a"`} {
 			if !strings.Contains(res.Body, want) {
 				t.Errorf("%s: %s isn't on the page", kind, want)
 			}
@@ -70,7 +70,7 @@ func TestListFill(t *testing.T) {
 		"2026-12-14 10:30-11:00 Sync every:mon until:2026-12-28 id:s",
 		"2026-12-22 14:00 Moved id:s replaces:2026-12-21",
 		"2026-12-21 23:30..2026-12-22 01:00 Party @bar",
-		"2027-01-19 Last day",
+		"2027-01-19 Last day loc:Here status:tentative +End",
 		"2027-01-20 Too late id:late",
 	}, "\n")
 	tasks := strings.Join([]string{
@@ -107,8 +107,11 @@ func TestListFill(t *testing.T) {
 				{itemRef: event, Title: "Party", Details: "@bar", When: "23:30 – Dec 22 01:00"},
 			}},
 			{"Tomorrow · Tue, Dec 22", []itemRow{{itemRef: moved, Title: "Moved", When: "14:00"}}},
-			{"Mon, Dec 28", []itemRow{{itemRef: sync, Title: "Sync", When: "10:30–11:00"}}},
-			{"Tue, Jan 19", []itemRow{{itemRef: event, Title: "Last day", When: "All day"}}},
+			{"Mon, Dec 28", []itemRow{{itemRef: sync, Title: "Sync", Facts: []planner.Fact{{Kind: planner.FactRepeats, Text: "every mon"}}, When: "10:30–11:00"}}},
+			{"Tue, Jan 19", []itemRow{{
+				itemRef: event, Title: "Last day", Details: "+End", When: "All day",
+				Facts: []planner.Fact{{Kind: planner.FactStatus, Text: "tentative"}, {Kind: planner.FactLocation, Text: "Here"}},
+			}}},
 			{"Tue, Jun 1", []itemRow{{itemRef: task, Title: "Far"}}},
 			{"No date · 1", []itemRow{{itemRef: task, Title: "No date"}}},
 		}

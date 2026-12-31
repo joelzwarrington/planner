@@ -84,7 +84,7 @@ function addMonths(date, n) {
 items.addEventListener("click", (e) => {
   const row = e.target.closest("li");
   if (!row || inCalendar) return;
-  if (e.target.closest("button")) return;
+  if (e.target.closest("button, .facts a")) return;
   if (e.target.closest("a")) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
