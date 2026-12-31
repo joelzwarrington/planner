@@ -29,11 +29,11 @@ function rows() {
   return [...items.querySelectorAll("li")].filter((li) => !li.hidden && !li.closest(".completed:not([open])"));
 }
 
-function select(row, focus = true) {
+function select(row, focus = true, scroll = true) {
   selected?.classList.remove("selected");
   selected = row ?? null;
   selected?.classList.add("selected");
-  if (focus) selected?.focus();
+  if (focus) selected?.focus({ preventScroll: !scroll });
 }
 
 function selectDay(date) {
@@ -129,8 +129,9 @@ async function send(action, fields) {
 const keyOf = (row) => JSON.stringify([row.dataset.kind, row.dataset.id, row.dataset.replaces]);
 
 // refresh gets the items again. It selects the item with the key again, or else what
-// took its place, which gets the focus if the list had it or with focus.
-async function refresh(key = selected && keyOf(selected), focus = false) {
+// took its place, which gets the focus if the list had it or with focus. That scrolls to
+// it, unless scroll is false.
+async function refresh(key = selected && keyOf(selected), focus = false, scroll = true) {
   const request = ++latest;
   // The address can be of an item that was deleted.
   const next = await fetch(inCalendar ? location.href : path)
@@ -165,7 +166,7 @@ async function refresh(key = selected && keyOf(selected), focus = false) {
     while (i > 0 && after[i].closest(".completed")) i--;
     row = after[i];
   }
-  select(row, hadFocus);
+  select(row, hadFocus, scroll);
 }
 
 const pathOf = (kind, id) => `${path}/${kind}/${encodeURIComponent(id)}`;
@@ -179,7 +180,8 @@ async function setDone(id, done) {
   if (!done) await refresh(key, left);
   // In the list, the next one is selected instead of the one that's done.
   else if (!inCalendar && selected && keyOf(selected) === key) await refresh(null, left);
-  else await refresh(undefined, left);
+  // Another one can be selected, which may be far from the one that was clicked on.
+  else await refresh(undefined, left, false);
 }
 
 items.addEventListener("submit", (e) => {
