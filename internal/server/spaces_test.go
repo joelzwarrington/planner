@@ -42,6 +42,9 @@ func TestSpaceMenu(t *testing.T) {
 		if _, body, _ := strings.Cut(res.Body, "<body>"); strings.HasPrefix(strings.TrimSpace(body), `<a class="skip`) != inView {
 			t.Errorf("%s: whether it starts with a link to skip to the items isn't %t", test.path, inView)
 		}
+		if strings.Contains(res.Body, `id="show-help"`) != inView || strings.Contains(res.Body, `<dialog id="help"`) != inView {
+			t.Errorf("%s: whether it has a button for the keys isn't %t", test.path, inView)
+		}
 		if !strings.Contains(res.Body, `href="/spaces">All spaces</a>`) {
 			t.Errorf("%s: the menu doesn't link to all spaces", test.path)
 		}

@@ -1,4 +1,7 @@
 {{define "ref"}} data-kind="{{.Kind}}" data-id="{{.ID}}" data-replaces="{{.Replaces}}" data-revision="{{.Revision}}"{{with .Href}} data-edit="{{.}}"{{end}}{{if .Done}} data-done{{end}}{{if .Repeats}} data-repeats{{end}}{{end}}
+{{define "keysbutton"}}
+        <button type="button" class="icon" id="show-help" aria-label="Keys" aria-haspopup="dialog" aria-keyshortcuts="?" title="Keys (?)" hidden>?</button>
+{{- end}}
 {{define "keys"}}
 {{- $calendar := eq .Kind "calendar"}}
 <dialog id="help" aria-labelledby="help-title">
@@ -26,6 +29,7 @@
     <div><dt><kbd>/</kbd> in the form</dt><dd>Add something, such as a due date</dd></div>
     {{- end}}
     <div><dt><kbd>m</kbd></dt><dd>Switch to the {{if $calendar}}list{{else}}calendar{{end}}</dd></div>
+    <div><dt><kbd>←</kbd> <kbd>→</kbd> on a view's link</dt><dd>Switch to the view next to it</dd></div>
     <div><dt><kbd>?</kbd></dt><dd>Show these keys</dd></div>
     <div><dt><kbd>Esc</kbd></dt><dd>Leave a field, cancel editing, or close this</dd></div>
   </dl>

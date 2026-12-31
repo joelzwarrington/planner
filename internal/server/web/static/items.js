@@ -257,6 +257,9 @@ if (search) {
 // Keys
 
 const help = document.querySelector("#help");
+const showHelp = document.querySelector("#show-help");
+showHelp.hidden = false;
+showHelp.addEventListener("click", () => help.showModal());
 
 function newItem() {
   if (inCalendar) {
