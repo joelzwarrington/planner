@@ -129,8 +129,8 @@ async function send(action, fields) {
 const keyOf = (row) => JSON.stringify([row.dataset.kind, row.dataset.id, row.dataset.replaces]);
 
 // refresh gets the items again. It selects the item with the key again, or else what
-// took its place.
-async function refresh(key = selected && keyOf(selected)) {
+// took its place, which gets the focus if the list had it or with focus.
+async function refresh(key = selected && keyOf(selected), focus = false) {
   const request = ++latest;
   // The address can be of an item that was deleted.
   const next = await fetch(inCalendar ? location.href : path)
@@ -146,7 +146,7 @@ async function refresh(key = selected && keyOf(selected)) {
   const place = before.indexOf(selected);
   // An event that repeats has several rows.
   const nth = before.slice(0, Math.max(place, 0)).filter((row) => keyOf(row) === key).length;
-  const hadFocus = items.contains(document.activeElement);
+  const hadFocus = focus || items.contains(document.activeElement);
   const open = completed()?.open;
   const wasSelected = selected;
   selected = null;
@@ -156,12 +156,12 @@ async function refresh(key = selected && keyOf(selected)) {
   if (search?.value) filter();
   if (day) cell(day)?.classList.add("selected");
 
-  if (!wasSelected) return;
+  if (!wasSelected && !focus) return;
   const after = rows();
   const same = key ? after.filter((row) => keyOf(row) === key) : [];
   let row = same[Math.min(nth, same.length - 1)];
   if (!row && !inCalendar) {
-    let i = Math.min(place, after.length - 1);
+    let i = Math.min(Math.max(place, 0), after.length - 1);
     while (i > 0 && after[i].closest(".completed")) i--;
     row = after[i];
   }
@@ -172,14 +172,14 @@ const pathOf = (kind, id) => `${path}/${kind}/${encodeURIComponent(id)}`;
 
 async function setDone(id, done) {
   if (!(await send(`${pathOf("tasks", id)}/done`, { done }))) return;
-  if (!inCalendar) lineForm.changed(id);
+  const left = !inCalendar && (await lineForm.leave({ id, replaces: "" }));
   if (done) undo.push(id);
   else if (undo.includes(id)) undo.splice(undo.lastIndexOf(id), 1);
   const key = keyOf({ dataset: { kind: "tasks", id, replaces: "" } });
-  if (!done) await refresh(key);
+  if (!done) await refresh(key, left);
   // In the list, the next one is selected instead of the one that's done.
-  else if (!inCalendar && selected && keyOf(selected) === key) await refresh(null);
-  else await refresh();
+  else if (!inCalendar && selected && keyOf(selected) === key) await refresh(null, left);
+  else await refresh(undefined, left);
 }
 
 items.addEventListener("submit", (e) => {
@@ -191,10 +191,9 @@ items.addEventListener("submit", (e) => {
 const deletion = document.querySelector("#delete");
 let deleting = null; // the data of an item
 
-// askToDelete is given what a row has in its dataset. With leave, the page is for
-// that item, so it goes to the list afterwards.
-function askToDelete(item, title, leave = false) {
-  deleting = { ...item, leave };
+// askToDelete is given what a row has in its dataset.
+function askToDelete(item, title) {
+  deleting = { ...item };
   deletion.querySelector("p").textContent = `Delete ${"repeats" in deleting ? "all repeats of " : ""}“${title}”?`;
   deletion.returnValue = "";
   deletion.showModal();
@@ -202,14 +201,10 @@ function askToDelete(item, title, leave = false) {
 
 deletion.addEventListener("close", async () => {
   if (deletion.returnValue !== "delete") return;
-  const { kind, id, replaces, revision, leave } = deleting;
+  const { kind, id, replaces, revision } = deleting;
   const deleted = await send(`${pathOf(kind, id)}/delete`, { replaces, revision });
-  if (deleted && leave) {
-    location.replace(path);
-    return;
-  }
-  if (deleted && !inCalendar) lineForm.changed(id, true);
-  await refresh(); // even if it failed, as it may have changed
+  const left = deleted && !inCalendar && (await lineForm.leave({ id, replaces }, true));
+  await refresh(undefined, left); // even if it failed, as it may have changed
 });
 
 deletion.addEventListener("keydown", (e) => {

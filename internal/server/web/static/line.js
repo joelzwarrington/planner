@@ -400,11 +400,22 @@ const lineForm = (() => {
     else focus();
   }
 
-  // changed updates the form after its item was changed or deleted in the list.
-  function changed(id, deleted = false) {
-    if (form.dataset.id !== id || isDraft()) return;
-    if (deleted) close(true);
-    else if (opened) open(opened, false);
+  // leave closes the form after its item was marked as done or deleted, and reports
+  // whether it did. It keeps changes that can still be saved.
+  async function leave({ id, replaces }, deleted = false) {
+    const stays = () => form.dataset.id !== id || (isDraft() && !(deleted && form.dataset.replaces === replaces));
+    if (stays()) return false;
+    if (!blank) { // the page started with the item
+      const list = await fetch(path)
+        .then(async (res) => res.ok && new DOMParser().parseFromString(await res.text(), "text/html"))
+        .catch(() => null);
+      if (stays()) return false;
+      const content = list && list.querySelector(".adds .bar");
+      if (content) blank ??= [...content.childNodes];
+    }
+    if (close(deleted)) return true;
+    location.replace(path);
+    return false;
   }
 
   function cancel() {
@@ -479,7 +490,7 @@ const lineForm = (() => {
       if (document.activeElement !== field) focus();
       change({ add: add.dataset.field });
     } else if (e.target.closest("[data-delete]")) {
-      askToDelete(form.dataset, form.dataset.name, true);
+      askToDelete(form.dataset, form.dataset.name);
     } else if (e.target.closest("[data-cancel]") && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       cancel();
@@ -525,5 +536,5 @@ const lineForm = (() => {
     opened = location.pathname + location.search;
   }
   if ("focus" in form.dataset || location.hash === "#line") focus();
-  return { open, focus, add, changed, isDraft };
+  return { open, focus, add, leave, isDraft };
 })();
