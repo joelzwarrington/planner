@@ -12,8 +12,8 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/chromedp/cdproto v0.162.6
-	github.com/chromedp/chromedp v0.24.8
+	github.com/chromedp/cdproto v0.162.7
+	github.com/chromedp/chromedp v0.25.0
 	github.com/emersion/go-ical v0.0.0-20261223184706-a50ced66ec10
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/nxadm/tail v1.4.11
