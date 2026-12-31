@@ -43,11 +43,13 @@ const actions = {
     await create("/register", Object.fromEntries(new FormData(form)));
     document.getElementById("codes").submit();
   },
-  async add() {
+  async add(form) {
     // After a recovery code there's no passkey to use yet.
     if (location.pathname !== "/recover") await get("/verify");
     await create("/passkeys");
-    location.reload();
+    // Reloading would make another invite, if the page is from making one.
+    if (form.dataset.next) location.assign(form.dataset.next);
+    else location.reload();
   },
 };
 
@@ -87,6 +89,7 @@ document.addEventListener("submit", async (event) => {
   } catch (err) {
     error.textContent = describe(err);
     error.hidden = false;
+    error.scrollIntoView({ block: "nearest" });
   } finally {
     button.disabled = false;
   }

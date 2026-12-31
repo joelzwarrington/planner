@@ -1,0 +1,78 @@
+{{define "personallinks"}}
+      <a href="#passkeys">Passkeys <span>{{len .Passkeys}}</span></a>
+      <a href="#computers">Computers <span>{{len .Computers}}</span></a>
+      <a href="#recovery-codes">Recovery codes <span>{{.RecoveryCodes}}</span></a>
+      <a href="#preferences">Preferences</a>
+{{- end}}
+{{define "personal"}}
+{{- $only := eq (len .Passkeys) 1}}
+<section id="passkeys">
+  <h2>Passkeys · {{len .Passkeys}}</h2>
+  <ul class="rows">
+    {{- range .Passkeys}}
+    <li>
+      <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
+      {{- if not $only}}
+      <form method="post" action="/settings/passkeys/remove" data-verify>
+        <input type="hidden" name="next" value="{{$.Next}}">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button class="secondary" aria-label="Remove passkey {{.Name}}">Remove</button>
+      </form>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ul>
+  <form data-passkey="add" data-next="{{.Next}}">
+    <button>Add a passkey</button>
+  </form>
+</section>
+
+<section id="computers">
+  <h2>Computers · {{len .Computers}}</h2>
+  <ul class="rows">
+    {{- range .Computers}}
+    <li>
+      <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
+      <form method="post" action="/settings/computers/remove">
+        <input type="hidden" name="next" value="{{$.Next}}">
+        <input type="hidden" name="id" value="{{.ID}}">
+        <button class="secondary" aria-label="Remove computer {{.Name}}">Remove</button>
+      </form>
+    </li>
+    {{- else}}
+    <li><p>None yet. Run <code>planner sync login</code> on a computer to add it.</p></li>
+    {{- end}}
+  </ul>
+</section>
+
+<section id="recovery-codes">
+  <h2>Recovery codes · {{.RecoveryCodes}}</h2>
+  <div class="rows">
+    <p>{{if .RecoveryCodes}}You have {{.RecoveryCodes}} left.{{else}}You have none, so you'd lose your account if you lost your passkeys.{{end}} New codes replace the old ones.</p>
+    <form method="post" action="/settings/recovery-codes" data-verify>
+      <input type="hidden" name="next" value="{{.Next}}">
+      <button>Make new recovery codes</button>
+    </form>
+  </div>
+</section>
+
+<section id="preferences">
+  <h2>Preferences</h2>
+  <ul class="rows">
+    {{- range .Preferences}}
+    {{- $current := .Value}}
+    <li>
+      <div>{{.Title}}<small>{{.About}}</small></div>
+      <form method="post" action="/settings/preferences" class="choices" role="group" aria-label="{{.Title}}">
+        <input type="hidden" name="next" value="{{$.Next}}">
+        {{- $name := .Name}}
+        {{- range .Choices}}
+        <button name="{{$name}}" value="{{.Value}}" aria-pressed="{{eq .Value $current}}"{{if ne .Value $current}} class="secondary"{{end}}>{{.Label}}</button>
+        {{- end}}
+      </form>
+    </li>
+    {{- end}}
+  </ul>
+  <p>These are for all browsers that you sign in with, but not for planner on your computers.</p>
+</section>
+{{- end}}

@@ -67,17 +67,19 @@ code { font-size: .9em; }
 .space-menu li a:focus-visible { outline-offset: -3px; }
 .space-menu li a[aria-current]::before { content: "✓" / ""; position: absolute; left: 14px; font-family: var(--mono); font-weight: 700; }
 .space-menu .panel p { margin: 0; padding: 10px 14px; }
-.cog { display: flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: -8px; border: 2px solid var(--ink); }
+.cog { display: flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border: 2px solid var(--ink); }
 .cog:hover, .cog[aria-current] { color: var(--on-primary); background: var(--primary); }
 
 /* Layout */
 .layout { display: flex; gap: 40px; max-width: 1200px; margin: 0 auto; padding: 28px 32px 40px; }
 .side { flex: 0 0 210px; }
 .side a { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13.5px; }
+.side a + h2 { margin-top: 24px; }
 .side span { font: 12px/20px var(--mono); }
 .content { flex: 1; min-width: 0; max-width: 560px; }
 .side + .content, .content:has(.switch) { max-width: none; }
 .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin-bottom: 18px; }
+.head.personal { margin-top: 56px; }
 .head:has(.unseen) { align-items: center; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .head p { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }

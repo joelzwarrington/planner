@@ -33,7 +33,7 @@ var pages = func() map[string]*template.Template {
 			return t.Format("2 Jan 2006")
 		},
 		"names": markNames,
-	}).ParseFS(webFiles, "web/layout.html", "web/space.html", "web/keys.html"))
+	}).ParseFS(webFiles, "web/layout.html", "web/space.html", "web/personal.html", "web/keys.html"))
 	pages := map[string]*template.Template{
 		// The dashboard fills the screen, without the layout.
 		"dashboard": template.Must(template.New("dashboard.html").Funcs(template.FuncMap{"names": markNames}).ParseFS(webFiles, "web/dashboard.html")),
@@ -178,7 +178,7 @@ type spaceMenu struct {
 	Current  api.Space // empty if the page isn't about a space
 	Spaces   []api.Space
 	View     string // that the links go to, or empty for the list
-	Settings bool   // the page is the settings of the current space
+	Settings bool   // the page is the settings, of the current space if any
 }
 
 func render(w http.ResponseWriter, status int, name string, p page) error {
@@ -281,7 +281,10 @@ func redirect(w http.ResponseWriter, r *http.Request, path, next string) {
 	http.Redirect(w, r, path+"?"+url.Values{"next": {safeNext(next)}}.Encode(), http.StatusSeeOther)
 }
 
-const spacesPath = "/spaces"
+const (
+	spacesPath   = "/spaces"
+	settingsPath = "/settings"
+)
 
 // safeNext returns where to go next, which is the list of spaces unless it's
 // another known page. It never returns the address of another site.
@@ -298,7 +301,7 @@ func safeNext(next string) string {
 		return "/device"
 	case u.Path == "/join":
 		return "/join?" + url.Values{"code": {u.Query().Get("code")}}.Encode()
-	case u.Path == "/settings", strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
+	case u.Path == settingsPath, strings.HasPrefix(u.Path, "/spaces/") && path.Clean(u.Path) == u.Path:
 		return (&url.URL{Path: u.Path}).String()
 	}
 	return spacesPath
@@ -516,16 +519,40 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, sess *db.Sessio
 	return nil
 }
 
+// personalSettings are those of a user, on their own page and on those of spaces.
+type personalSettings struct {
+	Next          string // the page that they're on, to come back to
+	Account       string
+	Passkeys      []passkeyRow
+	Computers     []db.Computer
+	RecoveryCodes int
+	Preferences   []preferenceRow
+}
+
+type passkeyRow struct{ ID, Name, CreatedAt, UsedAt string }
+
+func (s *Server) personalSettings(r *http.Request, userID, next string) (personalSettings, error) {
+	p := personalSettings{Next: next}
+	u, err := s.db.User(r.Context(), userID)
+	if err != nil {
+		return p, err
+	}
+	p.Account = u.Name
+	for _, k := range u.Passkeys {
+		p.Passkeys = append(p.Passkeys, passkeyRow{encodeID(k.Credential.ID), k.Name, k.CreatedAt, k.UsedAt})
+	}
+	if p.Computers, err = s.db.Computers(r.Context(), userID); err != nil {
+		return p, err
+	}
+	if p.RecoveryCodes, err = s.db.CountRecoveryCodes(r.Context(), userID); err != nil {
+		return p, err
+	}
+	p.Preferences, err = s.preferenceRows(r, userID)
+	return p, err
+}
+
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.Session) error {
-	u, err := s.db.User(r.Context(), sess.UserID)
-	if err != nil {
-		return err
-	}
-	computers, err := s.db.Computers(r.Context(), sess.UserID)
-	if err != nil {
-		return err
-	}
-	codes, err := s.db.CountRecoveryCodes(r.Context(), sess.UserID)
+	personal, err := s.personalSettings(r, sess.UserID, settingsPath)
 	if err != nil {
 		return err
 	}
@@ -533,28 +560,22 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, sess *db.S
 	if err != nil {
 		return err
 	}
-	preferences, err := s.preferenceRows(r, sess.UserID)
-	if err != nil {
-		return err
-	}
-	type row struct{ ID, Name, CreatedAt, UsedAt string }
-	var passkeys []row
-	for _, p := range u.Passkeys {
-		passkeys = append(passkeys, row{encodeID(p.Credential.ID), p.Name, p.CreatedAt, p.UsedAt})
-	}
 	return render(w, http.StatusOK, "settings", page{
-		Title:    "Settings",
+		Title:    "Personal settings",
 		SignedIn: true,
-		Next:     "/settings",
-		Menu:     &spaceMenu{Spaces: spaces},
-		Data: struct {
-			Account       string
-			Passkeys      []row
-			Computers     []db.Computer
-			RecoveryCodes int
-			Preferences   []preferenceRow
-		}{u.Name, passkeys, computers, codes, preferences},
+		Menu:     &spaceMenu{Spaces: spaces, Settings: true},
+		Data:     personal,
 	})
+}
+
+// backToSettings goes to a section of the page that a personal setting was changed
+// on, which can be that of a space.
+func backToSettings(w http.ResponseWriter, r *http.Request, section string) {
+	next := settingsPath
+	if value := r.PostFormValue("next"); value != "" {
+		next = safeNext(value)
+	}
+	http.Redirect(w, r, next+"#"+section, http.StatusSeeOther)
 }
 
 func encodeID(id []byte) string { return base64.RawURLEncoding.EncodeToString(id) }
@@ -567,7 +588,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request, sess *db.
 	if err := s.db.RemovePasskey(r.Context(), sess, id); err != nil {
 		return err
 	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	backToSettings(w, r, "passkeys")
 	return nil
 }
 
@@ -575,7 +596,7 @@ func (s *Server) removeComputer(w http.ResponseWriter, r *http.Request, sess *db
 	if err := s.db.RemoveComputer(r.Context(), sess.UserID, r.PostFormValue("id")); err != nil {
 		return err
 	}
-	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	backToSettings(w, r, "computers")
 	return nil
 }
 

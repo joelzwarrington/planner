@@ -18,6 +18,7 @@ func (s *Server) spaceSettingsPage(w http.ResponseWriter, r *http.Request, userI
 }
 
 // renderSpaceSettings shows who has access to a space, and its invites to the owner.
+// The user's personal settings come after those.
 // The link is of an invite that was just made, if any, as it can't be shown again.
 func (s *Server) renderSpaceSettings(w http.ResponseWriter, r *http.Request, userID, spaceID, link string) error {
 	space, spaces, err := s.space(r.Context(), userID, spaceID)
@@ -35,19 +36,24 @@ func (s *Server) renderSpaceSettings(w http.ResponseWriter, r *http.Request, use
 			return err
 		}
 	}
+	personal, err := s.personalSettings(r, userID, spaceSettingsPath(spaceID))
+	if err != nil {
+		return err
+	}
 	return render(w, http.StatusOK, "spacesettings", page{
 		Title:    "Space settings",
 		SignedIn: true,
 		Menu:     &spaceMenu{Current: space, Spaces: spaces, Settings: true},
 		Data: struct {
-			Space   api.Space
-			Kind    string
-			User    string // ID of who's looking
-			Owner   bool   // whether that's the owner
-			Members []db.Member
-			Invites []db.Invite
-			Link    string
-		}{space, "settings", userID, owner, members, invites, link},
+			Space    api.Space
+			Kind     string
+			User     string // ID of who's looking
+			Owner    bool   // whether that's the owner
+			Members  []db.Member
+			Invites  []db.Invite
+			Link     string
+			Personal personalSettings
+		}{space, "settings", userID, owner, members, invites, link, personal},
 	})
 }
 

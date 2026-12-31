@@ -1,3 +1,14 @@
+{{define "side"}}
+    <nav class="side" aria-label="Settings">
+      <h2>Space</h2>
+      <a href="#members">Members <span>{{len .Data.Members}}</span></a>
+      {{- if .Data.Owner}}
+      <a href="#invites">Invites <span>{{len .Data.Invites}}</span></a>
+      {{- end}}
+      <h2>Personal</h2>
+      {{- template "personallinks" .Data.Personal}}
+    </nav>
+{{- end}}
 {{define "summary"}}
         <p><strong>{{.Data.Space.Name}}</strong>{{with .Data.Space.Owner}} · Shared by {{.}}{{end}}</p>
         {{- template "spaceviews" .Data}}
@@ -54,4 +65,10 @@
   </form>
 </section>
 {{- end}}
+
+<div class="head personal">
+  <h1>Personal settings</h1>
+  <p>Signed in as <strong>{{.Data.Personal.Account}}</strong>, for all spaces</p>
+</div>
+{{- template "personal" .Data.Personal}}
 {{end}}

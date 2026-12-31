@@ -1,81 +1,12 @@
 {{define "side"}}
     <nav class="side" aria-labelledby="side-h">
-      <h2 id="side-h">Account</h2>
-      <a href="#passkeys">Passkeys <span>{{len .Data.Passkeys}}</span></a>
-      <a href="#computers">Computers <span>{{len .Data.Computers}}</span></a>
-      <a href="#recovery-codes">Recovery codes <span>{{.Data.RecoveryCodes}}</span></a>
-      <a href="#preferences">Preferences</a>
+      <h2 id="side-h">Personal</h2>
+      {{- template "personallinks" .Data}}
     </nav>
 {{- end}}
 {{define "summary"}}
         <p>Signed in as <strong>{{.Data.Account}}</strong></p>
 {{- end}}
 {{define "content"}}
-{{- $only := eq (len .Data.Passkeys) 1}}
-<section id="passkeys">
-  <h2>Passkeys · {{len .Data.Passkeys}}</h2>
-  <ul class="rows">
-    {{- range .Data.Passkeys}}
-    <li>
-      <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
-      {{- if not $only}}
-      <form method="post" action="/settings/passkeys/remove" data-verify>
-        <input type="hidden" name="id" value="{{.ID}}">
-        <button class="secondary" aria-label="Remove passkey {{.Name}}">Remove</button>
-      </form>
-      {{- end}}
-    </li>
-    {{- end}}
-  </ul>
-  <form data-passkey="add">
-    <button>Add a passkey</button>
-  </form>
-</section>
-
-<section id="computers">
-  <h2>Computers · {{len .Data.Computers}}</h2>
-  <ul class="rows">
-    {{- range .Data.Computers}}
-    <li>
-      <div>{{.Name}}<small>Added {{date .CreatedAt}}, last used {{date .UsedAt}}</small></div>
-      <form method="post" action="/settings/computers/remove">
-        <input type="hidden" name="id" value="{{.ID}}">
-        <button class="secondary" aria-label="Remove computer {{.Name}}">Remove</button>
-      </form>
-    </li>
-    {{- else}}
-    <li><p>None yet. Run <code>planner sync login</code> on a computer to add it.</p></li>
-    {{- end}}
-  </ul>
-</section>
-
-<section id="recovery-codes">
-  <h2>Recovery codes · {{.Data.RecoveryCodes}}</h2>
-  <div class="rows">
-    <p>{{if .Data.RecoveryCodes}}You have {{.Data.RecoveryCodes}} left.{{else}}You have none, so you'd lose your account if you lost your passkeys.{{end}} New codes replace the old ones.</p>
-    <form method="post" action="/settings/recovery-codes" data-verify>
-      <input type="hidden" name="next" value="{{.Next}}">
-      <button>Make new recovery codes</button>
-    </form>
-  </div>
-</section>
-
-<section id="preferences">
-  <h2>Preferences</h2>
-  <ul class="rows">
-    {{- range .Data.Preferences}}
-    {{- $current := .Value}}
-    <li>
-      <div>{{.Title}}<small>{{.About}}</small></div>
-      <form method="post" action="/settings/preferences" class="choices" role="group" aria-label="{{.Title}}">
-        {{- $name := .Name}}
-        {{- range .Choices}}
-        <button name="{{$name}}" value="{{.Value}}" aria-pressed="{{eq .Value $current}}"{{if ne .Value $current}} class="secondary"{{end}}>{{.Label}}</button>
-        {{- end}}
-      </form>
-    </li>
-    {{- end}}
-  </ul>
-  <p>These are for all browsers that you sign in with, but not for planner on your computers.</p>
-</section>
+{{- template "personal" .Data}}
 {{end}}

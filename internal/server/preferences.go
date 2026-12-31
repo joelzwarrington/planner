@@ -98,7 +98,7 @@ func (s *Server) setPreferences(w http.ResponseWriter, r *http.Request, sess *db
 	if name, ok := chosen[themePreference]; ok {
 		s.setCookie(w, themeCookie, name, themeLifetime)
 	}
-	http.Redirect(w, r, "/settings#preferences", http.StatusSeeOther)
+	backToSettings(w, r, "preferences")
 	return nil
 }
 
