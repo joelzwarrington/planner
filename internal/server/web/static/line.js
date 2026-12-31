@@ -175,21 +175,19 @@ const lineForm = (() => {
     });
   }
 
-  // pick writes what's selected. It reports false if the user has written a value
-  // that shouldn't be replaced, so that Enter saves it.
-  function pick(always) {
-    const added = before !== null;
+  // pick writes what's selected. A date that isn't finished stays as it is, instead of
+  // being replaced by today.
+  function pick() {
     if (picker.dates) {
-      const unfinished = picker.value && picker.value !== date && !moved;
-      if (unfinished || (picker.value === date && !added && !always)) return false;
-      set(date);
-      return true;
+      if (picker.value && picker.value !== date && !moved) {
+        before = null; // or closing it would undo what's written
+        closePicker();
+      } else set(date);
+      return;
     }
     const { value } = picker.choices[choice];
     if (picker.menu) change({ add: value, menu: true });
-    else if (value === picker.value && !added && !always) return false;
     else set(value);
-    return true;
   }
 
   function set(value) {
@@ -234,7 +232,7 @@ const lineForm = (() => {
         if (i === choice) li.id = "picked";
         li.addEventListener("click", () => {
           choice = i;
-          pick(true);
+          pick();
         });
         list.append(li);
       });
@@ -298,7 +296,7 @@ const lineForm = (() => {
   // pickerKey handles a key that's for the picker, and reports whether it was.
   function pickerKey(key) {
     if (key === "Escape") closePicker();
-    else if (key === "Enter" || key === "Tab") return pick(key === "Tab");
+    else if (key === "Enter" || key === "Tab") pick();
     else if (picker.dates && Object.hasOwn(dateKeys, key)) moveTo(dateKeys[key]());
     else if (picker.dates && key === "x" && !picker.required) set("");
     else if (!picker.dates && (key === "ArrowUp" || key === "ArrowDown")) {
