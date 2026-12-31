@@ -108,9 +108,17 @@ form.rows { padding-top: 14px; }
 small { display: block; font-size: 12.5px; font-weight: 400; }
 
 .group { margin: 0 0 28px; }
-.rows .priority { flex: 0 0 22px; height: 22px; border: 2px solid var(--priority); color: var(--priority); font: 700 12px/18px var(--mono); text-align: center; }
-.rows .priority.A { color: var(--paper); background: var(--priority); }
-.rows .priority.C { border-style: dashed; }
+/* A to C have their own color and those beyond are gray. Their boxes differ too, for
+   themes without colors. */
+.priority { --level: var(--muted); color: var(--level); }
+.priority.A { --level: var(--destructive); }
+.priority.B { --level: var(--priority); }
+.priority.C { --level: var(--date); }
+.boxed.priority { display: inline-flex; align-items: center; justify-content: center; border: 1px dashed; font-family: var(--mono); font-weight: 700; }
+.boxed.priority.A { border: 0; color: var(--on-destructive); background: var(--level); }
+.boxed.priority.B { border: 2px solid; }
+.boxed.priority.C { border-style: solid; }
+.rows .priority { flex: 0 0 22px; height: 22px; font-size: 12px; line-height: 1; }
 /* The times of events and boxes of tasks line up in a group. */
 .items { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; }
 .items li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; min-height: 0; padding: 11px 2px 11px 20px; }
@@ -223,7 +231,7 @@ dialog dt { font-size: 13px; font-weight: 400; white-space: nowrap; }
 .day .title { font-weight: 500; }
 .day .details { display: none; font: 400 11.5px var(--mono); }
 .day .box { flex: 0 0 11px; align-self: center; width: 11px; height: 11px; border: 2px solid currentColor; font: 700 8px/7px var(--mono); text-align: center; }
-.day .priority { color: var(--priority); font: 700 11px var(--mono); }
+.day .priority { font: 700 11px var(--mono); }
 /* The colors are for the page's own background. */
 .day .selected :is(.time, .priority, .project, .context), :is(.calendar, .agenda) .outside :is(.time, .priority, .project, .context) { color: inherit; }
 .day .late { padding: 0 4px; font-size: 10.5px; }
@@ -307,7 +315,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .items li { align-items: start; gap: 10px; padding-left: 2px; }
   .items .selected::before { content: none; }
   .items li > div { display: block; }
-  .items .priority { display: inline-block; width: 22px; margin-right: 6px; }
+  .items .priority { width: 22px; margin-right: 6px; }
   .items .details { display: block; margin-top: 3px; }
   .bar { padding: 10px 16px; }
   #search { flex: 1 0 100%; }

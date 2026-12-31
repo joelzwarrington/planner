@@ -83,7 +83,7 @@
       <span class="time">{{.When}}</span>
       {{- end}}
       <div>
-        {{- with .Priority}}<span class="priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
+        {{- with .Priority}}<span class="boxed priority {{.}}" aria-label="Priority {{.}}">{{.}}</span>{{end}}
         <span class="title">{{if .Href}}<a href="{{.Href}}">{{end}}{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}{{if .Href}}</a>{{end}}</span>
         {{- with .Details}}<span class="details">{{names .}}</span>{{end}}
       </div>

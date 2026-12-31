@@ -64,7 +64,7 @@
       <h2 data-title="{{.Title}}">{{.Title}} · {{len .Rows}}</h2>
       {{- range .Rows}}
       <div class="row" data-title="{{$group.Title}}">
-        <span class="priority {{.Priority}}">{{or .Priority "–"}}</span>
+        <span class="{{with .Priority}}boxed priority {{.}}{{else}}priority{{end}}">{{or .Priority "–"}}</span>
         <span class="title">{{.Title}}</span>
         {{- with .Details}}<span class="details">{{names .}}</span>{{end}}
         {{- if .When}}<span class="due{{if .Late}} late{{end}}">{{.When}}</span>{{end}}
@@ -108,7 +108,7 @@
   {{- range .}}
   <div class="row">
     <span class="when">{{.When}}</span>
-    {{- if .Task}}<span class="priority {{.Priority}}">{{or .Priority "–"}}</span>{{else}}<span class="priority"></span>{{end}}
+    {{- if .Task}}<span class="{{with .Priority}}boxed priority {{.}}{{else}}priority{{end}}">{{or .Priority "–"}}</span>{{else}}<span class="priority"></span>{{end}}
     {{- with .Time}}<span class="time">{{.}}</span>{{end}}
     <span class="title">{{if .Struck}}<s>{{.Title}}</s>{{else}}{{.Title}}{{end}}</span>
     {{- if .Late}}<span class="late">Late</span>{{end}}
